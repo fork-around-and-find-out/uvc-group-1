@@ -49,6 +49,12 @@ Stock levels per SKU and which products are below their reorder threshold.
 
 ![Stock](prototype0/Stock.png)
 
+**Stock · Inbound deliveries**
+
+Purchase orders that are on their way from Hong Kong, with their quantity, status and expected arrival.
+
+![Stock · Inbound deliveries](prototype0/Stock%20%C2%B7%20Inbound%20deliveries.png)
+
 **Organisations · Hong Kong**
 
 Purchase orders at Hong Kong Novelty Goods, with their status and expected arrival.
@@ -149,9 +155,15 @@ The B2B task is at the top of Open tasks. Fiona reserves the stock for the B2B o
 
 **3 Stock reserved for B2B**
 
-The stock goes to the B2B order, and the B2C orders waiting for mugs get new delivery dates.
+The stock goes to the B2B order, and the B2C orders waiting for mugs get new delivery dates. Fiona clicks Order from Hong Kong to replenish the mugs.
 
 ![3 Stock reserved for B2B](prototype3/Situation%203%20%C2%B7%203%20Stock%20reserved%20for%20B2B.png)
+
+**4 PO-105 confirmed**
+
+The urgent purchase order PO-105 appears on the Hong Kong page, confirmed with its expected arrival.
+
+![4 PO-105 confirmed](prototype3/Situation%203%20%C2%B7%204%20PO-105%20confirmed.png)
 
 ### Situation 4 – Printer fault
 
