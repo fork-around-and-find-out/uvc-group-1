@@ -37,43 +37,61 @@ Sprint 1 was the analysis and design sprint. The requirements list (55 FRs, 16 N
 | #16 Use case specifications (3) | Lukas | 6 | Not logged | Done (PRs #26, #27, #28) |
 | #17 Activity diagrams (3) | Lukas | 5 | Not logged | Done (PRs #31, #32, #34) |
 | #15 ERD (whole system) | Dari | 5 | Not logged | Done (PR #33) |
-| #24 Component diagram | Dari | 3 | Not logged | In review (PR #56) |
+| #24 Component diagram | Dari | 3 | Not logged | Done (PR #56) |
 | #22 API message designs (LDOs) | Dari | 5 | Not logged | Done (PRs #35–#38, #40, #64) |
-| #19 UXD testing plan | Ula, Tyrone | 3 | Not logged | Done (PR #50) |
-| #18 Wireframes | Andries | 4 | Not logged | In review (PR #67) |
-| #20 Wireflows | Ula, Andries | 4 | Not logged | To do |
-| #21 High-fidelity prototype | Ula | 8 | Not logged | To do |
-| #23 API specifications (Swagger) | Unassigned | 6 | Not logged | To do |
-| #54 User story backlog | Lukas | 4 | Not logged | In review (PR #63) |
+| #19 UXD testing plan | Ula, Tyrone | 3 | Not logged | Done (PR #50, updated in PR #90) |
+| #18 Wireframes | Andries | 4 | Not logged | Done (PR #67) |
+| #20 Wireflows | Ula, Andries | 4 | Not logged | Done (PR #88, merged into `dev`) |
+| #21 High-fidelity prototype | Ula, Andries | 8 | Not logged | In review (PR #89, approved, not merged) |
+| #23 API specifications (Swagger) | Unassigned | 6 | Not logged | To do (no milestone) |
+| #54 User story backlog | Lukas | 4 | Not logged | Done (PR #63, 143 user stories) |
+| #77 Add user stories to backlog | Dari | Not set | Not logged | Done (issues #78–#86) |
 | #5 Invite Mike to organization | Ula, Lukas | 0.1 | Not logged | Done |
 | #44 Enable repository wiki | Lukas | 0.1 | Not logged | Done |
 | #45 Adapt issue templates | Lukas | 0.1 | Not logged | Done (PR #48) |
 | #46 Choose a development pipeline (wiki) | Tyrone | 0.3 | Not logged | Done (wiki page "CIN development pipeline") |
-| #47 Trigger build on push | Dari | 0.5 | Not logged | Done |
-| #49 Inform developers on build fail | Dari | 0.5 | Not logged | To do |
-| #51 Unit tests (wiki) | Unassigned | 1 | Not logged | To do |
-| #52 Using pull requests (wiki) | Unassigned | 1 | Not logged | To do |
-| #53 Branching model (wiki) | Ula | 2 | Not logged | To do |
-| #55 Sprint report 1 | Tyrone | 5 | Not logged | In review |
-| #60 Update project risks | Lukas | 1 | Not logged | Done |
-| #61 Update requirements priority | Dari | 1 | Not logged | In review (PR #68) |
+| #47 Trigger build on push | Dari | 0.5 | Not logged | Done (PR #69, backend set-up workflow) |
+| #49 Inform developers on build fail | Dari | 0.5 | Not logged | Done (issue closed 25-11, no separate PR) |
+| #76 Wiki for backend setup workflow | Dari | 2 | Not logged | Done (wiki page "Backend setup checks") |
+| #51 Unit tests (wiki) | Lukas | 1 | Not logged | Done (PR #72, wiki page "Tests") |
+| #52 Using pull requests (wiki) | Tyrone | 1 | Not logged | Done (wiki page "Using pull requests") |
+| #53 Branching model (wiki) | Ula | 2 | Not logged | Done (wiki page "Branching model") |
+| #55 Sprint report 1 | Tyrone | 5 | Not logged | Done (PR #71) |
+| #60 Update project risks | Lukas | 0.25 | Not logged | Done |
+| #61 Update requirements priority | Dari | 1 | Not logged | Done (PR #68) |
 | #62 Review pull requests | Lukas | 1 | Not logged | Done |
-| #65 Update and correction | Lukas | 1 | Not logged | To do |
-| #66 Update and correction UML component diagram | Dari | 1 | Not logged | To do |
+| #65 Update and correction (use case diagram) | Lukas | 1.5 | Not logged | Done (PR #73) |
+| #66 Update and correction UML component diagram | Dari | 0.25 | 0.25 | Done (PR #56) |
+| #74 Prepare for retro 1 | Lukas, Dari, Ula, Andries, Tyrone | Not set | Not logged | Done |
+| #75 Compile retro prep | Lukas | Not set | Not logged | Done (wiki page "Retrospective Summaries") |
+| #87 Create release v1.0 for demo 1 | Ula | 0.25 | Not logged | In progress (release v1.0 published 26-11, issue still open) |
 
-Note: estimated hours for issues created on 23-11 come from the "Estimated time" field in GitHub; the other estimates were made for this report. Spent hours were not logged on the issues during sprint 1, so they are marked "Not logged". From sprint 2 every issue gets its spent hours in the "Time taken" field (see the retrospective).
+Note: estimated hours for issues created from 23-11 come from the "Estimated time" field in GitHub; the other estimates were made for this report. Spent hours were not logged on the issues during sprint 1 (only #66 has a "Time taken"), so they are marked "Not logged". From sprint 2 every issue gets its spent hours in the "Time taken" field (see the retrospective).
+
+Open at the end of sprint 1:
+
+- The high-fidelity prototype (PR #89, issue #21) is approved by Dari and Tyrone but not merged yet.
+- The wireflows (PR #88) are merged into `dev`, but `dev` has not been merged into `main`. So `main` and release v1.0 do not contain the wireflows or the prototype, although the v1.0 release notes list them.
+- Release v1.0 was tagged on `main` (merge of PR #72, 26-11) without the `release/v1.0` branch described in issue #87 and the branching model; issue #87 is still open.
+- PR #90 (UXD testing plan update) was merged into `main`, while the wiki ("Using pull requests") says pull requests go into `dev`.
+- The webshop LDO (PR #36) is no longer on `main`: it was deleted as a duplicate in commit 1536d6b, but no other file has its content.
+- The API specifications (#23) are not started and have no milestone or assignee.
+- The user story issues #78–#86 have no milestone or assignee yet; they are input for the sprint 2 planning.
+- Mike's demo feedback (see Demo) still has to be turned into issues for sprint 2.
 
 ## Retrospective summary
 
+The retrospective was held on 27-11-2026. Every student wrote a start, stop and keep for the team and for themselves (issue #74); Lukas compiled them (issue #75). The full notes are on the wiki page "Retrospective Summaries".
+
 | Field | Value |
 |---|---|
-| Start | Logging estimated and spent hours on every issue, so planning can be compared with reality.<br>Committing diagrams as text (Mermaid/PlantUML) where possible, like the LDOs, so changes can be reviewed in the PR.<br>Linking every PR to its issue with "Closes #".<br>Spreading the work: every student makes at least two PRs per sprint.<br>Starting UI work earlier: wireframes, wireflows and prototype depend on each other and are still open. |
-| Stop | Merging PRs without a review (#11, #25, #42, #43).<br>Leaving duplicate or stale branches and PRs open (three old DFD PRs).<br>Giving feedback outside GitHub (e.g. via Discord), where it is not traceable. |
-| Keep | One issue per deliverable, and one branch and PR per issue.<br>Detailed peer reviews that request changes before approving (e.g. PRs #12, #14, #32, #33).<br>Keeping scope simple, as Mike advised: cutting the PRINTZ rejection path and leaving exception flows out of activity diagrams. |
+| Start | Naming branches according to the branching model, and writing in the PR description how much time the work took.<br>Logging estimated and spent hours on every issue, so planning can be compared with reality.<br>Writing "Closes #x" in every PR so issues close automatically.<br>Starting each task on the day it is assigned, instead of late in the sprint (the wireflows started about three days late).<br>Checking with the whole team which screens already exist before building wireflows.<br>Communicating busy or unavailable periods early, and asking people which tasks they would like to take.<br>Allocating more time for sprint planning, preparing it, and letting the team coach make sure everyone gets a say in the standup. |
+| Stop | Being late and sleeping in.<br>Reviewing all the work during the standup, and doing sprint planning during the week.<br>Merging PRs without a review (#11, #25, #42, #43).<br>Leaving duplicate or stale branches and PRs open (e.g. sprint report PRs #57, #58, #70). |
+| Keep | Working hard and helping each other; questions about tasks and reviews were answered quickly.<br>Consistent daily standups and clear agreements on communication (Discord and Teams) and availability.<br>Detailed peer reviews that request changes before approving (e.g. PRs #12, #56, #89).<br>One issue per deliverable, and one branch and PR per issue.<br>Keeping scope simple, as Mike advised: cutting the PRINTZ rejection path and leaving exception flows out of activity diagrams. |
 
 ## Test (for sprint 2 and 3 only)
 
-Summary of the test: not applicable, testing starts in sprint 2.
+Summary of the test: not applicable, testing starts in sprint 2. The test set-up is ready: two example Jest unit tests in `code/backend/control-tower-service` run in GitHub Actions on every push and pull request (Node 22 and 24, PR #72), next to the backend set-up workflow that installs, lints and builds the services (PR #69). How to run them is on the wiki page "Tests".
 
 | Field | Value |
 |---|---|
@@ -83,19 +101,28 @@ Summary of the test: not applicable, testing starts in sprint 2.
 
 ## Demo
 
-Summary of the demo: the sprint 1 demo is on 30-11-2026 (milestone "demo 1") for Mike. We show the analysis and design products of this sprint from the main branch: the requirements list, persona, journey map, use case diagram, the three use case specifications with their activity diagrams, the ERD, the DFDs, the API message designs (LDOs), the component diagram, the UXD testing plan and the wireframes. Each student presents the products they made. The points below are the team's agreements for the demo; Mike's feedback is processed in the sprint 2 backlog and report.
+Summary of the demo: the sprint 1 demo was on 30-11-2026 (milestone "demo 1", release v1.0) for Mike. We showed the analysis and design products of this sprint, and the six prototype scenarios. The feedback is on the wiki page "Demonstration Feedback":
+
+- The frontends of the Control Tower (and warehouse), webshop, DHL, Hong Kong Novelty Goods and PRINTZ must be clearly separated, with each organisation's logo and colour theme, and separate backends.
+- During a scenario it is not clear which scenario is running; the demo should start with an intro screen that lists the six scenarios, and that screen should not be titled "Control Tower".
+- Notifications appear in different positions (top and bottom).
+- New or confirmed requirements: DHL orders have a box size (S, M or L); the CEO can contact each customer by email and phone; international and Dutch DHL are separate contacts; every organisation uses its own order number for the same order.
+- Fiona liked the colours in the prototype scenarios.
+- We should be able to defend our UXD choices with Nielsen's heuristics.
+
+These points go into the sprint 2 backlog.
 
 | Field | Value |
 |---|---|
-| Start | Rehearsing the demo together the day before and agreeing who presents which product. |
-| Stop | Merging pull requests right before the demo without a review. |
-| Keep | Showing every product straight from the repository, so the issue → PR → review trail is visible. |
+| Start | Separating every organisation's frontend visually with its own logo and colour theme.<br>Showing the scenario description while a scenario runs, starting from an intro screen.<br>Explaining UXD choices with Nielsen's heuristics. |
+| Stop | Placing notifications in different positions on different screens.<br>Calling the scenario overview "Control Tower". |
+| Keep | The colours of the prototype scenarios.<br>Showing every product straight from the repository, so the issue → PR → review trail is visible. |
 
 ## Design documentation
 
 ### Use Case Specification
 
-Chosen use case: Order Custom Product. It is the most complex use case of this sprint, because it connects the webshop, the warehouse and PRINTZ, and has B2B priority. Source: products/order-custom-product-use-case.md. Activity diagram: products/order-custom-product-activity-diagram.png.
+Chosen use case: Order Custom Product. It is the most complex use case of this sprint, because it connects the webshop, the warehouse and PRINTZ, and has B2B priority. Source: products/use-case-sepcifications/order-custom-product-use-case.md. Activity diagram: products/activity-diagrams/order-custom-product-activity-diagram.png.
 
 | Field | Value |
 |---|---|
@@ -156,11 +183,11 @@ For context, the level 0 DFD of the whole system (products/UCV DFD.png, PR #41):
 
 ### API specification and Message(s)
 
-API message designs (logical data objects) are in review as Mermaid diagrams for the control tower, DHL, Hong Kong, PRINTZ, warehouse and webshop (issue #22, PRs #35–#40). The API specifications (issue #23, Swagger) are not started yet.
+API message designs (logical data objects) are done as Mermaid diagrams for the control tower, DHL, Hong Kong, PRINTZ and warehouse in products/logical-data-objects/ (issue #22, PRs #35, #37, #38, #40, #64). The webshop LDO was merged in PR #36 but was removed again when Dari cleaned up a duplicate file (commit 1536d6b), so it is not in that folder. The API specifications (issue #23, Swagger) are not started yet.
 
 ### Release
 
-No release yet. Sprint 1 produced analysis and design products only; the first release is planned once implementation starts.
+Release v1.0 – Sprint 1 (Demo 1) was published by Ula on 26-11-2026 (tag `v1.0` on `main`, issue #87). It contains the analysis and design products, the backend skeleton with one microservice folder per organisation, the GitHub Actions workflows for build, lint and unit tests, and the wiki pages about the pipeline, pull requests and branching model. The wireflows and the prototype are listed in the release notes but are not in the tagged commit (see "Open at the end of sprint 1").
 
 ### Pull request
 
@@ -187,8 +214,15 @@ Every student should code. This table relates each pull request to its GitHub is
 | #35–#38, #40, #64 | #22 | LDOs (6 microservices) | Dari | Lukas (approved; #39 replaced by #64) |
 | #50 | #19 | UXD testing plan | Ula | Lukas (approved) |
 | #59 | No issue | Update Hong Kong service requirements | Ula | Lukas (approved) |
-| #56 | #24 | Component diagram | Dari | Open, awaiting review |
-| #58 | #55 | Sprint report 1 (first version) | Tyrone | Lukas (changes requested; replaced by the final sprint report PR) |
-| #63 | #54 | User stories | Lukas | Open, awaiting review |
-| #67 | #18 | Wireframes | Andries | Open, awaiting review |
-| #68 | #61 | Requirements priority rating | Dari | Open, awaiting review |
+| #56 | #24, #66 | Component diagram | Dari | Lukas (changes requested, then approved) |
+| #57, #58, #70 | #55 | Sprint report 1 (earlier versions) | Tyrone | Lukas (changes requested on #58); closed without merging, replaced by #71 |
+| #71 | #55 | Sprint report 1 | Tyrone | Lukas (approved) |
+| #63 | #54 | User stories | Lukas | Dari (approved) |
+| #67 | #18 | Wireframes | Andries | Ula (comments), Dari (comments, then approved) |
+| #68 | #61 | Requirements priority rating | Dari | Ula (comments), Lukas (approved) |
+| #69 | #47 | Backend set-up workflow (install, lint, build) | Dari | Lukas (approved) |
+| #72 | #51 | Two unit tests and test workflow | Lukas | Dari (approved) |
+| #73 | #65 | Use case diagram update after feedback | Lukas | Dari (approved) |
+| #88 | #20 | Wireflows (situations 1–6), into `dev` | Andries, Ula | Lukas, Dari, Tyrone (approved) |
+| #89 | #21 | High-fidelity prototype, into `dev` | Ula, Andries | Dari (changes requested, then approved), Tyrone (approved); open, not merged |
+| #90 | #19 | UXD testing plan update | Ula | Dari (approved) |
