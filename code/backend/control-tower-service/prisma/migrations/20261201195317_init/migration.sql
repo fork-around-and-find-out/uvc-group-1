@@ -10,9 +10,10 @@ CREATE TABLE "control_tower_staff" (
 CREATE TABLE "orders" (
     "id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
     "customer" INTEGER NOT NULL,
-    "currentOwner" TEXT NOT NULL,
+    "currentOwner" INTEGER NOT NULL,
     "status" TEXT NOT NULL,
-    "estimated_delivery_time" DATETIME NOT NULL
+    "estimated_delivery_time" DATETIME NOT NULL,
+    CONSTRAINT "orders_currentOwner_fkey" FOREIGN KEY ("currentOwner") REFERENCES "organizations" ("id") ON DELETE RESTRICT ON UPDATE CASCADE
 );
 
 -- CreateTable

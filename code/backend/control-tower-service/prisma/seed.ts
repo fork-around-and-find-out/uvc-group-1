@@ -25,9 +25,9 @@ async function main() {
   await prisma.controlTowerStaff.createMany({
     data: [
       { username: 'admin', password: 'admin123', role: 'admin' },
-      { username: 'jdoe', password: 'password123', role: 'staff' },
-      { username: 'msmith', password: 'password123', role: 'staff' },
-      { username: 'viewer', password: 'viewer123', role: 'staff' },
+      { username: 'jdoe', password: 'password123', role: 'operator' },
+      { username: 'msmith', password: 'password123', role: 'operator' },
+      { username: 'viewer', password: 'viewer123', role: 'viewer' },
     ],
   });
 
@@ -43,7 +43,7 @@ async function main() {
   const orderSeeds = [
     {
       customer: 1001,
-      currentOwner: 'Warehouse',
+      currentOwner: warehouse.id,
       status: 'PICKING',
       estimatedDeliveryTime: hoursFromNow(48),
       tasks: [
@@ -53,7 +53,7 @@ async function main() {
     },
     {
       customer: 1002,
-      currentOwner: 'DHL',
+      currentOwner: dhl.id,
       status: 'IN_TRANSIT',
       estimatedDeliveryTime: hoursFromNow(24),
       tasks: [
@@ -63,7 +63,7 @@ async function main() {
     },
     {
       customer: 1003,
-      currentOwner: 'Hong Kong',
+      currentOwner: hongKong.id,
       status: 'IN_PRODUCTION',
       estimatedDeliveryTime: hoursFromNow(240),
       tasks: [
@@ -73,7 +73,7 @@ async function main() {
     },
     {
       customer: 1001,
-      currentOwner: 'DHL',
+      currentOwner: dhl.id,
       status: 'DELIVERED',
       estimatedDeliveryTime: hoursFromNow(-12),
       tasks: [
@@ -83,7 +83,7 @@ async function main() {
     },
     {
       customer: 1004,
-      currentOwner: 'PRINTZ',
+      currentOwner: printz.id,
       status: 'PRINTING',
       estimatedDeliveryTime: hoursFromNow(96),
       tasks: [

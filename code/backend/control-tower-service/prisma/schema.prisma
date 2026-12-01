@@ -22,7 +22,8 @@ model Order {
   id                    Int   @id @default(autoincrement())
   tasks                 Task[]
   customer              Int   
-  currentOwner          String
+  currentOwner          Int
+  ownerOrganizationId   Organization @relation(fields: [currentOwner], references: [id])
   status                String
   estimatedDeliveryTime DateTime @map("estimated_delivery_time")
   @@map("orders")
@@ -52,5 +53,6 @@ model Organization {
   id   Int    @id @default(autoincrement())
   name String
   statusChanges StatusChange[]
+  orders Order[]
   @@map("organizations")
 }
