@@ -20,6 +20,7 @@ model ControlTowerStaff {
 
 model Order {
   id                    Int   @id @default(autoincrement())
+  tasks                 Task[]
   customer              Int   
   currentOwner          String
   status                String
@@ -30,17 +31,26 @@ model Order {
 model Task {
   id Int @id @default(autoincrement())
   orderId Int @map("order_id")
+  order Order @relation(fields: [orderId], references: [id])
   description String
   action String
   @@map("tasks")
 }
 
 model StatusChange {
-  id         Int @id @default(autoincrement())
-  orderId    Int @map("order_id")
-  author     Int
-  lastStatus String @map("previous_status")
-  newStatus  String @map("new_status")
-  changedAt  DateTime @default(now()) @map("changed_at")
+  id           Int @id @default(autoincrement())
+  orderId      Int @map("order_id")
+  author       Int
+  organization Organization @relation(fields: [author], references: [id])
+  lastStatus   String @map("previous_status")
+  newStatus    String @map("new_status")
+  changedAt    DateTime @default(now()) @map("changed_at")
   @@map("status_changes")
+}
+
+model Organization {
+  id   Int    @id @default(autoincrement())
+  name String
+  statusChanges StatusChange[]
+  @@map("organizations")
 }
