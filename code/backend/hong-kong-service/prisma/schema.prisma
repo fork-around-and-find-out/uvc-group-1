@@ -1,0 +1,56 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model Language {
+  id       Int    @id @default(autoincrement())
+  label    String @unique
+  metadata Meta[]
+
+  @@map("languages")
+}
+
+model Meta {
+  messageId          String   @id @default(uuid())
+  originalRequestUri String   @map("original_request_uri")
+  apiVersionNo       Float    @map("api_version_no")
+  limit              Int
+  offset             Int
+  languageId         Int      @map("language_id")
+  language           Language @relation(fields: [languageId], references: [id])
+
+  @@map("api_metadata")
+}
+
+model OrderStatus {
+  id          Int     @id @default(autoincrement())
+  label       String   @unique
+  description String
+  delay       Int
+  orders      Order[]
+
+  @@map("order_statuses")
+}
+
+model Order {
+  id         Int         @id @default(autoincrement())
+  gfuOrderId Int         @unique @map("gfu_order_id")
+  statusId   Int         @map("status_id")
+  status     OrderStatus @relation(fields: [statusId], references: [id])
+
+  @@map("orders")
+}
+
+model Stock {
+  sku      String @id
+  quantity Int
+
+  @@map("stock")
+}
