@@ -1,0 +1,104 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  // Explicit so the output is identical on every platform (no .ts import extensions / CJS surprises)
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model Customer {
+  id           Int     @id @default(autoincrement())
+  username     String
+  passwordHash String  @map("password_hash")
+  email        String  @unique
+  phone        String
+  type         String
+  orders       Order[]
+
+  @@map("customers")
+}
+
+model Order {
+  id                Int         @id @default(autoincrement())
+  customerId        Int         @map("customer_id")
+  customer          Customer    @relation(fields: [customerId], references: [id])
+  paymentMethod     String      @map("payment_method")
+  priceCents        Int         @map("price_cents")
+  statusId          Int         @map("status_id")
+  status            OrderStatus @relation(fields: [statusId], references: [id])
+  estimatedDelivery DateTime?   @map("estimated_delivery_time")
+  orderParts        OrderPart[]
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([customerId])
+  @@index([statusId])
+  @@map("orders")
+}
+
+model OrderStatus {
+  id          Int     @id @default(autoincrement())
+  label       String
+  description String
+  orders      Order[]
+
+  @@map("order_statuses")
+}
+
+model OrderPart {
+  id            Int            @id @default(autoincrement())
+  orderId       Int            @map("order_id")
+  order         Order          @relation(fields: [orderId], references: [id])
+  sku           String
+  quantity      Int
+  image         Image?
+  orderPartText OrderPartText?
+  orderReports  OrderReport[]
+
+  @@index([orderId])
+  @@map("order_parts")
+}
+
+model Image {
+  id          Int       @id @default(autoincrement())
+  orderPartId Int       @unique @map("order_part_id")
+  orderPart   OrderPart @relation(fields: [orderPartId], references: [id])
+  path        String
+
+  @@map("images")
+}
+
+model OrderPartText {
+  id          Int       @id @default(autoincrement())
+  orderPartId Int       @unique @map("order_part_id")
+  orderPart   OrderPart @relation(fields: [orderPartId], references: [id])
+  color       String
+  size        String
+  text        String
+
+  @@map("order_part_texts")
+}
+
+model OrderReport {
+  orderPartId    Int         @map("order_part_id")
+  orderPart      OrderPart   @relation(fields: [orderPartId], references: [id])
+  orderDefectId  Int         @map("order_defect_id")
+  orderDefect    OrderDefect @relation(fields: [orderDefectId], references: [id])
+  additionalInfo String?     @map("additional_info")
+
+  @@id([orderPartId, orderDefectId])
+  @@index([orderDefectId])
+  @@map("order_report")
+}
+
+model OrderDefect {
+  id           Int           @id @default(autoincrement())
+  label        String
+  orderReports OrderReport[]
+
+  @@map("order_defect")
+}
