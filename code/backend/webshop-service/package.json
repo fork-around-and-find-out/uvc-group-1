@@ -25,8 +25,8 @@
   "author": "HZ 2026/2027 UVC Team One",
   "license": "MIT",
   "dependencies": {
-    "@prisma/adapter-better-sqlite3": "^7.4.2",
-    "@prisma/client": "^7.0.0",
+    "@prisma/adapter-better-sqlite3": "7.10.1",
+    "@prisma/client": "7.10.1",
     "better-sqlite3": "^12.6.2",
     "cors": "^2.8.5",
     "dotenv": "^16.3.1",
@@ -42,9 +42,12 @@
     "@types/node": "^24.19.0",
     "eslint": "^10.15.0",
     "globals": "^17.14.0",
-    "prisma": "^7.0.0",
+    "prisma": "7.10.1",
     "tsx": "^4.23.0",
     "typescript": "^5.3.3",
     "typescript-eslint": "^8.74.0"
+  },
+  "allowScripts": {
+    "better-sqlite3@12.11.1": true
   }
 }
