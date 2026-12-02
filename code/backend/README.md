@@ -8,7 +8,6 @@ Starter monorepo for a car auction platform, made up of independent microservice
 | --- | --- | --- |
 | [car-service](car-service/) | 4000 | Express + Prisma/SQLite API. Exposes `GET /cars`, listing cars from a `Car` table. See [car-service/README.md](car-service/README.md). |
 | [auth-service](auth-service/) | 4001 | JWT auth API — register/login/me. See [auth-service/README.md](auth-service/README.md). |
-| [hong-kong-service](hong-kong-service/) | 4002 | Hong Kong API foundation with request metadata, orders, statuses, and stock. See [hong-kong-service/README.md](hong-kong-service/README.md). |
 | [api-gateway-service](api-gateway-service/) | 3000 | Proxies `/cars` to `car-service` and `/auth` to `auth-service`. See [api-gateway-service/README.md](api-gateway-service/README.md). |
 
 Every service follows the same setup, and is self-contained so it can be taken out of this repo on its own:
@@ -49,14 +48,6 @@ cp .env.example .env
 npm install            # also generates the Prisma client
 npm run prisma:migrate
 npm run prisma:seed    # creates the demo users
-npm run dev
-
-# hong-kong-service (port 4002)
-cd hong-kong-service
-cp .env.example .env
-npm install            # also generates the Prisma client
-npm run prisma:migrate
-npm run prisma:seed
 npm run dev
 
 # api-gateway-service (port 3000)

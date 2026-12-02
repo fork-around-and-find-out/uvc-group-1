@@ -10,17 +10,6 @@ const prisma = new PrismaClient({ adapter });
 async function main() {
   console.log('Starting Hong Kong service database seed...');
 
-  const english = await prisma.language.upsert({
-    where: { label: 'English' },
-    update: {},
-    create: { label: 'English' },
-  });
-  const dutch = await prisma.language.upsert({
-    where: { label: 'Dutch' },
-    update: {},
-    create: { label: 'Dutch' },
-  });
-
   const statuses = [
     { id: 1, label: 'Received', description: 'Order received', delay: 0 },
     { id: 2, label: 'Processing', description: 'Order is being processed', delay: 1 },
@@ -56,32 +45,6 @@ async function main() {
       where: { sku: item.sku },
       update: { quantity: item.quantity },
       create: item,
-    });
-  }
-
-  const metadata = [
-    {
-      messageId: '00000000-0000-4000-8000-000000000001',
-      originalRequestUri: '/orders',
-      apiVersionNo: 1,
-      limit: 50,
-      offset: 0,
-      languageId: english.id,
-    },
-    {
-      messageId: '00000000-0000-4000-8000-000000000002',
-      originalRequestUri: '/stock',
-      apiVersionNo: 1,
-      limit: 50,
-      offset: 0,
-      languageId: dutch.id,
-    },
-  ];
-  for (const meta of metadata) {
-    await prisma.meta.upsert({
-      where: { messageId: meta.messageId },
-      update: meta,
-      create: meta,
     });
   }
 

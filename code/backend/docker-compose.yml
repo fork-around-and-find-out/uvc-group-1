@@ -28,17 +28,6 @@ services:
     ports:
       - "4001:4001"
 
-  hong-kong-service:
-    build: ./hong-kong-service
-    environment:
-      DATABASE_URL: file:/data/database.sqlite
-      PORT: 4002
-      SEED_DATABASE: "true"
-    volumes:
-      - hong-kong-data:/data
-    ports:
-      - "4002:4002"
-
   api-gateway-service:
     build: ./api-gateway-service
     environment:
@@ -55,4 +44,3 @@ services:
 volumes:
   car-data:
   auth-data:
-  hong-kong-data:

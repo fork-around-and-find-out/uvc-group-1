@@ -13,10 +13,6 @@ const app = express();
 app.use(express.json());
 app.use(cors());
 
-app.get('/health', (_req, res) => {
-  res.json({ status: 'ok', service: 'hong-kong-service', environment: NODE_ENV });
-});
-
 app.use(notFoundHandler);
 app.use(errorHandler);
 
