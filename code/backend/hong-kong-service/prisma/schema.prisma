@@ -1,0 +1,36 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model OrderStatus {
+  id          Int     @id @default(autoincrement())
+  label       String  @unique
+  description String
+  delay       Int
+  orders      Order[]
+
+  @@map("order_statuses")
+}
+
+model Order {
+  id         Int         @id @default(autoincrement())
+  gfuOrderId Int         @unique @map("gfu_order_id")
+  statusId   Int         @map("status_id")
+  status     OrderStatus @relation(fields: [statusId], references: [id])
+
+  @@map("orders")
+}
+
+model Stock {
+  sku      String @id
+  quantity Int
+
+  @@map("stock")
+}
