@@ -12,7 +12,7 @@ datasource db {
 
 model Customer {
   id           Int     @id @default(autoincrement())
-  username     String
+  username     String  @unique
   passwordHash String  @map("password_hash")
   email        String  @unique
   phone        String
