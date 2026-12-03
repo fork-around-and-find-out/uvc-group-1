@@ -14,7 +14,7 @@ export const paginationQuerySchema = z.object({
 });
 
 // Order validation schemas
-export const createCarInputSchema = z.object({
+export const createOrderInputSchema = z.object({
   gfuOrderId: z.number().int().min(1, "Setting the GFU order ID is mandatory"),
   route: z.string().min(1, "Setting the route is mandatory"),
   status: z.number().int().min(1, "Setting the status is mandatory"),
@@ -24,7 +24,7 @@ export const createCarInputSchema = z.object({
   depth: z.number().int().min(1, "Setting the depth is mandatory"),
 });
 
-export const updateCarInputSchema = z.object({
+export const updateOrderInputSchema = z.object({
   route: z.string().min(1).optional(),
   status: z.number().int().min(1).optional(),
   weight: z.number().min(0.1).optional(),
@@ -32,3 +32,21 @@ export const updateCarInputSchema = z.object({
   width: z.number().int().min(1).optional(),
   depth: z.number().int().min(1).optional(),
 });
+
+export const createStatusInputSchema = z.object({
+  label: z.string().min(1, "Setting the label is mandatory"),
+  description: z.string().min(1, "Setting the description is mandatory"),
+  delay: z.number().int().min(0, "Setting the delay is mandatory"),
+});
+
+export const updateStatusInputSchema = z.object({
+  label: z.string().min(1).optional(),
+  description: z.string().min(1).optional(),
+  delay: z.number().int().min(0).optional(),
+});
+
+// export
+export type CreateOrderInput = z.infer<typeof createOrderInputSchema>;
+export type UpdateOrderInput = z.infer<typeof updateOrderInputSchema>;
+export type CreateStatusInput = z.infer<typeof createStatusInputSchema>;
+export type UpdateStatusInput = z.infer<typeof updateStatusInputSchema>;
