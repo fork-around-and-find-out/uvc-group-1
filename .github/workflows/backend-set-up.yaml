@@ -14,7 +14,7 @@ jobs:
           # - warehouse-service
           # - webshop-service
           # - hongkong-service
-          # - dhl-service
+          - dhl-service
           # - printz-service
     defaults:
       run:
