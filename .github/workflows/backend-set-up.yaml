@@ -13,8 +13,8 @@ jobs:
           - api-gateway-service
           # - warehouse-service
           # - webshop-service
-          # - hongkong-service
           - dhl-service
+          - hong-kong-service
           # - printz-service
     defaults:
       run:
