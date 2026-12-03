@@ -15,7 +15,6 @@ export const paginationQuerySchema = z.object({
 
 // Order validation schemas
 export const createOrderInputSchema = z.object({
-  id: z.number().int().min(1, 'Order id is mandatory'),
   statusId: z.number().int().min(1, 'Setting the status is mandatory'),
 });
 
