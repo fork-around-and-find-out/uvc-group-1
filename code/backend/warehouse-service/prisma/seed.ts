@@ -12,8 +12,8 @@ async function main() {
 
   const statuses = [
     { id: 1, label: 'Received', description: 'Order received', delay: 0 },
-    { id: 2, label: 'Processing', description: 'Order is being processed', delay: 1 },
-    { id: 3, label: 'Shipped', description: 'Order has been shipped', delay: 2 },
+    { id: 2, label: 'Processing', description: 'Order is being processed', delay: 0 },
+    { id: 3, label: 'Shipped', description: 'Order has been shipped', delay: 0 },
   ];
   for (const status of statuses) {
     await prisma.orderStatus.upsert({
