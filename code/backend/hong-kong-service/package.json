@@ -14,7 +14,8 @@
     "prisma:studio": "prisma studio",
     "prisma:seed": "tsx prisma/seed.ts",
     "type-check": "tsc --noEmit",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "test:api": "node test-api.js"
   },
   "dependencies": {
     "@prisma/adapter-better-sqlite3": "^7.4.2",
