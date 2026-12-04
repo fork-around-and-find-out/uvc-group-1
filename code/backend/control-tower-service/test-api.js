@@ -23,13 +23,12 @@ async function request(method, path, body) {
     body: body ? JSON.stringify(body) : undefined,
   });
   const text = await res.text();
-  let parsed = null;
   try {
-    parsed = text ? JSON.parse(text) : null;
+    return { status: res.status, body: text ? JSON.parse(text) : null };
   } catch {
-    parsed = text;
+    // Not JSON, e.g. Express' default HTML 404 page
+    return { status: res.status, body: text };
   }
-  return { status: res.status, body: parsed };
 }
 
 const get = (path) => request('GET', path);
