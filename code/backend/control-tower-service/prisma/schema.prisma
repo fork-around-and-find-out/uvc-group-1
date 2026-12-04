@@ -10,15 +10,51 @@ datasource db {
   provider = "sqlite"
 }
 
-model Car {
-  id        String   @id @default(uuid())
-  make      String
-  model     String
-  year      Int
-  color     String
-  mileage   Int
-  price     Float
-  createdAt DateTime @default(now()) @map("created_at")
+model ControlTowerStaff {
+  id       Int    @id @default(autoincrement())
+  username String @unique
+  password String
+  role     String
+  @@map("control_tower_staff")
+}
 
-  @@map("cars")
+model Order {
+  id                    Int   @id @default(autoincrement())
+  tasks                 Task[]
+  customer              Int   
+  currentOwner          Int @map("current_owner")
+  ownerOrganization   Organization @relation(fields: [currentOwner], references: [id])
+  status                String
+  statusChanges          StatusChange[]
+  estimatedDeliveryTime DateTime @map("estimated_delivery_time")
+  @@map("orders")
+}
+
+model Task {
+  id Int @id @default(autoincrement())
+  orderId Int @map("order_id")
+  order Order @relation(fields: [orderId], references: [id])
+  description String
+  action String
+  @@map("tasks")
+}
+
+model StatusChange {
+  id           Int @id @default(autoincrement())
+  orderId      Int @map("order_id")
+  order        Order @relation(fields: [orderId], references: [id])
+  author       Int
+  organization Organization @relation(fields: [author], references: [id])
+  lastStatus   String @map("previous_status")
+  newStatus    String @map("new_status")
+  changedAt    DateTime @default(now()) @map("changed_at")
+  @@map("status_changes")
+}
+
+model Organization {
+  id   Int    @id @default(autoincrement())
+  name String 
+  statusChanges StatusChange[]
+  orders Order[]
+  @@map("organizations")
 }

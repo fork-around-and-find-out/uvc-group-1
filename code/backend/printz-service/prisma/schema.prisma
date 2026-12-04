@@ -1,0 +1,31 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+  // Explicit so the output is identical on every platform (no .ts import extensions / CJS surprises)
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model PrintzStatus {
+  id          Int           @id @default(autoincrement())
+  label       String
+  description String
+  delay       Int
+  orders      PrintzOrder[]
+
+  @@map("printz_status")
+}
+
+model PrintzOrder {
+  id         Int          @id @default(autoincrement())
+  // Order id in the webshop service: a reference across services, not a database relation
+  gfuOrderId Int          @map("gfu_order_id")
+  statusId   Int          @map("status")
+  status     PrintzStatus @relation(fields: [statusId], references: [id])
+
+  @@map("printz_order")
+}
