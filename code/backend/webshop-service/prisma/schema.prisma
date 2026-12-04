@@ -49,17 +49,32 @@ model OrderStatus {
   @@map("order_statuses")
 }
 
+// One product per SKU. Customizable blanks end in -00; pre-made designs are variants of them
+model Product {
+  sku          String      @id
+  title        String
+  summary      String
+  priceCents   Int         @map("price_cents")
+  imagePath    String      @map("image_path")
+  customizable Boolean
+  orderParts   OrderPart[]
+
+  @@map("products")
+}
+
 model OrderPart {
   id            Int            @id @default(autoincrement())
   orderId       Int            @map("order_id")
   order         Order          @relation(fields: [orderId], references: [id])
   sku           String
+  product       Product        @relation(fields: [sku], references: [sku])
   quantity      Int
   image         Image?
   orderPartText OrderPartText?
   orderReports  OrderReport[]
 
   @@index([orderId])
+  @@index([sku])
   @@map("order_parts")
 }
 
