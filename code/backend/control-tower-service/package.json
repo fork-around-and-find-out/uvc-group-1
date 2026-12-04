@@ -1,7 +1,7 @@
 {
-  "name": "car-service",
+  "name": "control-tower-service",
   "version": "1.0.0",
-  "description": "Car listing REST API",
+  "description": "Control tower REST API",
   "type": "module",
   "main": "dist/server.js",
   "scripts": {
