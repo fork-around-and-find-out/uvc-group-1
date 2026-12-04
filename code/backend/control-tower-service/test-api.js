@@ -26,14 +26,14 @@ async function request(method, path, { body } = {}) {
 const tests = [
   { name: 'Health check', expect: 200, fn: () => request('GET', '/health') },
   {
-    name: 'List cars', expect: 200,
-    fn: () => request('GET', '/cars'),
+    name: 'dashboard', expect: 200,
+    fn: () => request('GET', '/dashboard'),
     check: (res) => Array.isArray(res.data?.data) && res.data.meta?.count === res.data.data.length,
   },
 ];
 
 async function runTests() {
-  console.log('\nCAR-SERVICE API SMOKE TEST\n');
+  console.log('\nCONTROL TOWER API SMOKE TEST\n');
   console.log(`Target: ${BASE}\n`);
 
   let failed = 0;
