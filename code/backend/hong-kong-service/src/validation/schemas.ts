@@ -19,12 +19,8 @@ export const createOrderInputSchema = z.object({
   statusId: z.number().int().min(1, "Selecting a status is mandatory"),
 });
 
+// The status is the only thing that can change on an order, POST /orders/:id/status
 export const updateOrderInputSchema = z.object({
-  statusId: z.number().int().min(1).optional(),
-});
-
-// Order status change, POST /orders/:id/status
-export const changeOrderStatusInputSchema = z.object({
   statusId: z.number().int().min(1, "Selecting a status is mandatory"),
 });
 
@@ -54,7 +50,6 @@ export const updateStockInputSchema = z.object({
 // export
 export type CreateOrderInput = z.infer<typeof createOrderInputSchema>;
 export type UpdateOrderInput = z.infer<typeof updateOrderInputSchema>;
-export type ChangeOrderStatusInput = z.infer<typeof changeOrderStatusInputSchema>;
 export type CreateOrderStatusInput = z.infer<typeof createOrderStatusInputSchema>;
 export type UpdateOrderStatusInput = z.infer<typeof updateOrderStatusInputSchema>;
 export type CreateStockInput = z.infer<typeof createStockInputSchema>;

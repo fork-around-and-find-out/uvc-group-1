@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { orderService } from '../services/index.js';
 import { asyncHandler } from '../middleware/errorHandling.js';
 import { sendData } from '../lib/apiResponse.js';
-import { idSchema, paginationQuerySchema, createOrderInputSchema, changeOrderStatusInputSchema } from '../validation/schemas.js';
+import { idSchema, paginationQuerySchema, createOrderInputSchema, updateOrderInputSchema } from '../validation/schemas.js';
 
 export const ordersRouter = Router();
 
@@ -30,7 +30,7 @@ ordersRouter.post('/', asyncHandler(async (req, res) => {
 // POST /orders/:id/status
 ordersRouter.post('/:id/status', asyncHandler(async (req, res) => {
   const id = idSchema('Order id').parse(req.params.id);
-  const input = changeOrderStatusInputSchema.parse(req.body);
+  const input = updateOrderInputSchema.parse(req.body);
   const order = await orderService.changeStatus(id, input.statusId);
   sendData(req, res, order);
 }));
