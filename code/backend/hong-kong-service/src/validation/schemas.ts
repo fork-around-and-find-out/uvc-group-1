@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-// Path ids, e.g. idSchema('Order id').parse(req.params.id)
+// Path ids,idSchema('Order id').parse(req.params.id)
 export const idSchema = (name: string) => {
   const message = `${name} must be a positive whole number`;
   return z.coerce.number({ invalid_type_error: message }).int(message).min(1, message);
@@ -19,8 +19,9 @@ export const createOrderInputSchema = z.object({
   statusId: z.number().int().min(1, "Selecting a status is mandatory"),
 });
 
+// The status is the only thing that can change on an order, POST /orders/:id/status
 export const updateOrderInputSchema = z.object({
-  statusId: z.number().int().min(1).optional(),
+  statusId: z.number().int().min(1, "Selecting a status is mandatory"),
 });
 
 // Order status validation schemas
