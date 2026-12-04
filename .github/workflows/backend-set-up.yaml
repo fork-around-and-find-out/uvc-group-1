@@ -11,7 +11,7 @@ jobs:
           - auth-service
           - control-tower-service
           - api-gateway-service
-          # - warehouse-service
+          - warehouse-service
           - webshop-service
           - hong-kong-service
           # - dhl-service
