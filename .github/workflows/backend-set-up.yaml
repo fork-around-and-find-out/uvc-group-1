@@ -15,7 +15,7 @@ jobs:
           - webshop-service
           - hong-kong-service
           # - dhl-service
-          # - printz-service
+          - printz-service
     defaults:
       run:
         working-directory: code/backend/${{ matrix.service }}
