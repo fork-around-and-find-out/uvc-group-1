@@ -1,7 +1,7 @@
 {
-  "name": "car-service",
+  "name": "dhl-service",
   "version": "1.0.0",
-  "description": "Car listing REST API",
+  "description": "DHL shipping orders and statuses REST API",
   "type": "module",
   "main": "dist/server.js",
   "scripts": {
@@ -19,8 +19,9 @@
     "test": "jest"
   },
   "keywords": [
-    "cars",
-    "auction",
+    "dhl",
+    "shipping",
+    "orders",
     "express"
   ],
   "author": "Frans Blauw, Valeria Stamenova",

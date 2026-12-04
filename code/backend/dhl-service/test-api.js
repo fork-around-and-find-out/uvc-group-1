@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /**
- * CAR-SERVICE API SMOKE TEST
+ * DHL-SERVICE API SMOKE TEST
  *
  * Run the server first: npm run dev
  * Then run: npm run test:api
@@ -24,16 +24,15 @@ async function request(method, path, { body } = {}) {
 }
 
 const tests = [
-  { name: 'Health check', expect: 200, fn: () => request('GET', '/health') },
   {
-    name: 'List cars', expect: 200,
-    fn: () => request('GET', '/cars'),
-    check: (res) => Array.isArray(res.data?.data) && res.data.meta?.count === res.data.data.length,
+    name: 'Health check', expect: 200,
+    fn: () => request('GET', '/health'),
+    check: (res) => res.data?.service === 'dhl-service',
   },
 ];
 
 async function runTests() {
-  console.log('\nCAR-SERVICE API SMOKE TEST\n');
+  console.log('\nDHL-SERVICE API SMOKE TEST\n');
   console.log(`Target: ${BASE}\n`);
 
   let failed = 0;

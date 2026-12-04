@@ -24,10 +24,9 @@ function pick<T>(arr: T[]): T {
   return arr[Math.floor(Math.random() * arr.length)];
 }
 
-// Random float between min and max, rounded to `decimals` places
-function randomFloat(min: number, max: number, decimals = 1): number {
-  const factor = 10 ** decimals;
-  return Math.round((min + Math.random() * (max - min)) * factor) / factor;
+// Random whole number between min and max, both inclusive
+function randomInt(min: number, max: number): number {
+  return min + Math.floor(Math.random() * (max - min + 1));
 }
 
 async function main() {
@@ -41,10 +40,10 @@ async function main() {
     gfuOrderId: 100000 + i + 1,
     route: pick(routes),
     status: pick(statuses).id,
-    weight: randomFloat(0.1, 25, 2), // kg
-    height: randomFloat(1, 100),     // cm
-    width: randomFloat(1, 100),      // cm
-    depth: randomFloat(1, 100),      // cm
+    weightGrams: randomInt(100, 25000),     // 0.1 – 25 kg
+    heightMillimeters: randomInt(10, 1000), // 1 – 100 cm
+    widthMillimeters: randomInt(10, 1000),
+    depthMillimeters: randomInt(10, 1000),
   }));
 
   await prisma.order.createMany({ data: orders });

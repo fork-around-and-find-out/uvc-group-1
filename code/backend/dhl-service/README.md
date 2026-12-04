@@ -1,8 +1,8 @@
-# Car Service
+# DHL Service
 
-A minimal REST API for listing cars. Built on Node.js, Express, Prisma 7, and TypeScript with a SQLite database.
+A REST microservice that simulates DHL shipping: it tracks shipping **orders** (one per GFU order) and the **statuses** they move through. Built on Node.js, Express, Prisma 7, and TypeScript with a SQLite database.
 
-> Part of the car-auction-starter. Clients reach this service through the [api-gateway-service](../api-gateway-service), which proxies `/cars` here. The service is self-contained and also runs on its own.
+> The service is self-contained and runs on its own. Only `GET /health` is mounted so far; order and status routes will build on the validation schemas in `src/validation/schema.ts`.
 
 ## Quick Start
 
@@ -23,13 +23,13 @@ npm install
 # Create the database and run migrations
 npm run prisma:migrate
 
-# Seed with sample data
+# Seed with sample statuses and orders
 npm run prisma:seed
 
 npm run dev
 ```
 
-The API will be available at `http://localhost:4000`.
+The API will be available at `http://localhost:4001`.
 
 ### Build for Production
 
@@ -40,36 +40,51 @@ npm start
 
 ### Docker
 
-`.env` is not baked into the image (it is listed in `.dockerignore`), so all environment variables must be passed in at `docker run` time. The final image only contains the compiled `dist/`, the generated Prisma client (for the seed script), production `node_modules` (plus the `prisma` and `tsx` CLIs), `prisma/`, `prisma.config.ts`, and `entrypoint.sh`. The image pre-creates `/data` for a mounted SQLite file:
+`.env` is not baked into the image (it is listed in `.dockerignore`), so all environment variables must be passed in at `docker run` time. The image pre-creates `/data` for a mounted SQLite file:
 
 ```bash
-docker build -t car-service .
-docker run -p 4000:4000 \
+docker build -t dhl-service .
+docker run -p 4001:4001 \
+  -e PORT=4001 \
   -e DATABASE_URL=file:/data/database.sqlite \
   -e SEED_DATABASE=true \
   -v $(pwd)/data:/data \
-  car-service
+  dhl-service
 ```
 
-`entrypoint.sh` runs `prisma migrate deploy` before starting the compiled server, so migrations apply automatically on container start. With `SEED_DATABASE=true` it also runs the seed script, which **replaces all cars** with the sample data on every start — leave it unset to keep your data.
+`entrypoint.sh` runs `prisma migrate deploy` before starting the compiled server, so migrations apply automatically on container start. With `SEED_DATABASE=true` it also runs the seed script, which **replaces all orders and statuses** with the sample data on every start. Leave it unset to keep your data.
 
 ---
 
 ## Domain Model
 
+Every order has one current status. Physical dimensions are stored as whole numbers in grams and millimeters.
+
 ```mermaid
 erDiagram
-    CAR {
-        uuid    id
-        string  make
-        string  model
-        int     year
-        string  color
-        int     mileage
-        float   price
-        timestamp created_at
+    STATUS ||--o{ ORDER : "has"
+    ORDER {
+        int    id PK
+        int    gfu_order_id
+        string route
+        int    status FK
+        int    weight_grams
+        int    height_millimeters
+        int    width_millimeters
+        int    depth_millimeters
+    }
+    STATUS {
+        int    id PK
+        string label
+        string description
+        int    delay
     }
 ```
+
+| Table | Purpose |
+| --- | --- |
+| `orders` | A shipment for a GFU order, travelling along a route leg (e.g. `Hong Kong - warehouse`) |
+| `statuses` | The lifecycle steps an order goes through; `delay` is the simulated time before the next step |
 
 ---
 
@@ -81,20 +96,20 @@ src/
 ├── generated/
 │   └── prisma/            # Generated Prisma client (git-ignored, do not edit)
 ├── lib/
+│   ├── apiResponse.ts     # Response envelope: sendData / sendError + meta block
 │   └── prisma.ts          # Shared Prisma client (SQLite adapter)
 ├── middleware/
-│   ├── errorHandling.ts   # asyncHandler wrapper + central error handler
+│   ├── errorHandling.ts   # asyncHandler, HttpError, central error handler
 │   └── requestLogger.ts   # Request logging middleware
-├── routes/
-│   └── cars.ts            # GET /cars
 ├── services/
-│   ├── CarService.ts
-│   └── index.ts
-└── types/
-    └── index.ts           # TypeScript interfaces
+│   └── index.ts           # Service exports
+├── types/
+│   └── index.ts           # Order and Status interfaces
+└── validation/
+    └── schema.ts          # Zod schemas for ids, pagination, orders and statuses
 
 prisma/
-├── schema.prisma          # Prisma data model (Car)
+├── schema.prisma          # Prisma data model (Order, Status)
 ├── seed.ts                # Database seed script
 └── migrations/
 
@@ -103,176 +118,129 @@ data/                      # Local SQLite database (git-ignored, only .gitkeep i
 prisma.config.ts           # Prisma 7 configuration
 tsconfig.json              # TypeScript config (ESM, NodeNext, src/ → dist/)
 .env.example               # Template for your local .env
-.gitignore / .dockerignore # Keep .env, data, dist and src/generated out of git and the image
-Dockerfile                 # Multi-stage Debian-slim build for the production image
+Dockerfile                 # Multi-stage build for the production image
 entrypoint.sh              # Runs pending migrations (and optionally the seed), then starts the server
 test-api.js                # API smoke test (npm run test:api)
 ```
 
-The Prisma client is generated into `src/generated/prisma` (configured via `output` in `schema.prisma`). It is recreated on every `npm install` and is not committed, so run `npm run prisma:generate` after changing the schema.
+The Prisma client is generated into `src/generated/prisma`. It is recreated on every `npm install` and is not committed, so run `npm run prisma:generate` after changing the schema.
 
 ---
 
 ## API Reference
 
-Base URL: `http://localhost:4000`
+Base URL: `http://localhost:4001`
 
-All successful responses follow the OAS-aligned envelope format:
+### Response envelope
 
-```json
-{ "data": { ... } }
-```
-
-List responses include a `meta` object:
-
-```json
-{ "data": [...], "meta": { "count": 3 } }
-```
-
-### Cars
-
-| Method | Path | Description |
-| --- | --- | --- |
-| GET | `/cars` | List all cars |
-
-**`GET /cars` response:**
+Responses sent through `src/lib/apiResponse.ts` carry the same `meta` block, whether they hold data or an error:
 
 ```json
 {
-  "data": [
-    {
-      "id": "550e8400-e29b-41d4-a716-446655440000",
-      "make": "Volkswagen",
-      "model": "Golf",
-      "year": 2019,
-      "color": "Blue",
-      "mileage": 42000,
-      "price": 16500,
-      "createdAt": "2026-07-09T00:00:00.000Z"
-    }
-  ],
-  "meta": { "count": 5 }
+  "meta": {
+    "originalRequestURI": "http://localhost:4001/orders?limit=10",
+    "apiVersionNo": 1,
+    "messageID": "0b6f2c1e-...",
+    "limit": 10,
+    "offset": 0,
+    "language": "en"
+  },
+  "data": [ ... ]
 }
 ```
+
+`limit` and `offset` are only set on paged list responses and are `null` otherwise. List endpoints accept `?limit=` (1–100) and `?offset=` (default `0`).
 
 ### Health
 
 ```http
 GET /health
-→ { "status": "ok", "service": "car-service", "environment": "development" }
+→ { "status": "ok", "service": "dhl-service", "environment": "development" }
 ```
+
+### Validation rules
+
+The request bodies for the upcoming order and status endpoints are defined in `src/validation/schema.ts`:
+
+| Schema | Fields |
+| --- | --- |
+| `createOrderInputSchema` | `gfuOrderId`, `route`, `status`, `weightGrams`, `heightMillimeters`, `widthMillimeters`, `depthMillimeters` (all required, whole numbers) |
+| `updateOrderInputSchema` | same as create minus `gfuOrderId`, all optional |
+| `createStatusInputSchema` | `label`, `description`, `delay` (all required) |
+| `updateStatusInputSchema` | same as create, all optional |
 
 ---
 
 ## Error Responses
 
-All errors return a structured `error` object:
+Errors use the same envelope with an `error` object in place of `data`:
 
 ```json
 {
-  "error": {
-    "code": "NOT_FOUND",
-    "message": "..."
-  }
+  "meta": { ... },
+  "error": { "code": "NOT_FOUND", "message": "Not found" }
 }
 ```
 
 | Status | Code | Meaning |
 | --- | --- | --- |
+| 400 | `VALIDATION_ERROR` | Request failed Zod validation or the body is not valid JSON |
 | 404 | `NOT_FOUND` | Resource does not exist |
-| 400 | `VALIDATION_ERROR` | Request body failed Zod validation |
-| 500 | `INTERNAL_ERROR` | Server or database error |
+| 409 | `CONFLICT` | Request conflicts with existing data |
+| 500 | `INTERNAL_ERROR` | Unexpected server or database error (details are logged, not sent) |
+
+Throw `new HttpError(status, message)` from a route or service to return any other status.
 
 ---
 
-## Adding a New Route
+## Adding a Route
 
-Every route follows the same three-file pattern: service → router → mount.
+Every route follows the same pattern: service → router → mount. Wrap handlers in `asyncHandler` so thrown errors reach the central error handler without a per-route try/catch. This service uses native ESM, so relative imports end in `.js`.
 
-### Request flow
-
-```mermaid
-sequenceDiagram
-    participant Client
-    participant server.ts
-    participant routes/resource.ts
-    participant asyncHandler
-    participant ResourceService
-    participant Prisma
-    participant SQLite
-
-    Client->>server.ts: HTTP request
-    server.ts->>routes/resource.ts: app.use('/resource', resourceRouter)
-    routes/resource.ts->>asyncHandler: wraps route handler
-    asyncHandler->>ResourceService: service.getAll()
-    ResourceService->>Prisma: prisma.resource.findMany(...)
-    Prisma->>SQLite: SELECT ...
-    SQLite-->>Prisma: row data
-    Prisma-->>ResourceService: typed object
-    ResourceService-->>asyncHandler: result
-    asyncHandler-->>Client: res.json({ data: result })
-```
-
-### Error flow
-
-When anything throws, `asyncHandler` forwards it to the central error handler — no per-route try/catch needed.
-
-```mermaid
-sequenceDiagram
-    participant asyncHandler
-    participant errorHandling.ts
-    participant Client
-
-    asyncHandler->>errorHandling.ts: next(err)
-    note over errorHandling.ts: ZodError → 400 VALIDATION_ERROR<br/>anything else → 500 INTERNAL_ERROR
-    errorHandling.ts-->>Client: { "error": { "code": "...", "message": "..." } }
-```
-
-This service uses native ESM, so relative imports end in `.js` (TypeScript resolves `./CarService.js` to `CarService.ts`).
-
-### Example: `CarService` + `cars` route
-
-**1. The service** at `src/services/CarService.ts`:
+**1. The service** at `src/services/OrderService.ts`:
 
 ```ts
 import { prisma } from '../lib/prisma.js';
 
-export class CarService {
-  async getAll() {
-    return prisma.car.findMany();
+export class OrderService {
+  async getAll(limit: number | undefined, offset: number) {
+    return prisma.order.findMany({ take: limit, skip: offset, include: { orderStatus: true } });
   }
 }
 
-export const carService = new CarService();
+export const orderService = new OrderService();
 ```
 
 Exported from `src/services/index.ts`:
 
 ```ts
-export { carService } from './CarService.js';
+export { orderService } from './OrderService.js';
 ```
 
-**2. The route** at `src/routes/cars.ts`:
+**2. The route** at `src/routes/orders.ts`:
 
 ```ts
 import { Router } from 'express';
-import { carService } from '../services/index.js';
+import { orderService } from '../services/index.js';
 import { asyncHandler } from '../middleware/errorHandling.js';
+import { paginationQuerySchema } from '../validation/schema.js';
+import { sendData } from '../lib/apiResponse.js';
 
-export const carsRouter = Router();
+export const ordersRouter = Router();
 
-carsRouter.get('/', asyncHandler(async (req, res) => {
-  const cars = await carService.getAll();
-  res.json({ data: cars, meta: { count: cars.length } });
+ordersRouter.get('/', asyncHandler(async (req, res) => {
+  const pagination = paginationQuerySchema.parse(req.query);
+  const orders = await orderService.getAll(pagination.limit, pagination.offset);
+  sendData(req, res, orders, { pagination });
 }));
 ```
 
-**3. Mounted** in `src/server.ts`:
+**3. Mounted** in `src/server.ts`, before the error handler:
 
 ```ts
-import { carsRouter } from './routes/cars.js';
+import { ordersRouter } from './routes/orders.js';
 
-app.use('/cars', carsRouter);
+app.use('/orders', ordersRouter);
 ```
 
 ---
@@ -283,6 +251,8 @@ app.use('/cars', carsRouter);
 npm run dev              # Start dev server with hot reload (tsx watch)
 npm run build            # Compile TypeScript
 npm start                # Run compiled build
+npm run lint             # Lint with ESLint
+npm test                 # Run Jest unit tests
 
 npm run prisma:migrate   # Run database migrations
 npm run prisma:seed      # Seed sample data
@@ -303,7 +273,7 @@ Copy `.env.example` to `.env` and adjust as needed. `.env` is git-ignored; never
 DATABASE_URL="file:./data/database.sqlite"
 
 # Server
-PORT=4000
+PORT=4001
 NODE_ENV=development
 ```
 
@@ -311,38 +281,41 @@ In Docker, `SEED_DATABASE=true` additionally seeds the database on start (see [D
 
 ---
 
+## Sample Data
+
+The seed script creates:
+
+- **5 statuses**: `received`, `processing`, `shipped`, `delivered`, `cancelled`, with fixed ids 1–5
+- **25 orders** with GFU order ids `100001`–`100025`, each on a random route leg (`Hong Kong - warehouse`, `warehouse - PRINTZ`, `PRINTZ - customer`), a random status and random dimensions
+
+---
+
 ## Dependencies
 
 ### Production
 
-- **express** — web framework
-- **@prisma/client** (v7) — database ORM
-- **@prisma/adapter-better-sqlite3** — SQLite driver for Prisma 7
-- **better-sqlite3** — SQLite native driver
-- **zod** — runtime validation
-- **cors** — CORS middleware
-- **dotenv** — environment variable loading
+- **express**: web framework
+- **@prisma/client** (v7): database ORM
+- **@prisma/adapter-better-sqlite3**: SQLite driver for Prisma 7
+- **better-sqlite3**: SQLite native driver
+- **zod**: runtime validation
+- **cors**: CORS middleware
+- **dotenv**: environment variable loading
 
 ### Development
 
-- **prisma** (v7) — CLI for migrations and codegen
-- **typescript** — TypeScript compiler
-- **tsx** — TypeScript/ESM runner with watch mode, used for `npm run dev` and the seed script
-
-This service uses native ESM (`"type": "module"` + `moduleResolution: NodeNext`), like every service in the car-auction-starter.
-
----
-
-## Sample Data
-
-The seed script populates 5 sample cars (Volkswagen Golf, Toyota Corolla, BMW 3 Series, Ford Focus, Tesla Model 3).
+- **prisma** (v7): CLI for migrations and codegen
+- **typescript**: TypeScript compiler
+- **tsx**: TypeScript/ESM runner with watch mode, used for `npm run dev` and the seed script
+- **eslint** + **typescript-eslint**: linting
 
 ---
 
 ## Security Notes
 
 - Prisma uses parameterized queries (SQL injection safe)
-- CORS enabled — restrict origins before deploying to production
+- Unexpected errors are logged server-side; clients only get a generic message
+- CORS is open: restrict origins before deploying to production
 
 ---
 

@@ -16,7 +16,7 @@ app.use(cors());
 app.use(requestLogger);
 
 app.get('/health', (_req, res) => {
-  res.json({ status: 'ok', service: 'car-service', environment: NODE_ENV });
+  res.json({ status: 'ok', service: 'dhl-service', environment: NODE_ENV });
 });
 
 app.use(errorHandler);

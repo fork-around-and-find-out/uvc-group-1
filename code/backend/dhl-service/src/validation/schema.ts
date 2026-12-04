@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-// Path ids, e.g. idSchema('Car id').parse(req.params.id)
+// Path ids, e.g. idSchema('Order id').parse(req.params.id)
 export const idSchema = (name: string) => {
   const message = `${name} must be a positive whole number`;
   return z.coerce.number({ invalid_type_error: message }).int(message).min(1, message);
@@ -18,19 +18,19 @@ export const createOrderInputSchema = z.object({
   gfuOrderId: z.number().int().min(1, "Setting the GFU order ID is mandatory"),
   route: z.string().min(1, "Setting the route is mandatory"),
   status: z.number().int().min(1, "Setting the status is mandatory"),
-  weight: z.number().min(0.1, "Setting the weight is mandatory"),
-  height: z.number().int().min(1, "Setting the height is mandatory"),
-  width: z.number().int().min(1, "Setting the width is mandatory"),
-  depth: z.number().int().min(1, "Setting the depth is mandatory"),
+  weightGrams: z.number().int("Weight must be a whole number of grams").min(1, "Setting the weight is mandatory"),
+  heightMillimeters: z.number().int("Height must be a whole number of millimeters").min(1, "Setting the height is mandatory"),
+  widthMillimeters: z.number().int("Width must be a whole number of millimeters").min(1, "Setting the width is mandatory"),
+  depthMillimeters: z.number().int("Depth must be a whole number of millimeters").min(1, "Setting the depth is mandatory"),
 });
 
 export const updateOrderInputSchema = z.object({
   route: z.string().min(1).optional(),
   status: z.number().int().min(1).optional(),
-  weight: z.number().min(0.1).optional(),
-  height: z.number().int().min(1).optional(),
-  width: z.number().int().min(1).optional(),
-  depth: z.number().int().min(1).optional(),
+  weightGrams: z.number().int().min(1).optional(),
+  heightMillimeters: z.number().int().min(1).optional(),
+  widthMillimeters: z.number().int().min(1).optional(),
+  depthMillimeters: z.number().int().min(1).optional(),
 });
 
 export const createStatusInputSchema = z.object({

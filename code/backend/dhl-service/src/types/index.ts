@@ -1,12 +1,12 @@
 export interface Order {
-  id: string;
+  id: number;
   gfuOrderId: number;
   route: string;
   status: number;
-  weight: number;
-  height: number;
-  width: number;
-  depth: number;
+  weightGrams: number;
+  heightMillimeters: number;
+  widthMillimeters: number;
+  depthMillimeters: number;
 }
 
 export interface Status {
