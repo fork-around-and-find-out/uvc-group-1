@@ -1,58 +1,182 @@
 #!/usr/bin/env node
 
 /**
- * CAR-SERVICE API SMOKE TEST
+ * CONTROL TOWER API SMOKE TEST
  *
- * Run the server first: npm run dev
+ * Run the server first (with seeded data): npm run prisma:seed && npm run dev
  * Then run: npm run test:api
  *
  * Targets http://localhost:$PORT (default 4000), or BASE_URL if set.
+ *
+ * The checks leave the seeded data unchanged: PATCH requests send back the values a
+ * record already has, and POST requests only send invalid bodies, which are rejected.
  */
 
 import 'dotenv/config';
 
 const BASE = process.env.BASE_URL || `http://localhost:${process.env.PORT || 4000}`;
 
-async function request(method, path, { body } = {}) {
-  const res = await fetch(`${BASE}${path}`, {
+async function request(method, path, body) {
+  const res = await fetch(BASE + path, {
     method,
     headers: body ? { 'Content-Type': 'application/json' } : {},
     body: body ? JSON.stringify(body) : undefined,
   });
   const text = await res.text();
-  return { status: res.status, data: text ? JSON.parse(text) : null };
-}
-
-const tests = [
-  { name: 'Health check', expect: 200, fn: () => request('GET', '/health') },
-  {
-    name: 'dashboard', expect: 200,
-    fn: () => request('GET', '/dashboard'),
-    check: (res) => Array.isArray(res.data?.data) && res.data.meta?.count === res.data.data.length,
-  },
-];
-
-async function runTests() {
-  console.log('\nCONTROL TOWER API SMOKE TEST\n');
-  console.log(`Target: ${BASE}\n`);
-
-  let failed = 0;
-  for (const test of tests) {
-    try {
-      const result = await test.fn();
-      const ok = result.status === test.expect && (test.check?.(result) ?? true);
-      if (!ok) failed++;
-      console.log(`${ok ? 'OK  ' : 'FAIL'} ${test.name} (got ${result.status}, expected ${test.expect})`);
-      if (!ok) console.log(`     ${JSON.stringify(result.data)}`);
-    } catch (error) {
-      console.log(`\nConnection error: ${error.cause?.code || error.message}`);
-      console.log(`Make sure the server is running at ${BASE} (npm run dev)\n`);
-      process.exit(1);
-    }
+  try {
+    return { status: res.status, body: text ? JSON.parse(text) : null };
+  } catch {
+    // Not JSON, e.g. Express' default HTML 404 page
+    return { status: res.status, body: text };
   }
-
-  console.log(`\n${tests.length - failed}/${tests.length} passed\n`);
-  process.exit(failed ? 1 : 0);
 }
 
-runTests();
+const get = (path) => request('GET', path);
+const post = (path, body) => request('POST', path, body);
+const patch = (path, body) => request('PATCH', path, body);
+
+// Stops the test with an error if the check is false
+function check(name, passed, response) {
+  if (!passed) {
+    throw new Error(name + ' failed: ' + JSON.stringify(response));
+  }
+  console.log('ok - ' + name);
+}
+
+async function main() {
+  const health = await get('/health');
+  check('Health check', health.status === 200, health);
+
+  const missing = await get('/not-found');
+  check('Unknown route returns 404', missing.status === 404, missing);
+
+  // --- Organizations ---
+  const organizations = await get('/organizations');
+  check('List organizations', organizations.status === 200 && Array.isArray(organizations.body.data), organizations);
+
+  const pagedOrganizations = await get('/organizations?limit=2&offset=1');
+  check('List organizations with limit and offset', pagedOrganizations.status === 200 && pagedOrganizations.body.data.length <= 2, pagedOrganizations);
+
+  const invalidLimit = await get('/organizations?limit=0');
+  check('Invalid limit returns 400', invalidLimit.status === 400, invalidLimit);
+
+  const orgId = organizations.body.data[0].id;
+  const organization = await get(`/organizations/${orgId}`);
+  check('Get organization', organization.status === 200 && organization.body.data.name, organization);
+
+  const unknownOrganization = await get('/organizations/999999');
+  check('Unknown organization returns 404', unknownOrganization.status === 404, unknownOrganization);
+
+  const invalidOrganizationId = await get('/organizations/abc');
+  check('Invalid organization id returns 400', invalidOrganizationId.status === 400, invalidOrganizationId);
+
+  // Sends the name the organization already has, so the seeded data stays the same
+  const updatedOrganization = await patch(`/organizations/${orgId}`, { name: organization.body.data.name });
+  check('Update organization', updatedOrganization.status === 200, updatedOrganization);
+
+  const invalidOrganization = await post('/organizations', { name: '' });
+  check('Empty organization name returns 400', invalidOrganization.status === 400, invalidOrganization);
+
+  // --- Orders ---
+  const orders = await get('/orders');
+  check('List orders', orders.status === 200 && Array.isArray(orders.body.data), orders);
+
+  const orderId = orders.body.data[0].id;
+  const order = await get(`/orders/${orderId}`);
+  check('Get order', order.status === 200 && order.body.data.status, order);
+
+  const unknownOrder = await get('/orders/999999');
+  check('Unknown order returns 404', unknownOrder.status === 404, unknownOrder);
+
+  const invalidOrderId = await get('/orders/0');
+  check('Invalid order id returns 400', invalidOrderId.status === 400, invalidOrderId);
+
+  // Sends the values the order already has, so the seeded data stays the same
+  const updatedOrder = await patch(`/orders/${orderId}`, {
+    customer: order.body.data.customer,
+    currentOwner: order.body.data.currentOwner,
+  });
+  check('Update order', updatedOrder.status === 200, updatedOrder);
+
+  const unknownOwner = await patch(`/orders/${orderId}`, { currentOwner: 999999 });
+  check('Unknown order owner returns 404', unknownOwner.status === 404, unknownOwner);
+
+  const invalidOrder = await post('/orders', {
+    customer: 1001,
+    currentOwner: orgId,
+    status: 'CREATED',
+    estimatedDeliveryTime: 'not-a-date',
+  });
+  check('Invalid delivery time returns 400', invalidOrder.status === 400, invalidOrder);
+
+  // --- Tasks ---
+  const tasks = await get('/tasks');
+  check('List tasks', tasks.status === 200 && Array.isArray(tasks.body.data), tasks);
+
+  const taskId = tasks.body.data[0].id;
+  const task = await get(`/tasks/${taskId}`);
+  check('Get task', task.status === 200 && task.body.data.action, task);
+
+  const unknownTask = await get('/tasks/999999');
+  check('Unknown task returns 404', unknownTask.status === 404, unknownTask);
+
+  // Sends the action the task already has, so the seeded data stays the same
+  const updatedTask = await patch(`/tasks/${taskId}`, { action: task.body.data.action });
+  check('Update task', updatedTask.status === 200, updatedTask);
+
+  const taskForUnknownOrder = await post('/tasks', { orderId: 999999, description: 'Test', action: 'TEST' });
+  check('Task for unknown order returns 404', taskForUnknownOrder.status === 404, taskForUnknownOrder);
+
+  const invalidTask = await post('/tasks', { orderId: orderId, description: '', action: 'TEST' });
+  check('Empty task description returns 400', invalidTask.status === 400, invalidTask);
+
+  // --- Status changes ---
+  const statusChanges = await get('/status-changes');
+  check('List status changes', statusChanges.status === 200 && Array.isArray(statusChanges.body.data), statusChanges);
+
+  const statusChangeId = statusChanges.body.data[0].id;
+  const statusChange = await get(`/status-changes/${statusChangeId}`);
+  check('Get status change', statusChange.status === 200 && statusChange.body.data.newStatus, statusChange);
+
+  const unknownStatusChange = await get('/status-changes/999999');
+  check('Unknown status change returns 404', unknownStatusChange.status === 404, unknownStatusChange);
+
+  // Sends the status the change already has, so the seeded data stays the same
+  const updatedStatusChange = await patch(`/status-changes/${statusChangeId}`, { newStatus: statusChange.body.data.newStatus });
+  check('Update status change', updatedStatusChange.status === 200, updatedStatusChange);
+
+  const unknownAuthor = await post('/status-changes', { orderId: orderId, author: 999999, lastStatus: 'CREATED', newStatus: 'PICKING' });
+  check('Status change by unknown author returns 404', unknownAuthor.status === 404, unknownAuthor);
+
+  const invalidStatusChange = await post('/status-changes', { orderId: orderId, author: orgId, lastStatus: 'CREATED', newStatus: '' });
+  check('Empty new status returns 400', invalidStatusChange.status === 400, invalidStatusChange);
+
+  // --- Staff ---
+  const staff = await get('/staff');
+  check('List staff', staff.status === 200 && Array.isArray(staff.body.data), staff);
+  check('Staff list hides passwords', staff.body.data.every((member) => !('password' in member)), staff);
+
+  const staffId = staff.body.data[0].id;
+  const member = await get(`/staff/${staffId}`);
+  check('Get staff member', member.status === 200 && member.body.data.username && !('password' in member.body.data), member);
+
+  const unknownMember = await get('/staff/999999');
+  check('Unknown staff member returns 404', unknownMember.status === 404, unknownMember);
+
+  // Sends the role the staff member already has, so the seeded data stays the same
+  const updatedMember = await patch(`/staff/${staffId}`, { role: member.body.data.role });
+  check('Update staff member', updatedMember.status === 200, updatedMember);
+
+  const takenUsername = await post('/staff', { username: member.body.data.username, password: 'password123', role: 'viewer' });
+  check('Taken username returns 409', takenUsername.status === 409, takenUsername);
+
+  const shortPassword = await post('/staff', { username: 'new-user', password: 'short', role: 'viewer' });
+  check('Short password returns 400', shortPassword.status === 400, shortPassword);
+
+  console.log('Control tower service API checks passed.');
+}
+
+main().catch((error) => {
+  console.error(error.message);
+  process.exit(1);
+});
