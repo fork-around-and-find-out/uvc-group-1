@@ -12,7 +12,7 @@ jobs:
           - control-tower-service
           - api-gateway-service
           # - warehouse-service
-          # - webshop-service
+          - webshop-service
           - hong-kong-service
           # - dhl-service
           # - printz-service

@@ -28,6 +28,18 @@ services:
     ports:
       - "4001:4001"
 
+  webshop-service:
+    build: ./webshop-service
+    environment:
+      DATABASE_URL: file:/data/database.sqlite
+      PORT: 4008
+      # Replaces all customers, orders and reports with the sample data on every start; set to "false" to keep your data
+      SEED_DATABASE: "true"
+    volumes:
+      - webshop-data:/data
+    ports:
+      - "4008:4008"
+
   api-gateway-service:
     build: ./api-gateway-service
     environment:
@@ -44,3 +56,4 @@ services:
 volumes:
   car-data:
   auth-data:
+  webshop-data:
