@@ -11,15 +11,15 @@ datasource db {
 }
 
 model Order {
-  id          Int     @id @default(autoincrement())
-  gfuOrderId  Int   @map("gfu_order_id")
-  route       String
-  status      Int
-  weight      Float
-  height      Float
-  width       Float
-  depth       Float
-  orderStatus  Status  @relation(fields: [status], references: [id])
+  id                     Int     @id @default(autoincrement())
+  gfuOrderId             Int   @map("gfu_order_id")
+  route                  String
+  status                 Int
+  weightGrams            Int @map("weight_grams")
+  heightMillimeters      Int @map("height_millimeters")
+  widthMillimeters       Int @map("width_millimeters")
+  depthMillimeters       Int @map("depth_millimeters")
+  orderStatus            Status  @relation(fields: [status], references: [id])
 
   @@map("orders")
 }
