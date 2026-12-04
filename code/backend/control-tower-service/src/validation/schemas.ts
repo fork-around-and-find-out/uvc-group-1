@@ -1,0 +1,94 @@
+import { z } from 'zod';
+
+// Path ids, e.g. idSchema('Car id').parse(req.params.id)
+export const idSchema = (name: string) => {
+  const message = `${name} must be a positive whole number`;
+  return z.coerce.number({ invalid_type_error: message }).int(message).min(1, message);
+};
+
+// ?limit=&offset= on list endpoints; without a limit everything from offset on is returned
+export const MAX_LIMIT = 100;
+export const paginationQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(MAX_LIMIT, `Limit can be at most ${MAX_LIMIT}`).optional(),
+  offset: z.coerce.number().int().min(0, 'Offset cannot be negative').default(0),
+});
+
+// Control Tower Staff validation schemas
+export const createControlTowerStaffInputSchema = z.object({
+  username: z.string().trim().min(1, "Username is mandatory"),
+  password: z.string().trim().min(8, "Password must be at least 8 characters long"),
+  role: z.string().trim().min(1, "Role is mandatory"),
+});
+
+export const updateControlTowerStaffInputSchema = z.object({
+  username: z.string().trim().min(1).optional(),
+  password: z.string().trim().min(8).optional(),
+  role: z.string().trim().min(1).optional(),
+});
+
+// Order validation schemas
+export const createOrderInputSchema = z.object({
+  customer: z.number().int().min(1, "Customer ID is mandatory"),
+  currentOwner: z.number().int().min(1, "Current owner is mandatory"),
+  status: z.string().trim().min(1, "Status is mandatory"),
+  estimatedDeliveryTime: z.string().refine((val) => !isNaN(Date.parse(val)), {
+    message: "Invalid date format for estimated delivery time"
+  }),
+});
+
+export const updateOrderInputSchema = z.object({
+  customer: z.number().int().min(1).optional(),
+  currentOwner: z.number().int().min(1).optional(),
+  estimatedDeliveryTime: z.string().refine((val) => !isNaN(Date.parse(val))).optional(),
+});
+
+// Task validation schemas
+export const createTaskInputSchema = z.object({
+  orderId: z.number().int().min(1, "Selecting an Order is mandatory"),
+  description: z.string().trim().min(1, "Description is mandatory"),
+  action: z.string().trim().min(1, "Action is mandatory"),
+});
+
+export const updateTaskInputSchema = z.object({
+  orderId: z.number().int().min(1).optional(),
+  description: z.string().trim().min(1).optional(),
+  action: z.string().trim().min(1).optional(),
+});
+
+// Status Change validation schemas
+export const createStatusChangeInputSchema = z.object({
+  orderId: z.number().int().min(1, "Selecting an Order is mandatory"),
+  author: z.number().int().min(1, "Selecting an author organization is mandatory"),
+  lastStatus: z.string().trim().min(1, "Last status is mandatory"),
+  newStatus: z.string().trim().min(1, "New status is mandatory"),
+});
+
+export const updateStatusChangeInputSchema = z.object({
+  orderId: z.number().int().min(1).optional(),
+  author: z.number().int().min(1).optional(),
+  lastStatus: z.string().trim().min(1).optional(),
+  newStatus: z.string().trim().min(1).optional(),
+});
+
+// Organization validation schemas
+export const createOrganizationInputSchema = z.object({
+  name: z.string().trim().min(1, "Organization name is mandatory"),
+});
+
+export const updateOrganizationInputSchema = z.object({
+  name: z.string().trim().min(1).optional(),
+});
+
+
+// export
+export type CreateControlTowerStaffInput = z.infer<typeof createControlTowerStaffInputSchema>;
+export type UpdateControlTowerStaffInput = z.infer<typeof updateControlTowerStaffInputSchema>;
+export type CreateOrderInput = z.infer<typeof createOrderInputSchema>;
+export type UpdateOrderInput = z.infer<typeof updateOrderInputSchema>;
+export type CreateTaskInput = z.infer<typeof createTaskInputSchema>;
+export type UpdateTaskInput = z.infer<typeof updateTaskInputSchema>;
+export type CreateStatusChangeInput = z.infer<typeof createStatusChangeInputSchema>;
+export type UpdateStatusChangeInput = z.infer<typeof updateStatusChangeInputSchema>;
+export type CreateOrganizationInput = z.infer<typeof createOrganizationInputSchema>;
+export type UpdateOrganizationInput = z.infer<typeof updateOrganizationInputSchema>;
+export type PaginationQuery = z.infer<typeof paginationQuerySchema>;
