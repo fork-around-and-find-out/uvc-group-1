@@ -14,14 +14,19 @@ export const paginationQuerySchema = z.object({
 });
 
 // Order validation schemas
+// New orders always start at the initial status, so no status is given
 export const createOrderInputSchema = z.object({
   gfuOrderId: z.number().int().min(1, "Setting the GFU order ID is mandatory"),
   route: z.string().min(1, "Setting the route is mandatory"),
-  status: z.number().int().min(1, "Setting the status is mandatory"),
   weightGrams: z.number().int("Weight must be a whole number of grams").min(1, "Setting the weight is mandatory"),
   heightMillimeters: z.number().int("Height must be a whole number of millimeters").min(1, "Setting the height is mandatory"),
   widthMillimeters: z.number().int("Width must be a whole number of millimeters").min(1, "Setting the width is mandatory"),
   depthMillimeters: z.number().int("Depth must be a whole number of millimeters").min(1, "Setting the depth is mandatory"),
+});
+
+// Body of POST /orders/:id/status
+export const changeOrderStatusInputSchema = z.object({
+  statusId: z.number({ required_error: "Selecting a status is mandatory" }).int().min(1, "Selecting a status is mandatory"),
 });
 
 export const updateOrderInputSchema = z.object({
@@ -50,3 +55,5 @@ export type CreateOrderInput = z.infer<typeof createOrderInputSchema>;
 export type UpdateOrderInput = z.infer<typeof updateOrderInputSchema>;
 export type CreateStatusInput = z.infer<typeof createStatusInputSchema>;
 export type UpdateStatusInput = z.infer<typeof updateStatusInputSchema>;
+export type ChangeOrderStatusInput = z.infer<typeof changeOrderStatusInputSchema>;
+export type PaginationQuery = z.infer<typeof paginationQuerySchema>;
