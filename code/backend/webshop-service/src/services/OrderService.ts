@@ -1,0 +1,136 @@
+import type { OrderInclude } from '../generated/prisma/models.js';
+import { prisma } from '../lib/prisma.js';
+import { HttpError } from '../middleware/errorHandling.js';
+import type { CreateOrderInput, PaginationQuery, UpdateOrderInput } from '../validation/schemas.js';
+import { customerService, omitPassword } from './CustomerService.js';
+import { deliveryService } from './DeliveryService.js';
+import { notificationService } from './NotificationService.js';
+import { ORDER_DEFECT, orderDefectService } from './OrderDefectService.js';
+import { ORDER_STATUS, hasLabel, orderStatusService } from './OrderStatusService.js';
+
+// Everything the order page shows: the customer, the status, and each part with its product, customization and reports
+const orderDetails = {
+  customer: { omit: omitPassword },
+  status: true,
+  orderParts: {
+    orderBy: { id: 'asc' },
+    include: { product: true, orderPartText: true, image: true, orderReports: { include: { orderDefect: true } } },
+  },
+} satisfies OrderInclude;
+
+export type UpdateOrderWithDelayInput = UpdateOrderInput & { delayReason?: string };
+
+export interface ReturnOrderInput {
+  reason: string;
+  // Without parts, every product in the order is returned in full
+  parts?: { orderPartId: number; quantity: number }[];
+}
+
+export class OrderService {
+  async getAll({ limit, offset }: PaginationQuery) {
+    return prisma.order.findMany({
+      include: { customer: { omit: omitPassword }, status: true },
+      orderBy: { id: 'asc' },
+      take: limit,
+      skip: offset,
+    });
+  }
+
+  async getById(id: number) {
+    const order = await prisma.order.findUnique({ where: { id }, include: orderDetails });
+    if (!order) throw new HttpError(404, 'Order not found');
+    return order;
+  }
+
+  // Without an estimated delivery the order gets the standard one;
+  // adding products moves it later when they need restocking (FR20, FR23)
+  async create(input: CreateOrderInput) {
+    await customerService.getById(input.customerId);
+    await orderStatusService.getById(input.statusId);
+    return prisma.order.create({
+      data: {
+        ...input,
+        estimatedDelivery: input.estimatedDelivery ?? deliveryService.estimateWithoutRestock().estimatedDelivery,
+      },
+      include: orderDetails,
+    });
+  }
+
+  // FR21: moving the estimated delivery later is a delay, so the customer is emailed the reason and the new date
+  async update(id: number, { delayReason, ...input }: UpdateOrderWithDelayInput) {
+    const order = await this.getById(id);
+    if (input.statusId !== undefined) await orderStatusService.getById(input.statusId);
+
+    const previous = order.estimatedDelivery;
+    const next = input.estimatedDelivery;
+    const delay = previous && next && next > previous ? { previous, next } : null;
+    if (delay && !delayReason) {
+      throw new HttpError(400, 'A delay reason is required when the estimated delivery moves later');
+    }
+
+    const updated = await prisma.order.update({ where: { id }, data: input, include: orderDetails });
+    if (delay && delayReason) {
+      await notificationService.sendDelay(order.customer, id, delayReason, delay.next, delay.previous);
+    }
+    return updated;
+  }
+
+  // FR25: the customer confirms that a shipped order arrived complete and undamaged.
+  // An order can be confirmed only once (B2); updatedAt records when.
+  async confirmReceipt(id: number) {
+    const order = await this.getById(id);
+    if (hasLabel(order.status, ORDER_STATUS.received)) {
+      throw new HttpError(409, 'This order has already been confirmed as received');
+    }
+    if (!hasLabel(order.status, ORDER_STATUS.inTransit, ORDER_STATUS.delivered)) {
+      throw new HttpError(409, `Only orders in transit or delivered can be confirmed as received; this order is "${order.status.label}"`);
+    }
+
+    const received = await orderStatusService.getOrCreate(ORDER_STATUS.received);
+    return prisma.order.update({ where: { id }, data: { statusId: received.id }, include: orderDetails });
+  }
+
+  // FR28: return a delivered order, in full or only some products (US-093).
+  // Each returned part is stored as an order report with the "Return" defect, holding the quantity and reason.
+  async requestReturn(id: number, { reason, parts }: ReturnOrderInput) {
+    const order = await this.getById(id);
+    if (hasLabel(order.status, ORDER_STATUS.returnRequested)) {
+      throw new HttpError(409, 'A return has already been requested for this order');
+    }
+    if (!hasLabel(order.status, ORDER_STATUS.delivered, ORDER_STATUS.received, ORDER_STATUS.issueReported)) {
+      throw new HttpError(409, `Only delivered orders can be returned; this order is "${order.status.label}"`);
+    }
+
+    const returns = parts ?? order.orderParts.map((part) => ({ orderPartId: part.id, quantity: part.quantity }));
+    if (returns.length === 0) throw new HttpError(400, 'This order has no products to return');
+    if (new Set(returns.map(({ orderPartId }) => orderPartId)).size !== returns.length) {
+      throw new HttpError(400, 'Each order part can be listed only once');
+    }
+    const returnedParts = returns.map(({ orderPartId, quantity }) => {
+      const part = order.orderParts.find((p) => p.id === orderPartId);
+      if (!part) throw new HttpError(400, `Order part ${orderPartId} is not part of this order`);
+      if (quantity > part.quantity) throw new HttpError(400, `At most ${part.quantity} of ${part.sku} can be returned`);
+      if (part.orderReports.some((report) => hasLabel(report.orderDefect, ORDER_DEFECT.return))) {
+        throw new HttpError(409, `${part.sku} has already been returned`);
+      }
+      return { part, quantity };
+    });
+
+    const returnDefect = await orderDefectService.getOrCreateReturn();
+    const returnRequested = await orderStatusService.getOrCreate(ORDER_STATUS.returnRequested);
+    // One transaction: if a return can't be saved, the order status stays as it was
+    await prisma.$transaction([
+      prisma.orderReport.createMany({
+        data: returnedParts.map(({ part, quantity }) => ({
+          orderPartId: part.id,
+          orderDefectId: returnDefect.id,
+          additionalInfo: `Return ${quantity} of ${part.quantity}: ${reason}`,
+        })),
+      }),
+      prisma.order.update({ where: { id }, data: { statusId: returnRequested.id } }),
+    ]);
+    return this.getById(id);
+  }
+}
+
+export const orderService = new OrderService();

@@ -20,9 +20,29 @@ async function main() {
   await prisma.order.deleteMany();
   await prisma.customer.deleteMany();
   await prisma.orderStatus.deleteMany();
+  await prisma.product.deleteMany();
 
   // The order in which each table is created is important as well. Those tables deepest in the hierarchy are created first, or else the tables higher in the hierarchy don't have references to point to.
   // Thus, these tables are created in the exact opposite order in which they were destroyed prior.
+
+  // Product numbers: 01 teddy bear, 02 mug, 03 shirt, 06 cushion. Blanks (-00) are customized; the other variants are pre-made.
+  // Titles are at most 50 characters (NFR9), summaries at most 100 (NFR10).
+  await prisma.product.createMany({
+    data: [
+      { sku: '01-S-P-00', title: 'Teddy bear · Small · Pink', summary: 'A soft teddy bear in a shirt printed with your own text and colours.', priceCents: 1500, imagePath: 'images/products/01sp00.jpg', customizable: true },
+      { sku: '02-L-W-00', title: 'Mug · Large · White', summary: 'A 330 ml ceramic mug printed with your own text, colours and image.', priceCents: 1800, imagePath: 'images/products/02lw00.jpg', customizable: true },
+      { sku: '02-L-B-00', title: 'Mug · Large · Black', summary: 'A 330 ml ceramic mug printed with your own text, colours and image.', priceCents: 1800, imagePath: 'images/products/02lb00.jpg', customizable: true },
+      { sku: '03-M-W-00', title: 'Shirt · Medium · White', summary: 'A cotton shirt printed with your own text, colours and image.', priceCents: 2200, imagePath: 'images/products/03mw00.jpg', customizable: true },
+      { sku: '03-L-W-00', title: 'Shirt · Large · White', summary: 'A cotton shirt printed with your own text, colours and image.', priceCents: 2200, imagePath: 'images/products/03lw00.jpg', customizable: true },
+      { sku: '03-M-B-00', title: 'Shirt · Medium · Black', summary: 'A cotton shirt printed with your own text, colours and image.', priceCents: 2200, imagePath: 'images/products/03mb00.jpg', customizable: true },
+      { sku: '03-M-P-00', title: 'Shirt · Medium · Pink', summary: 'A cotton shirt printed with your own text, colours and image.', priceCents: 2200, imagePath: 'images/products/03mp00.jpg', customizable: true },
+      { sku: '06-M-W-00', title: 'Cushion · Medium · White', summary: 'A soft cushion printed with your own text, colours and image.', priceCents: 2500, imagePath: 'images/products/06mw00.jpg', customizable: true },
+      { sku: '06-M-B-00', title: 'Cushion · Medium · Blue', summary: 'A soft cushion printed with your own text, colours and image.', priceCents: 2500, imagePath: 'images/products/06mb00.jpg', customizable: true },
+      { sku: '01-S-P-01', title: '"Best Friends Forever" teddy bear', summary: 'A pink teddy bear in a ready-made "Best Friends Forever" shirt.', priceCents: 1700, imagePath: 'images/products/01sp01.jpg', customizable: false },
+      { sku: '02-L-W-01', title: '"Best Boss" mug', summary: 'A white 330 ml mug with a ready-made "Best Boss" print.', priceCents: 1600, imagePath: 'images/products/02lw01.jpg', customizable: false },
+      { sku: '03-M-B-01', title: '"Give Me Chocolate" shirt', summary: 'A black shirt with a ready-made "Give Me Chocolate" print.', priceCents: 2000, imagePath: 'images/products/03mb01.jpg', customizable: false },
+    ],
+  });
 
   await prisma.orderStatus.createMany({
     data: [
@@ -89,6 +109,7 @@ async function main() {
   });
 
   console.log('Database seeded successfully.');
+  console.log('Created 12 products.');
   console.log('Created 3 order statuses.');
   console.log('Created 5 customers.');
   console.log('Created 3 orders.');
