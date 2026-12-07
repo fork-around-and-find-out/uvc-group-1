@@ -1,10 +1,10 @@
 # Webshop Service
 
-The GIFTS-4-U webshop REST API: customers, their orders, the parts of each order (with a custom text and image), and customer reports about defective parts. Built on Node.js, Express, Prisma 7, and TypeScript with a SQLite database.
+The GIFTS-4-U webshop REST API: the product catalog with stock levels and delivery times, customers, their orders, the parts of each order (with a custom text and image), and customer reports and returns. Built on Node.js, Express, Prisma 7, and TypeScript with a SQLite database.
 
-> Part of the GIFTS-4-U backend. The service is self-contained and runs on its own; it is not routed through the [api-gateway-service](../api-gateway-service) yet.
+> Part of the GIFTS-4-U backend. The service runs on its own; it is not routed through the [api-gateway-service](../api-gateway-service) yet. It reads stock levels from the warehouse-service and keeps working (with stock shown as unknown) when that is not running.
 
-**Status:** the database schema, sample data, request validation and the response/error format are in place. Apart from `GET /health`, no endpoints exist yet — see [Adding a New Route](#adding-a-new-route).
+**Status:** the endpoints for every requirement owned by the Webshop in [UVC-Requirements.md](../../../products/UVC-Requirements.md) are in place (FR19–FR28, FR57, NFR9, NFR10) — see [Requirements coverage](#requirements-coverage) for what is still open.
 
 ## Quick Start
 
@@ -54,7 +54,7 @@ docker run -p 4008:4008 \
   webshop-service
 ```
 
-`entrypoint.sh` runs `prisma migrate deploy` before starting the compiled server, so migrations apply automatically on container start. With `SEED_DATABASE=true` it also runs the seed script, which **replaces all data** (customers, orders, order parts, texts, images, defects and reports) with the sample data on every start — leave it unset to keep your data.
+`entrypoint.sh` runs `prisma migrate deploy` before starting the compiled server, so migrations apply automatically on container start. With `SEED_DATABASE=true` it also runs the seed script, which **replaces all data** (products, customers, orders, order parts, texts, images, defects and reports) with the sample data on every start — leave it unset to keep your data.
 
 To run it together with the other services, use the `docker-compose.yml` in [`code/backend`](..) (service `webshop-service`, port 4008).
 
@@ -67,6 +67,7 @@ erDiagram
     CUSTOMER ||--o{ ORDER : places
     ORDER_STATUS ||--o{ ORDER : "is status of"
     ORDER ||--o{ ORDER_PART : contains
+    PRODUCT ||--o{ ORDER_PART : "is ordered as"
     ORDER_PART ||--o| ORDER_PART_TEXT : has
     ORDER_PART ||--o| IMAGE : has
     ORDER_PART ||--o{ ORDER_REPORT : "is reported in"
@@ -95,10 +96,18 @@ erDiagram
         string   label
         string   description
     }
+    PRODUCT {
+        string   sku PK "e.g. 02-L-W-00"
+        string   title "at most 50 characters"
+        string   summary "at most 100 characters"
+        int      price_cents
+        string   image_path
+        boolean  customizable "false for pre-made"
+    }
     ORDER_PART {
         int      id PK
         int      order_id FK
-        string   sku "e.g. 02-L-W-00"
+        string   sku FK
         int      quantity
     }
     ORDER_PART_TEXT {
@@ -128,7 +137,9 @@ erDiagram
 - Prices are stored as whole cents (`price_cents`), so no rounding errors creep in.
 - An order part has at most one text and one image (`order_part_id` is unique in both tables).
 - An order report has no id of its own: it is identified by its order part and defect together, so each defect can be reported once per order part.
-- Customers only store a bcrypt hash of their password (`password_hash`), never the password itself.
+- Customers only store a hash of their password (`password_hash`), never the password itself (see [Security Notes](#security-notes)).
+- There is one product per SKU; the first part of a SKU is the product number: `01` teddy bear, `02` mug, `03` shirt, `06` cushion. Every order part must refer to a product. Stock levels are not stored here: they come from the warehouse-service.
+- Returns are stored as order reports with the defect `Return`, so each returned part keeps its SKU, quantity and reason without a new table.
 
 ---
 
@@ -136,7 +147,30 @@ erDiagram
 
 ```text
 src/
-├── server.ts              # App setup: middleware, /health, 404 and error handlers
+├── server.ts              # App setup: middleware, /health, routers, 404 and error handlers
+├── routes/                # One Express router per resource: parses input, calls a service, sends the envelope
+│   ├── customers.ts
+│   ├── products.ts
+│   ├── orders.ts
+│   ├── orderParts.ts
+│   ├── orderPartTexts.ts
+│   ├── images.ts
+│   ├── orderStatuses.ts
+│   ├── orderDefects.ts
+│   └── orderReports.ts
+├── services/              # Business rules and database access; index.ts exports the ones the routes use
+│   ├── CustomerService.ts       # Register, log in (bcrypt password hashes), "My Orders"
+│   ├── ProductService.ts        # Product catalog with stock status and delivery time per product
+│   ├── OrderService.ts          # Orders, delays, confirming receipt, returns
+│   ├── OrderPartService.ts      # Parts of an order; moves the order's delivery date when needed
+│   ├── OrderPartTextService.ts
+│   ├── ImageService.ts
+│   ├── OrderStatusService.ts    # Status labels the order flow uses
+│   ├── OrderDefectService.ts    # Defect labels the report rules use
+│   ├── OrderReportService.ts    # Problem reports and their priority
+│   ├── DeliveryService.ts       # Delivery time from stock, supplier delay and busy periods
+│   ├── StockService.ts          # Reads stock levels from the warehouse-service
+│   └── NotificationService.ts   # Delay emails and B2B alerts (written to the log for now)
 ├── generated/
 │   └── prisma/            # Generated Prisma client (git-ignored, do not edit)
 ├── lib/
@@ -150,7 +184,7 @@ src/
     └── schemas.ts         # Zod schemas for every resource, path ids and pagination
 
 prisma/
-├── schema.prisma          # Prisma data model (8 tables, see Domain Model)
+├── schema.prisma          # Prisma data model (9 tables, see Domain Model)
 ├── seed.ts                # Replaces all data with the sample data
 └── migrations/
 
@@ -199,18 +233,122 @@ Every response except `/health` is wrapped in an envelope with the same `meta` b
 
 ### Endpoints
 
+List endpoints marked *paged* accept `?limit=` and `?offset=`. Dates are sent as ISO strings in UTC; frontends show them in CET (NFR7). The `FR`/`NFR` numbers refer to [UVC-Requirements.md](../../../products/UVC-Requirements.md).
+
 | Method | Path | Description |
 | --- | --- | --- |
 | GET | `/health` | Liveness check |
+| GET | `/customers` | All customers, *paged* |
+| GET | `/customers/:id` | One customer |
+| GET | `/customers/:id/orders` | "My Orders": the customer's orders, newest first, with status and expected delivery (FR20), *paged* |
+| POST | `/customers` | Register as a Consumer (`B2C`) or Business (`B2B`) (FR22) |
+| POST | `/customers/login` | Check an email and password; returns the customer |
+| PATCH | `/customers/:id` | Update a customer; a new `password` is hashed again |
+| GET | `/products` | The catalog with stock and delivery time per product (FR23, FR24, FR57); `?type=customizable` or `?type=pre-made`, *paged* |
+| GET | `/products/:sku` | One product; `?quantity=` (default 1) gives the delivery time for that many |
+| POST | `/products` | Add a product; the title is at most 50 characters (NFR9) and the summary at most 100 (NFR10) |
+| PATCH | `/products/:sku` | Change a product's title, summary, price, image or `customizable`; the SKU stays |
+| GET | `/orders` | All orders with customer and status, *paged* |
+| GET | `/orders/:id` | One order with its customer, status, and parts with product, text, image and reports (FR20) |
+| POST | `/orders` | Place an order; without `estimatedDelivery` it gets the standard delivery time |
+| PATCH | `/orders/:id` | Update an order; moving `estimatedDelivery` later needs a `delayReason` and emails the customer (FR21) |
+| POST | `/orders/:id/confirm-receipt` | Confirm a shipped order arrived correctly (FR25) |
+| POST | `/orders/:id/return` | Return a delivered order, in full or `parts` of it (FR28) |
+| GET | `/order-parts/:id` | One order part with its text, image and reports |
+| POST | `/order-parts` | Add a product to an order; any number per order (FR27); the SKU must be in the catalog |
+| PATCH | `/order-parts/:id` | Change a part's SKU or quantity |
+| GET | `/order-part-texts/:id` | One customization text |
+| POST | `/order-part-texts` | Add the color, size and letters to print on a part (FR19) |
+| PATCH | `/order-part-texts/:id` | Change a customization text |
+| GET | `/images/:id` | One customization image |
+| POST | `/images` | Add the path of an image to print on a part (FR19) |
+| PATCH | `/images/:id` | Change an image path |
+| GET | `/order-statuses` | All order statuses |
+| GET | `/order-statuses/:id` | One order status |
+| POST | `/order-statuses` | Add an order status (labels are unique) |
+| PATCH | `/order-statuses/:id` | Change an order status you added; the six order flow statuses can't be changed (409) |
+| GET | `/order-defects` | All defects a part can be reported for |
+| GET | `/order-defects/:id` | One defect |
+| POST | `/order-defects` | Add a defect (labels are unique) |
+| PATCH | `/order-defects/:id` | Change a defect you added; the four order flow defects can't be changed (409) |
+| GET | `/order-reports` | All reports, B2B first, each with `priority`, *paged* |
+| GET | `/order-reports/:orderPartId/:orderDefectId` | One report |
+| POST | `/order-reports` | Report a part as damaged, not received or the wrong quantity (FR26) |
+| PATCH | `/order-reports/:orderPartId/:orderDefectId` | Change a report's `additionalInfo` |
 
 ```http
 GET /health
 → { "status": "ok", "service": "webshop-service", "environment": "development" }
+
+POST /customers
+{ "username": "Emma", "password": "supersecret1", "email": "emma@example.com", "phone": "+31612345678", "type": "B2C" }
+
+POST /products
+{ "sku": "02-L-W-02", "title": "\"World's Best Dad\" mug", "summary": "A white 330 ml mug with a ready-made \"World's Best Dad\" print.", "priceCents": 1600, "imagePath": "images/products/02lw02.jpg", "customizable": false }
+
+POST /orders                 { "customerId": 6, "statusId": 3, "paymentMethod": "wero", "priceCents": 1800 }
+POST /order-parts            { "orderId": 4, "sku": "02-L-W-00", "quantity": 1 }
+POST /order-part-texts       { "orderPartId": 4, "color": "white", "size": "L", "text": "Emma's morning magic" }
+PATCH /orders/4              { "estimatedDelivery": "2026-12-30", "delayReason": "Printer fault at PRINTZ" }
+POST /orders/4/return        { "reason": "Wrong photo printed", "parts": [{ "orderPartId": 4, "quantity": 1 }] }
+POST /order-reports          { "orderPartId": 4, "orderDefectId": 1, "additionalInfo": "1 of 1 arrived cracked" }
+
+GET /products/02-L-W-00?quantity=100
+→ "data": {
+    "sku": "02-L-W-00", "title": "Mug · Large · White", "summary": "...", "priceCents": 1800,
+    "imagePath": "images/products/02lw00.jpg", "customizable": true,
+    "stock": { "quantity": 38, "status": "low stock" },
+    "delivery": { "quantity": 100, "estimatedDelivery": "2026-12-30T11:18:32.198Z", "includesRestock": true, "busyPeriod": "Christmas rush" }
+  }
 ```
+
+### Business rules
+
+**Products and delivery time (FR23, FR24, FR57, NFR9, NFR10).** The `products` table holds one row per SKU: customizable blanks (SKUs ending in `-00`) and pre-made designs (`customizable: false`). `POST` and `PATCH /products` reject a title over 50 characters (NFR9) or a summary over 100 (NFR10). Stock comes from the warehouse-service (`GET /stock/:sku` → `{ data: { quantity, threshold } }`); `stock.status` is `in stock`, `low stock` (at or below the threshold), `out of stock`, or `unknown` when the warehouse can't be reached or doesn't know the SKU. The delivery time is:
+
+- 5 working days for dispatch (NFR3), Monday to Friday;
+- plus 15 days of restocking from Hong Kong (FR32) and `SUPPLIER_DELAY_DAYS`, when the warehouse has fewer than ordered **or the stock is unknown**, so the webshop never promises a date it can't keep;
+- plus the extra working days of a running busy period. For now only the Christmas rush (15 Dec – 31 Dec, +3 working days) is set, in `DeliveryService.ts`.
+
+**Orders (FR19, FR20, FR27).** An order without `estimatedDelivery` gets the standard delivery time. Every part must refer to a product in the catalog (404 otherwise). Adding or changing a part moves the order's date later when that product takes longer (an order arrives when its slowest product does), never earlier. A part of a pre-made product can't get a text or image.
+
+**Delays (FR21).** `PATCH /orders/:id` with an `estimatedDelivery` later than the current one is a delay: `delayReason` is then required, and the customer is emailed the reason with the new and old date (in CET). Setting the first date, an earlier date, or `null` sends nothing.
+
+**Order flow.** Orders move through the statuses `processed` → `in transit` → `delivered`, which are set with `PATCH /orders/:id`. Customers then move them on themselves:
+
+| Action | Allowed when the order is | Sets the status to | Rules |
+| --- | --- | --- | --- |
+| Confirm receipt (FR25) | `in transit`, `delivered` | `received` | Only once; `updatedAt` records when |
+| Report a problem (FR26) | `in transit`, `delivered`, `issue reported` | `issue reported` | `Not Received` only once the order is `delivered` or its expected date has passed; `Damaged` and `Incorrect Quantity` need `additionalInfo` saying how many are affected; each defect once per part; after confirming receipt, use a return instead |
+| Return (FR28) | `delivered`, `received`, `issue reported` | `return requested` | Only once per order; without `parts` everything is returned in full; each part at most its ordered quantity |
+
+All six statuses come from the seed (see [Sample Data](#sample-data)). The order flow finds them by label, so their label and description can't be changed (`PATCH` returns 409), and if one is missing these actions fail with a 500 until the database is reseeded. The same goes for the four defects `Damaged`, `Not Received`, `Incorrect Quantity` and `Return`: they come from the seed and their label can't be changed (`PATCH` returns 409); returns fail with a 500 if `Return` is missing. Reports and their status change are saved in one transaction, so a failed save leaves the order as it was. Reports on orders of a Business account have `priority: true`, are listed first, and email an alert to `STAFF_EMAIL` (NFR1).
+
+**Emails.** No mail transport is installed yet, so `NotificationService.send()` writes each email to the server log. Replace its body with a real transport (for example nodemailer) to send them.
+
+### Requirements coverage
+
+| Requirement | Where | Open |
+| --- | --- | --- |
+| FR19 customizable products | `/order-parts`, `/order-part-texts`, `/images` | Sizes and colors aren't checked against the options a product offers |
+| FR20 delivery time of an order | `/orders/:id`, `/customers/:id/orders` | |
+| FR21 delay email | `PATCH /orders/:id` | Emails go to the log until a mail transport is added |
+| FR22 register as Consumer or Business | `POST /customers` | Login returns the customer, not a token: sessions belong to the auth-service and gateway |
+| FR23 delivery time per product | `/products` | Supplier delay is a setting; busy periods are fixed in code |
+| FR24 stock per product | `/products` | Needs `GET /stock/:sku` on the warehouse-service, which doesn't exist yet |
+| FR25 confirm receipt | `POST /orders/:id/confirm-receipt` | |
+| FR26 report a problem | `POST /order-reports` | No follow-up task in the Control Tower yet |
+| FR27 multiple products per order | `POST /order-parts` | |
+| FR28 return an order | `POST /orders/:id/return` | No return instructions or DHL pickup yet |
+| FR57 pre-made products | `/products?type=pre-made` | Prices and summaries in the seed are sample data |
+| NFR9, NFR10 title and summary length | `POST` and `PATCH /products` | |
+| NFR11 image at most 2 MB | | Images are stored as paths; enforcing it needs an upload endpoint |
+
+Only the customer who placed an order should confirm or report on it (use case B1); that needs authentication, which this service doesn't have yet.
 
 ### Validation rules
 
-The Zod schemas in `src/validation/schemas.ts` are ready for the upcoming endpoints. Each resource has a `create...InputSchema` (required fields) and an `update...InputSchema` (every field optional).
+The Zod schemas in `src/validation/schemas.ts` validate every request body. Each resource has a `create...InputSchema` (required fields) and an `update...InputSchema` (every field optional); a few route-specific schemas build on them in the route files.
 
 | Field | Rule |
 | --- | --- |
@@ -225,7 +363,16 @@ The Zod schemas in `src/validation/schemas.ts` are ready for the upcoming endpoi
 | `estimatedDelivery` | ISO date string or timestamp; `null` on update clears it |
 | `sku` | Product number, size, color initial and variant, e.g. `02-L-W-00` (upper-cased) |
 | `quantity` | Whole number ≥ 1 |
-| `additionalInfo` (report) | Optional; `null` on update clears it |
+| `additionalInfo` (report) | Optional; `null` on update clears it. Required for `Damaged` and `Incorrect Quantity` reports |
+| `delayReason` (order update) | Optional, non-empty; required when `estimatedDelivery` moves later |
+| `reason` (return) | Non-empty |
+| `parts` (return) | Optional list of `{ orderPartId, quantity }`, at least one |
+| `?type` (products) | `customizable` or `pre-made` |
+| `?quantity` (product) | Whole number ≥ 1, default 1 |
+| `:sku` path parameter | Same format as `sku`, upper-cased |
+| `title` (product) | 1 to 50 characters (NFR9) |
+| `summary` (product) | 1 to 100 characters (NFR10) |
+| `customizable` (product) | `true` or `false`; `false` for pre-made products |
 
 ---
 
@@ -262,7 +409,7 @@ Any other 4xx status gets the code `REQUEST_ERROR`. Only the first Zod issue is 
 
 ## Adding a New Route
 
-Every route follows the same three-file pattern: service → router → mount. Routes go in `src/routes/` and services in `src/services/` (neither folder exists yet).
+Every route follows the same three-file pattern: service → router → mount. Routes go in `src/routes/` and services in `src/services/`. Services hold the business rules and throw an `HttpError` (for example a 404 when a record doesn't exist), so routes only parse input and send the result.
 
 ### Request flow
 
@@ -307,14 +454,17 @@ This service uses native ESM, so relative imports end in `.js` (TypeScript resol
 
 ### Example: `CustomerService` + `customers` route
 
+A shortened version of the real files.
+
 **1. The service** at `src/services/CustomerService.ts`:
 
 ```ts
 import { prisma } from '../lib/prisma.js';
+import { HttpError } from '../middleware/errorHandling.js';
 import type { PaginationQuery } from '../validation/schemas.js';
 
 // The password hash must never leave the server
-const omitPassword = { passwordHash: true } as const;
+export const omitPassword = { passwordHash: true } as const;
 
 export class CustomerService {
   async getAll({ limit, offset }: PaginationQuery) {
@@ -322,7 +472,9 @@ export class CustomerService {
   }
 
   async getById(id: number) {
-    return prisma.customer.findUnique({ where: { id }, omit: omitPassword });
+    const customer = await prisma.customer.findUnique({ where: { id }, omit: omitPassword });
+    if (!customer) throw new HttpError(404, 'Customer not found');
+    return customer;
   }
 }
 
@@ -335,27 +487,30 @@ Exported from `src/services/index.ts`:
 export { customerService } from './CustomerService.js';
 ```
 
+Services that use each other import the other file directly (`./CustomerService.js`), not `index.ts`.
+
 **2. The route** at `src/routes/customers.ts`:
 
 ```ts
 import { Router } from 'express';
 import { customerService } from '../services/index.js';
-import { asyncHandler, HttpError } from '../middleware/errorHandling.js';
+import { asyncHandler } from '../middleware/errorHandling.js';
 import { sendData } from '../lib/apiResponse.js';
 import { idSchema, paginationQuerySchema } from '../validation/schemas.js';
 
 export const customersRouter = Router();
 
+// GET /customers
 customersRouter.get('/', asyncHandler(async (req, res) => {
   const pagination = paginationQuerySchema.parse(req.query);
   const customers = await customerService.getAll(pagination);
   sendData(req, res, customers, { pagination });
 }));
 
+// GET /customers/:id
 customersRouter.get('/:id', asyncHandler(async (req, res) => {
   const id = idSchema('Customer id').parse(req.params.id);
   const customer = await customerService.getById(id);
-  if (!customer) throw new HttpError(404, 'Customer not found');
   sendData(req, res, customer);
 }));
 ```
@@ -371,7 +526,9 @@ app.use(notFoundHandler);
 app.use(errorHandler);
 ```
 
-Then add a test for the new endpoint to `test-api.js`.
+Services read their settings from `process.env` when they are imported, so `server.ts` loads `.env` with `import 'dotenv/config'` before importing the routes.
+
+Then add a test for the new endpoint to `test-api.js`. Tests run in order; a test can `save` ids into `ctx` for the tests after it.
 
 ---
 
@@ -389,7 +546,7 @@ npm run prisma:studio    # Open Prisma Studio GUI
 npm run type-check       # TypeScript check without building
 npm run lint             # Lint with ESLint
 npm test                 # Run unit tests (Jest)
-npm run test:api         # Smoke-test the API against a running server
+npm run test:api         # Smoke-test every endpoint against a running, seeded server
 ```
 
 ---
@@ -409,6 +566,14 @@ NODE_ENV=development
 
 In Docker, `SEED_DATABASE=true` additionally seeds the database on start (see [Docker](#docker)).
 
+These are optional and not in `.env.example`:
+
+| Variable | Default | Used for |
+| --- | --- | --- |
+| `WAREHOUSE_SERVICE_URL` | `http://localhost:4003` | Where stock levels are read (`GET /stock/:sku`). In Docker Compose use the service name, e.g. `http://warehouse-service:4003` |
+| `SUPPLIER_DELAY_DAYS` | `0` | Days Hong Kong is running late, added to the restocking time |
+| `STAFF_EMAIL` | `hello@gifts-4-u.com` | Where alerts about reports on B2B orders go |
+
 ---
 
 ## Dependencies
@@ -420,6 +585,7 @@ In Docker, `SEED_DATABASE=true` additionally seeds the database on start (see [D
 - **@prisma/adapter-better-sqlite3** — SQLite driver for Prisma 7
 - **better-sqlite3** — SQLite native driver
 - **zod** — runtime validation
+- **bcryptjs** — password hashing (pure JavaScript bcrypt, the same as the auth-service)
 - **cors** — CORS middleware
 - **dotenv** — environment variable loading
 - **jest** — test runner for `npm test`
@@ -430,7 +596,7 @@ In Docker, `SEED_DATABASE=true` additionally seeds the database on start (see [D
 - **typescript** — TypeScript compiler
 - **tsx** — TypeScript/ESM runner with watch mode, used for `npm run dev` and the seed script
 - **eslint**, **@eslint/js**, **typescript-eslint**, **globals** — linting
-- **@types/\*** — type definitions for Node, Express, cors and better-sqlite3
+- **@types/\*** — type definitions for Node, Express, cors, better-sqlite3 and bcryptjs
 
 This service uses native ESM (`"type": "module"` + `moduleResolution: NodeNext`), like every service in the backend.
 
@@ -440,19 +606,27 @@ This service uses native ESM (`"type": "module"` + `moduleResolution: NodeNext`)
 
 `npm run prisma:seed` deletes everything and fills the database with:
 
-- 3 order statuses: `delivered`, `in transit` and `processed`
+- 12 products: 9 customizable blanks (teddy bear, mugs, shirts and cushions in several sizes and colors) and 3 pre-made designs
+- 6 order statuses: `delivered` (id 1), `in transit` (2), `processed` (3), `received` (4), `issue reported` (5) and `return requested` (6)
 - 5 customers: 1 B2B and 4 B2C
-- 3 orders, one for each payment method and status, each with one order part that has a text and an image
-- 3 order defects: `Damaged`, `Not Received` and `Incorrect Quantity`
+- 3 orders, one for each payment method, one each in `delivered`, `in transit` and `processed`, each with one order part that has a text and an image
+- 4 order defects: `Damaged` (id 1), `Not Received` (2), `Incorrect Quantity` (3) and `Return` (4)
 - 1 order report: 20 of the 20,000 coffee cups in order 1 arrived shattered
 
 The seed sets the ids itself (starting at 1), so the sample data can be referred to by id in tests.
+
+The seeded customers all share one bcrypt password hash, so they log in with the password it was made from.
+
+Upgrading a database from before the `products` table: the `add_products` migration gives every SKU already used by an order part a placeholder product, so the new foreign key holds. Run `npm run prisma:seed` afterwards to get the real catalog.
 
 ---
 
 ## Security Notes
 
-- Only a bcrypt hash of each customer's password is stored; keep `passwordHash` out of responses (the `Customer` type in `src/types/index.ts` leaves it out, and the example service above omits it)
+- Only a bcrypt hash of each customer's password is stored (cost 12, the same as the seed data)
+- `passwordHash` never leaves the server: every query that returns a customer omits it (the `Customer` type in `src/types/index.ts` leaves it out too)
+- A failed login takes as long whether or not the email exists, and says only "Invalid email or password"
+- There is no authentication yet: any client can read and change every customer and order
 - Input is validated with Zod before it reaches the database
 - Unexpected errors are logged, not sent to the client
 - Prisma uses parameterized queries (SQL injection safe)
