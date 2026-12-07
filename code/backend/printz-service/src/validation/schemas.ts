@@ -27,9 +27,14 @@ export const updateStatusInputSchema = z.object({
 });
 
 // Order validation schemas
+// New orders always start at the initial status, so only the webshop order is given
 export const createOrderInputSchema = z.object({
   gfuOrderId: z.number().int().min(1, 'Setting the webshop order is mandatory'),
-  statusId: z.number().int().min(1, 'Selecting a status is mandatory'),
+});
+
+// Body of POST /orders/:id/status
+export const changeOrderStatusInputSchema = z.object({
+  statusId: z.number({ required_error: 'Selecting a status is mandatory' }).int().min(1, 'Selecting a status is mandatory'),
 });
 
 export const updateOrderInputSchema = z.object({
@@ -41,4 +46,5 @@ export type CreateStatusInput = z.infer<typeof createStatusInputSchema>;
 export type UpdateStatusInput = z.infer<typeof updateStatusInputSchema>;
 export type CreateOrderInput = z.infer<typeof createOrderInputSchema>;
 export type UpdateOrderInput = z.infer<typeof updateOrderInputSchema>;
+export type ChangeOrderStatusInput = z.infer<typeof changeOrderStatusInputSchema>;
 export type PaginationQuery = z.infer<typeof paginationQuerySchema>;

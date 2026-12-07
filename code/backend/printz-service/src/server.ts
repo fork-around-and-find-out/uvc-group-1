@@ -1,6 +1,8 @@
 import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
+import { ordersRouter } from './routes/orders.js';
+import { statusesRouter } from './routes/statuses.js';
 import { notFoundHandler, errorHandler } from './middleware/errorHandling.js';
 import { requestLogger } from './middleware/requestLogger.js';
 
@@ -18,6 +20,9 @@ app.use(requestLogger);
 app.get('/health', (_req, res) => {
   res.json({ status: 'ok', service: 'printz-service', environment: NODE_ENV });
 });
+
+app.use('/orders', ordersRouter);
+app.use('/statuses', statusesRouter);
 
 // Unknown routes get a 404, then every error ends in the central error handler
 app.use(notFoundHandler);
