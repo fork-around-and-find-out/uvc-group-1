@@ -67,7 +67,7 @@ erDiagram
         int    id PK
         int    gfu_order_id
         string route
-        int    status FK
+        int    status_id FK
         int    weight_grams
         int    height_millimeters
         int    width_millimeters
@@ -77,14 +77,14 @@ erDiagram
         int    id PK
         string label
         string description
-        int    delay
+        int    delay_days
     }
 ```
 
 | Table | Purpose |
 | --- | --- |
 | `orders` | A shipment for a GFU order, travelling along a route leg (e.g. `Hong Kong - warehouse`) |
-| `statuses` | The lifecycle steps an order goes through; `delay` is the simulated time before the next step |
+| `statuses` | The lifecycle steps an order goes through; `delayDays` is the simulated time (in days) before the next step |
 
 ---
 
@@ -164,9 +164,9 @@ The request bodies for the upcoming order and status endpoints are defined in `s
 
 | Schema | Fields |
 | --- | --- |
-| `createOrderInputSchema` | `gfuOrderId`, `route`, `status`, `weightGrams`, `heightMillimeters`, `widthMillimeters`, `depthMillimeters` (all required, whole numbers) |
+| `createOrderInputSchema` | `gfuOrderId`, `route`, `weightGrams`, `heightMillimeters`, `widthMillimeters`, `depthMillimeters` (all required, whole numbers) |
 | `updateOrderInputSchema` | same as create minus `gfuOrderId`, all optional |
-| `createStatusInputSchema` | `label`, `description`, `delay` (all required) |
+| `createStatusInputSchema` | `label`, `description`, `delayDays` (all required) |
 | `updateStatusInputSchema` | same as create, all optional |
 
 ---

@@ -23,7 +23,7 @@ export class OrderService {
     const initialStatus = await prisma.status.findFirst({ orderBy: { id: 'asc' } });
     if (!initialStatus) throw new HttpError(409, 'No statuses exist yet, so the order cannot be created');
     return prisma.order.create({
-      data: { ...input, status: initialStatus.id },
+      data: { ...input, statusId: initialStatus.id },
       include: withStatus,
     });
   }
@@ -31,7 +31,7 @@ export class OrderService {
   async changeOrderStatus(id: number, statusId: number) {
     await this.getOrderById(id);
     await this.getStatusById(statusId);
-    return prisma.order.update({ where: { id }, data: { status: statusId }, include: withStatus });
+    return prisma.order.update({ where: { id }, data: { statusId }, include: withStatus });
   }
 
   // --- Statuses ---

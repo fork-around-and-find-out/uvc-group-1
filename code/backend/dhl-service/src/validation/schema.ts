@@ -31,7 +31,7 @@ export const changeOrderStatusInputSchema = z.object({
 
 export const updateOrderInputSchema = z.object({
   route: z.string().min(1).optional(),
-  status: z.number().int().min(1).optional(),
+  statusId: z.number().int().min(1).optional(),
   weightGrams: z.number().int().min(1).optional(),
   heightMillimeters: z.number().int().min(1).optional(),
   widthMillimeters: z.number().int().min(1).optional(),
@@ -41,13 +41,13 @@ export const updateOrderInputSchema = z.object({
 export const createStatusInputSchema = z.object({
   label: z.string().min(1, "Setting the label is mandatory"),
   description: z.string().min(1, "Setting the description is mandatory"),
-  delay: z.number().int().min(0, "Setting the delay is mandatory"),
+  delayDays: z.number().int("Delay must be a whole number of days").min(0, "Setting the delay is mandatory"),
 });
 
 export const updateStatusInputSchema = z.object({
   label: z.string().min(1).optional(),
   description: z.string().min(1).optional(),
-  delay: z.number().int().min(0).optional(),
+  delayDays: z.number().int().min(0).optional(),
 });
 
 // export
