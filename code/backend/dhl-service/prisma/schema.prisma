@@ -1,0 +1,35 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+  // Explicit so the output is identical on every platform (no .ts import extensions / CJS surprises)
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model Order {
+  id                     Int     @id @default(autoincrement())
+  gfuOrderId             Int   @map("gfu_order_id")
+  route                  String
+  status                 Int
+  weightGrams            Int @map("weight_grams")
+  heightMillimeters      Int @map("height_millimeters")
+  widthMillimeters       Int @map("width_millimeters")
+  depthMillimeters       Int @map("depth_millimeters")
+  orderStatus            Status  @relation(fields: [status], references: [id])
+
+  @@map("orders")
+}
+
+model Status {
+  id          Int     @id @default(autoincrement())
+  label       String
+  description String
+  delay       Int
+  orders      Order[]
+
+  @@map("statuses")
+}

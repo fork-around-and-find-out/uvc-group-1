@@ -11,10 +11,10 @@ jobs:
           - auth-service
           - control-tower-service
           - api-gateway-service
+          - dhl-service
           - warehouse-service
           - webshop-service
           - hong-kong-service
-          # - dhl-service
           - printz-service
     defaults:
       run:
