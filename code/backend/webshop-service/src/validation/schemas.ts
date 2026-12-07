@@ -32,7 +32,7 @@ const passwordSchema = z.string()
   .min(8, 'Password must be at least 8 characters')
   .max(72, 'Password can be at most 72 characters');
 // Product number, size, color initial and variant, e.g. 02-L-W-00
-const skuSchema = z.string().trim().toUpperCase().regex(/^\d{2}-[A-Z]+-[A-Z]+-\d{2}$/, 'SKU must look like 02-L-W-00');
+export const skuSchema =z.string().trim().toUpperCase().regex(/^\d{2}-[A-Z]+-[A-Z]+-\d{2}$/, 'SKU must look like 02-L-W-00');
 // Accepts ISO strings and timestamps
 const estimatedDeliverySchema = z.coerce.date({
   errorMap: () => ({ message: 'Estimated delivery must be a valid date' }),
@@ -87,6 +87,11 @@ export const updateOrderInputSchema = z.object({
   priceCents: z.number().int().min(0).optional(),
   // null clears an estimate that was set before
   estimatedDelivery: estimatedDeliverySchema.nullable().optional(),
+});
+
+// Moving estimatedDelivery later is a delay: the reason is emailed to the customer
+export const updateOrderWithDelayInputSchema = updateOrderInputSchema.extend({
+  delayReason: z.string().trim().min(1, 'Delay reason cannot be empty').optional(),
 });
 
 // Order part validation schemas
@@ -145,6 +150,45 @@ export const updateOrderReportInputSchema = z.object({
   // null clears the additional info
   additionalInfo: z.string().trim().min(1).nullable().optional(),
 });
+
+// Order return validation schema; reuses the order part and report fields, so it's declared after them
+export const returnOrderInputSchema = z.object({
+  reason: z.string().trim().min(1, 'Reason is mandatory'),
+  // Without parts, every product in the order is returned in full
+  parts: z.array(z.object({
+    orderPartId: createOrderReportInputSchema.shape.orderPartId,
+    quantity: createOrderPartInputSchema.shape.quantity,
+  })).min(1, 'Select at least one product to return').optional(),
+});
+
+// Product validation schemas
+export const productListQuerySchema = paginationQuerySchema.extend({
+  type: z.enum(['customizable', 'pre-made'], {
+    errorMap: () => ({ message: 'Type must be one of: customizable, pre-made' }),
+  }).optional(),
+});
+
+// The delivery time depends on how many are ordered
+export const productQuerySchema = z.object({
+  quantity: z.coerce.number().int('Quantity must be a whole number').min(1, 'Quantity must be at least 1').default(1),
+});
+
+export const createProductInputSchema = z.object({
+  sku: skuSchema,
+  // NFR9 and NFR10: what the webshop shows per product
+  title: z.string().trim().min(1, 'Title is mandatory').max(50, 'Title can be at most 50 characters'),
+  summary: z.string().trim().min(1, 'Summary is mandatory').max(100, 'Summary can be at most 100 characters'),
+  priceCents: createOrderInputSchema.shape.priceCents,
+  imagePath: createImageInputSchema.shape.path,
+  // false for pre-made products (FR57), which can't be given a text or image
+  customizable: z.boolean({
+    required_error: 'Customizable is mandatory',
+    invalid_type_error: 'Customizable must be true or false',
+  }),
+});
+
+// The SKU is the product's id, so it can't change
+export const updateProductInputSchema = createProductInputSchema.omit({ sku: true }).partial();
 
 // export
 export type CreateCustomerInput = z.infer<typeof createCustomerInputSchema>;
