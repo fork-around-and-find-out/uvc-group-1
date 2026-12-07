@@ -86,7 +86,7 @@ export class OrderService {
       throw new HttpError(409, `Only orders in transit or delivered can be confirmed as received; this order is "${order.status.label}"`);
     }
 
-    const received = await orderStatusService.getOrCreate(ORDER_STATUS.received);
+    const received = await orderStatusService.getByLabel(ORDER_STATUS.received);
     return prisma.order.update({ where: { id }, data: { statusId: received.id }, include: orderDetails });
   }
 
@@ -116,8 +116,8 @@ export class OrderService {
       return { part, quantity };
     });
 
-    const returnDefect = await orderDefectService.getOrCreateReturn();
-    const returnRequested = await orderStatusService.getOrCreate(ORDER_STATUS.returnRequested);
+    const returnDefect = await orderDefectService.getByLabel(ORDER_DEFECT.return);
+    const returnRequested = await orderStatusService.getByLabel(ORDER_STATUS.returnRequested);
     // One transaction: if a return can't be saved, the order status stays as it was
     await prisma.$transaction([
       prisma.orderReport.createMany({

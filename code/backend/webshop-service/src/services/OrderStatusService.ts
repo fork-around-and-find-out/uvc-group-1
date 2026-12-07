@@ -3,7 +3,8 @@ import { HttpError } from '../middleware/errorHandling.js';
 import type { CreateOrderStatusInput, UpdateOrderStatusInput } from '../validation/schemas.js';
 
 // Labels of the statuses an order moves through: processed → in transit → delivered,
-// then received, issue reported or return requested once the customer responds
+// then received, issue reported or return requested once the customer responds.
+// The team fixed these six: the seed creates them and they can't be edited, because the order flow finds them by label.
 export const ORDER_STATUS = {
   processed: 'processed',
   inTransit: 'in transit',
@@ -12,13 +13,6 @@ export const ORDER_STATUS = {
   issueReported: 'issue reported',
   returnRequested: 'return requested',
 } as const;
-
-// The seed only creates the first three statuses; these are created the first time an order needs them
-const CUSTOMER_STATUS_DESCRIPTIONS = {
-  [ORDER_STATUS.received]: 'Customer confirmed that the order arrived complete and undamaged',
-  [ORDER_STATUS.issueReported]: 'Customer reported a problem with the order',
-  [ORDER_STATUS.returnRequested]: 'Customer requested a return of the order',
-};
 
 // Labels are compared case-insensitively, so 'Not Received' matches 'not received'
 export const hasLabel = (record: { label: string }, ...labels: string[]) =>
@@ -41,16 +35,20 @@ export class OrderStatusService {
   }
 
   async update(id: number, input: UpdateOrderStatusInput) {
-    await this.getById(id);
+    const status = await this.getById(id);
+    if (hasLabel(status, ...Object.values(ORDER_STATUS))) {
+      throw new HttpError(409, `The order status "${status.label}" is part of the order flow and can't be changed`);
+    }
     if (input.label) await this.checkLabelFree(input.label, id);
     return prisma.orderStatus.update({ where: { id }, data: input });
   }
 
-  // The status with this label, created first if no order has needed it yet
-  async getOrCreate(label: keyof typeof CUSTOMER_STATUS_DESCRIPTIONS) {
+  // The status with this label; the seed creates all six order statuses
+  async getByLabel(label: (typeof ORDER_STATUS)[keyof typeof ORDER_STATUS]) {
     const statuses = await this.getAll();
-    return statuses.find((status) => hasLabel(status, label))
-      ?? prisma.orderStatus.create({ data: { label, description: CUSTOMER_STATUS_DESCRIPTIONS[label] } });
+    const status = statuses.find((candidate) => hasLabel(candidate, label));
+    if (!status) throw new Error(`Order status "${label}" is missing from the database; run the seed`);
+    return status;
   }
 
   // The order flow looks statuses up by label, so two statuses can't share one

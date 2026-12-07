@@ -1,30 +1,14 @@
 import { Router } from 'express';
-import { z } from 'zod';
 import { orderService } from '../services/index.js';
 import { asyncHandler } from '../middleware/errorHandling.js';
 import { sendData } from '../lib/apiResponse.js';
 import {
   createOrderInputSchema,
-  createOrderPartInputSchema,
-  createOrderReportInputSchema,
   idSchema,
   paginationQuerySchema,
-  updateOrderInputSchema,
+  returnOrderInputSchema,
+  updateOrderWithDelayInputSchema,
 } from '../validation/schemas.js';
-
-// Moving estimatedDelivery later is a delay: the reason is emailed to the customer
-const updateOrderWithDelayInputSchema = updateOrderInputSchema.extend({
-  delayReason: z.string().trim().min(1, 'Delay reason cannot be empty').optional(),
-});
-
-const returnOrderInputSchema = z.object({
-  reason: z.string().trim().min(1, 'Reason is mandatory'),
-  // Without parts, every product in the order is returned in full
-  parts: z.array(z.object({
-    orderPartId: createOrderReportInputSchema.shape.orderPartId,
-    quantity: createOrderPartInputSchema.shape.quantity,
-  })).min(1, 'Select at least one product to return').optional(),
-});
 
 export const ordersRouter = Router();
 

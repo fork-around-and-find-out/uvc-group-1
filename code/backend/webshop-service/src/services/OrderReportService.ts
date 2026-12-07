@@ -77,7 +77,7 @@ export class OrderReportService {
       throw new HttpError(409, `This order part has already been reported as "${defect.label}"`);
     }
 
-    const issueReported = await orderStatusService.getOrCreate(ORDER_STATUS.issueReported);
+    const issueReported = await orderStatusService.getByLabel(ORDER_STATUS.issueReported);
     // One transaction: if the report can't be saved, the order status stays as it was (E3)
     const [report] = await prisma.$transaction([
       prisma.orderReport.create({ data: input, include: reportDetails }),

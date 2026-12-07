@@ -11,7 +11,7 @@ const SUPPLIER_DELAY_DAYS = Math.max(0, Number(process.env.SUPPLIER_DELAY_DAYS) 
 // US-008: while a busy period runs, its extra working days are added to every estimate.
 // Fixed here until staff can manage busy periods; from/to are MM-DD and may wrap around the new year.
 const BUSY_PERIODS = [
-  { label: 'Christmas rush', from: '11-15', to: '12-31', extraWorkingDays: 3 },
+  { label: 'Christmas rush', from: '12-15', to: '12-31', extraWorkingDays: 3 },
 ];
 
 const DAY_MS = 24 * 60 * 60 * 1000;

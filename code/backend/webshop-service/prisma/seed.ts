@@ -48,7 +48,10 @@ async function main() {
     data: [
       { id: 1, label: "delivered", description: "Order has been delivered succesfully" },
       { id: 2, label: "in transit", description: "Order has been shipped from warehouse and is in transit" },
-      { id: 3, label: "processed", description: "Order has not yet been shipped. Warehouse is processing order for shipment" }
+      { id: 3, label: "processed", description: "Order has not yet been shipped. Warehouse is processing order for shipment" },
+      { id: 4, label: "received", description: "Customer confirmed that the order arrived complete and undamaged" },
+      { id: 5, label: "issue reported", description: "Customer reported a problem with the order" },
+      { id: 6, label: "return requested", description: "Customer requested a return of the order" }
     ]
   });
 
@@ -98,7 +101,8 @@ async function main() {
     data: [
       { id: 1, label: "Damaged" },
       { id: 2, label: "Not Received" },
-      { id: 3, label: "Incorrect Quantity" }
+      { id: 3, label: "Incorrect Quantity" },
+      { id: 4, label: "Return" }
     ]
   });
 
@@ -110,13 +114,13 @@ async function main() {
 
   console.log('Database seeded successfully.');
   console.log('Created 12 products.');
-  console.log('Created 3 order statuses.');
+  console.log('Created 6 order statuses.');
   console.log('Created 5 customers.');
   console.log('Created 3 orders.');
   console.log('Created 3 order parts.')
   console.log('Created 3 order part texts.');
   console.log('Created 3 images.');
-  console.log('Created 3 order defects.')
+  console.log('Created 4 order defects.')
   console.log('Created 1 order report.');
 }
 

@@ -45,7 +45,7 @@ const statusIs = (label) => (res) => dataOf(res)?.status?.label === label;
 const SEED = {
   b2bCustomer: 1,
   status: { delivered: 1, inTransit: 2, processed: 3 },
-  defect: { damaged: 1, notReceived: 2, incorrectQuantity: 3 },
+  defect: { damaged: 1, notReceived: 2, incorrectQuantity: 3, return: 4 },
 };
 const CUSTOM_SKU = '02-L-W-00';
 const PRE_MADE_SKU = '02-L-W-01';
@@ -172,9 +172,14 @@ const tests = [
     check: isError('CONFLICT'),
   },
   {
-    name: 'Update an order status', expect: 200,
-    fn: () => request('PATCH', `/order-statuses/${SEED.status.processed}`, { body: { label: 'processed' } }),
-    check: (res) => dataOf(res)?.label === 'processed',
+    name: 'Rename one of the six order flow statuses', expect: 409,
+    fn: () => request('PATCH', `/order-statuses/${SEED.status.delivered}`, { body: { label: 'Delivered to customer' } }),
+    check: isError('CONFLICT'),
+  },
+  {
+    name: 'Change the description of an order flow status', expect: 409,
+    fn: () => request('PATCH', `/order-statuses/${SEED.status.processed}`, { body: { description: 'Test' } }),
+    check: isError('CONFLICT'),
   },
   {
     name: 'List order defects', expect: 200,
@@ -192,9 +197,14 @@ const tests = [
     check: isError('CONFLICT'),
   },
   {
-    name: 'Update an order defect', expect: 200,
-    fn: () => request('PATCH', `/order-defects/${SEED.defect.damaged}`, { body: { label: 'Damaged' } }),
-    check: (res) => dataOf(res)?.label === 'Damaged',
+    name: 'Rename one of the four order flow defects', expect: 409,
+    fn: () => request('PATCH', `/order-defects/${SEED.defect.damaged}`, { body: { label: 'Broken' } }),
+    check: isError('CONFLICT'),
+  },
+  {
+    name: 'Rename the Return defect', expect: 409,
+    fn: () => request('PATCH', `/order-defects/${SEED.defect.return}`, { body: { label: 'Returned' } }),
+    check: isError('CONFLICT'),
   },
 
   // Products (FR23, FR24, FR57, NFR9, NFR10)

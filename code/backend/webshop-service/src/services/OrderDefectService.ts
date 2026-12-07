@@ -3,8 +3,8 @@ import { HttpError } from '../middleware/errorHandling.js';
 import type { CreateOrderDefectInput, UpdateOrderDefectInput } from '../validation/schemas.js';
 import { hasLabel } from './OrderStatusService.js';
 
-// Labels of the defects with their own rules. The seed creates the first three;
-// "Return" is created the first time a customer returns an order (FR28)
+// Labels of the defects with their own rules; "Return" holds the parts of a returned order (FR28).
+// The team fixed these four: the seed creates them and they can't be edited, because reports and returns find them by label.
 export const ORDER_DEFECT = {
   damaged: 'damaged',
   notReceived: 'not received',
@@ -29,16 +29,21 @@ export class OrderDefectService {
   }
 
   async update(id: number, input: UpdateOrderDefectInput) {
-    await this.getById(id);
+    const defect = await this.getById(id);
+    if (hasLabel(defect, ...Object.values(ORDER_DEFECT))) {
+      throw new HttpError(409, `The order defect "${defect.label}" is part of the order flow and can't be changed`);
+    }
     if (input.label) await this.checkLabelFree(input.label, id);
     return prisma.orderDefect.update({ where: { id }, data: input });
   }
 
-  // Returns are stored as order reports with this defect, so each one is linked to an order part and its SKU
-  async getOrCreateReturn() {
+  // The defect with this label; the seed creates all four.
+  // Returns are stored as order reports with the "Return" defect, so each one is linked to an order part and its SKU
+  async getByLabel(label: (typeof ORDER_DEFECT)[keyof typeof ORDER_DEFECT]) {
     const defects = await this.getAll();
-    return defects.find((defect) => hasLabel(defect, ORDER_DEFECT.return))
-      ?? prisma.orderDefect.create({ data: { label: 'Return' } });
+    const defect = defects.find((candidate) => hasLabel(candidate, label));
+    if (!defect) throw new Error(`Order defect "${label}" is missing from the database; run the seed`);
+    return defect;
   }
 
   // Reports are checked against defects by label, so two defects can't share one

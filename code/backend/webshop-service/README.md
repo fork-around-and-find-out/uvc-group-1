@@ -266,11 +266,11 @@ List endpoints marked *paged* accept `?limit=` and `?offset=`. Dates are sent as
 | GET | `/order-statuses` | All order statuses |
 | GET | `/order-statuses/:id` | One order status |
 | POST | `/order-statuses` | Add an order status (labels are unique) |
-| PATCH | `/order-statuses/:id` | Change an order status |
+| PATCH | `/order-statuses/:id` | Change an order status you added; the six order flow statuses can't be changed (409) |
 | GET | `/order-defects` | All defects a part can be reported for |
 | GET | `/order-defects/:id` | One defect |
 | POST | `/order-defects` | Add a defect (labels are unique) |
-| PATCH | `/order-defects/:id` | Change a defect |
+| PATCH | `/order-defects/:id` | Change a defect you added; the four order flow defects can't be changed (409) |
 | GET | `/order-reports` | All reports, B2B first, each with `priority`, *paged* |
 | GET | `/order-reports/:orderPartId/:orderDefectId` | One report |
 | POST | `/order-reports` | Report a part as damaged, not received or the wrong quantity (FR26) |
@@ -308,7 +308,7 @@ GET /products/02-L-W-00?quantity=100
 
 - 5 working days for dispatch (NFR3), Monday to Friday;
 - plus 15 days of restocking from Hong Kong (FR32) and `SUPPLIER_DELAY_DAYS`, when the warehouse has fewer than ordered **or the stock is unknown**, so the webshop never promises a date it can't keep;
-- plus the extra working days of a running busy period. For now only the Christmas rush (15 Nov – 31 Dec, +3 working days) is set, in `DeliveryService.ts`.
+- plus the extra working days of a running busy period. For now only the Christmas rush (15 Dec – 31 Dec, +3 working days) is set, in `DeliveryService.ts`.
 
 **Orders (FR19, FR20, FR27).** An order without `estimatedDelivery` gets the standard delivery time. Every part must refer to a product in the catalog (404 otherwise). Adding or changing a part moves the order's date later when that product takes longer (an order arrives when its slowest product does), never earlier. A part of a pre-made product can't get a text or image.
 
@@ -322,7 +322,7 @@ GET /products/02-L-W-00?quantity=100
 | Report a problem (FR26) | `in transit`, `delivered`, `issue reported` | `issue reported` | `Not Received` only once the order is `delivered` or its expected date has passed; `Damaged` and `Incorrect Quantity` need `additionalInfo` saying how many are affected; each defect once per part; after confirming receipt, use a return instead |
 | Return (FR28) | `delivered`, `received`, `issue reported` | `return requested` | Only once per order; without `parts` everything is returned in full; each part at most its ordered quantity |
 
-`received`, `issue reported` and `return requested` (and the defect `Return`) are created the first time an order needs them. Reports and their status change are saved in one transaction, so a failed save leaves the order as it was. Reports on orders of a Business account have `priority: true`, are listed first, and email an alert to `STAFF_EMAIL` (NFR1).
+All six statuses come from the seed (see [Sample Data](#sample-data)). The order flow finds them by label, so their label and description can't be changed (`PATCH` returns 409), and if one is missing these actions fail with a 500 until the database is reseeded. The same goes for the four defects `Damaged`, `Not Received`, `Incorrect Quantity` and `Return`: they come from the seed and their label can't be changed (`PATCH` returns 409); returns fail with a 500 if `Return` is missing. Reports and their status change are saved in one transaction, so a failed save leaves the order as it was. Reports on orders of a Business account have `priority: true`, are listed first, and email an alert to `STAFF_EMAIL` (NFR1).
 
 **Emails.** No mail transport is installed yet, so `NotificationService.send()` writes each email to the server log. Replace its body with a real transport (for example nodemailer) to send them.
 
@@ -607,10 +607,10 @@ This service uses native ESM (`"type": "module"` + `moduleResolution: NodeNext`)
 `npm run prisma:seed` deletes everything and fills the database with:
 
 - 12 products: 9 customizable blanks (teddy bear, mugs, shirts and cushions in several sizes and colors) and 3 pre-made designs
-- 3 order statuses: `delivered`, `in transit` and `processed`
+- 6 order statuses: `delivered` (id 1), `in transit` (2), `processed` (3), `received` (4), `issue reported` (5) and `return requested` (6)
 - 5 customers: 1 B2B and 4 B2C
-- 3 orders, one for each payment method and status, each with one order part that has a text and an image
-- 3 order defects: `Damaged`, `Not Received` and `Incorrect Quantity`
+- 3 orders, one for each payment method, one each in `delivered`, `in transit` and `processed`, each with one order part that has a text and an image
+- 4 order defects: `Damaged` (id 1), `Not Received` (2), `Incorrect Quantity` (3) and `Return` (4)
 - 1 order report: 20 of the 20,000 coffee cups in order 1 arrived shattered
 
 The seed sets the ids itself (starting at 1), so the sample data can be referred to by id in tests.
