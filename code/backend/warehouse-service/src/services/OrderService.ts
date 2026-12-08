@@ -3,8 +3,8 @@ import { HttpError } from '../middleware/errorHandling.js';
 import { CreateOrderInput, PaginationQuery } from '../validation/schemas.js';
 import { stockService } from './StockService.js';
 
-const DHL_SERVICE_URL = process.env.DHL_SERVICE_URL || 'http://localhost:4004';
-const HONG_KONG_SERVICE_URL = process.env.HONG_KONG_SERVICE_URL || 'http://localhost:4002';
+const DHL_SERVICE_URL = process.env.DHL_SERVICE_URL || 'http://localhost:3000/dhl';
+const HONG_KONG_SERVICE_URL = process.env.HONG_KONG_SERVICE_URL || 'http://localhost:3000/hong-kong';
 const REQUEST_TIMEOUT_MS = 5000;
 
 // New orders are 'Received' in the warehouse
