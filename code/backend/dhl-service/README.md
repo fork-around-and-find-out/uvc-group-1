@@ -29,7 +29,7 @@ npm run prisma:seed
 npm run dev
 ```
 
-The API will be available at `http://localhost:4001`.
+The API will be available at `http://localhost:4004`.
 
 ### Build for Production
 
@@ -44,8 +44,8 @@ npm start
 
 ```bash
 docker build -t dhl-service .
-docker run -p 4001:4001 \
-  -e PORT=4001 \
+docker run -p 4004:4004 \
+  -e PORT=4004 \
   -e DATABASE_URL=file:/data/database.sqlite \
   -e SEED_DATABASE=true \
   -v $(pwd)/data:/data \
@@ -129,7 +129,7 @@ The Prisma client is generated into `src/generated/prisma`. It is recreated on e
 
 ## API Reference
 
-Base URL: `http://localhost:4001`
+Base URL: `http://localhost:4004`
 
 ### Response envelope
 
@@ -138,7 +138,7 @@ Responses sent through `src/lib/apiResponse.ts` carry the same `meta` block, whe
 ```json
 {
   "meta": {
-    "originalRequestURI": "http://localhost:4001/orders?limit=10",
+    "originalRequestURI": "http://localhost:4004/orders?limit=10",
     "apiVersionNo": 1,
     "messageID": "0b6f2c1e-...",
     "limit": 10,
@@ -273,7 +273,7 @@ Copy `.env.example` to `.env` and adjust as needed. `.env` is git-ignored; never
 DATABASE_URL="file:./data/database.sqlite"
 
 # Server
-PORT=4001
+PORT=4004
 NODE_ENV=development
 ```
 
