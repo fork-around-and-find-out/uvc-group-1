@@ -4,10 +4,14 @@ Express + Prisma/SQLite API for the control tower. It keeps track of orders, the
 organizations that hold them, the tasks per order, each order's status history and
 the control tower staff, plus validation schemas and sample seed data.
 
+> Part of the GIFTS-4-U backend. Clients reach this service through the
+> [api-gateway-service](../api-gateway-service) under `/control-tower`
+> (e.g. `GET http://localhost:3000/control-tower/orders`). It also runs on its own.
+
 ## Local development
 
 ```bash
-# create .env with DATABASE_URL="file:./data/database.sqlite", PORT=4000 and NODE_ENV=development
+cp .env.example .env
 npm install
 npm run prisma:migrate
 npm run prisma:seed

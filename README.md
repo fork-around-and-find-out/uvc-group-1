@@ -1,17 +1,16 @@
-# Project Template
+# GIFTS-4-U Control Tower
 
-This repository is a starting point for a project. Fill in your own case, produce the analysis/design products, and build the implementation — all tracked through GitHub issues and pull requests.
+HZ 2026/2027 UVC Team One's project for GIFTS-4-U: a supply chain platform that connects the GIFTS-4-U webshop and its control tower with the warehouse, the supplier Hong Kong Novelty Goods Inc., the print shop PRINTZ and DHL. This repository holds the analysis/design products and the implementation, all tracked through GitHub issues and pull requests.
 
 ## Getting started
 
-1. Create your own repository from this template.
-2. Describe your case in [assignment/assignment.md](assignment/assignment.md) and add your stakeholder interviews to [assignment/interviews.md](assignment/interviews.md). Both files contain placeholders (`[...]`) to replace.
-3. Read [ISSUES_CREATION.md](ISSUES_CREATION.md) and open your first issues.
+1. Read [ISSUES_CREATION.md](ISSUES_CREATION.md) before opening issues.
+2. To run the backend, see [code/backend/README.md](code/backend/README.md).
 
 ## Folders
 
-1. [assignment/](assignment/) — the case brief and interview material (templates to fill in)
-2. [products/](products/) — your analysis/design deliverables (persona, diagrams, specs, prototype, test plan)
+1. [assignment/](assignment/) — the case brief and interview material
+2. [products/](products/) — the analysis/design deliverables (persona, diagrams, specs, requirements, user stories, prototype, test plan, sprint reports)
 3. [code/](code/) — the implementation
 
 ## Process
@@ -38,9 +37,9 @@ See [assignment/assignment.md](assignment/assignment.md) for the case brief and 
 
 ## Products
 
-See [products/products.md](products/products.md) for the list of analysis/design deliverables you need to produce, and [ISSUES_CREATION.md](ISSUES_CREATION.md) for how to turn each one into issues.
+See [products/products.md](products/products.md) for the list of analysis/design deliverables, [products/UVC-Requirements.md](products/UVC-Requirements.md) for the requirements, [products/GIFTS-4-U_User_Stories.md](products/GIFTS-4-U_User_Stories.md) for the user stories, and [ISSUES_CREATION.md](ISSUES_CREATION.md) for how to turn each product into issues.
 
 ## Code
 
-- [code/backend/](code/backend/) — an **example** microservice backend (auth service, catalog service and API gateway). It shows the expected setup and conventions; adapt, rename or replace the services to fit your own case. See [code/backend/README.md](code/backend/README.md) for how to run it.
+- [code/backend/](code/backend/) — the microservice backend: one service per organisation (control tower, webshop, warehouse, Hong Kong, PRINTZ, DHL), an auth service, and an API gateway that is the single entry point for every client. See [code/backend/README.md](code/backend/README.md) for how to run it.
 - [code/frontend/](code/frontend/) — empty; add your frontend here.
