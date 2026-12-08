@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-// Path ids, e.g. idSchema('Car id').parse(req.params.id)
+// Path ids, e.g. idSchema('Order id').parse(req.params.id)
 export const idSchema = (name: string) => {
   const message = `${name} must be a positive whole number`;
   return z.coerce.number({ invalid_type_error: message }).int(message).min(1, message);
