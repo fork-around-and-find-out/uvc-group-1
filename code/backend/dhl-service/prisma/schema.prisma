@@ -14,12 +14,12 @@ model Order {
   id                     Int     @id @default(autoincrement())
   gfuOrderId             Int   @map("gfu_order_id")
   route                  String
-  status                 Int
+  statusId               Int @map("status_id")
   weightGrams            Int @map("weight_grams")
   heightMillimeters      Int @map("height_millimeters")
   widthMillimeters       Int @map("width_millimeters")
   depthMillimeters       Int @map("depth_millimeters")
-  orderStatus            Status  @relation(fields: [status], references: [id])
+  orderStatus            Status  @relation(fields: [statusId], references: [id])
 
   @@map("orders")
 }
@@ -28,7 +28,7 @@ model Status {
   id          Int     @id @default(autoincrement())
   label       String
   description String
-  delay       Int
+  delayDays   Int     @map("delay_days")
   orders      Order[]
 
   @@map("statuses")

@@ -2,7 +2,7 @@ export interface Order {
   id: number;
   gfuOrderId: number;
   route: string;
-  status: number;
+  statusId: number;
   weightGrams: number;
   heightMillimeters: number;
   widthMillimeters: number;
@@ -13,5 +13,5 @@ export interface Status {
   id: number;
   label: string;
   description: string;
-  delay: number;
+  delayDays: number;
 }
