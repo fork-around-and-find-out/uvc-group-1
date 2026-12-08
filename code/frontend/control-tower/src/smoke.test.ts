@@ -1,0 +1,81 @@
+// Smoke tests: every page renders without crashing and shows the main parts from the prototype.
+import { createRawSnippet, type Component } from 'svelte';
+import { render } from 'svelte/server';
+import { describe, expect, it, vi } from 'vitest';
+
+// The pages read the current URL from SvelteKit's `page`; in the tests we set it ourselves
+const page = vi.hoisted(() => ({ url: new URL('http://localhost/') }));
+vi.mock('$app/state', () => ({ page }));
+
+import Layout from './routes/+layout.svelte';
+import Dashboard from './routes/+page.svelte';
+import Orders from './routes/orders/+page.svelte';
+import Tasks from './routes/tasks/+page.svelte';
+import Stock from './routes/stock/+page.svelte';
+import Inbound from './routes/stock/inbound/+page.svelte';
+import OrganisationsLayout from './routes/organisations/+layout.svelte';
+import HongKong from './routes/organisations/hong-kong/+page.svelte';
+import Printz from './routes/organisations/printz/+page.svelte';
+import Dhl from './routes/organisations/dhl/+page.svelte';
+
+// Opens a page at the given URL and returns its HTML
+function renderAt(path: string, pageComponent: Component) {
+	page.url = new URL(path, 'http://localhost');
+	return render(pageComponent).body;
+}
+
+const pageContent = createRawSnippet(() => ({ render: () => '<p>page content</p>' }));
+
+// URL, page, and some text from the prototype that must be on it
+const pages: [string, Component, string[]][] = [
+		['/', Dashboard, ['Dashboard', 'Orders by status', 'Stock watch', 'Stock running low']],
+		['/orders', Orders, ['All orders', 'ORD-1850', 'Northstar Ltd']],
+		['/tasks', Tasks, ['Tasks &amp; exceptions', 'Open tasks (B2B first)', 'Check stock']],
+		['/stock', Stock, ['Blank product inventory', '02 L W', 'Out of stock']],
+		['/stock/inbound', Inbound, ['Purchase orders on the way', 'PO-101', 'HKN-58209']],
+		['/organisations/hong-kong', HongKong, ['Stock availability', 'Problems', 'Hong Kong operations']],
+		['/organisations/printz', Printz, ['Production orders', 'PRZ-001847', 'Printer fault']],
+		['/organisations/dhl', Dhl, ['Active shipments', 'DHL-INT-880', 'DHL Netherlands']]
+];
+
+describe('Control Tower pages', () => {
+	it.each(pages)('renders %s', (path, pageComponent, mustContain) => {
+		const html = renderAt(path, pageComponent);
+		for (const text of mustContain) expect(html).toContain(text);
+	});
+
+	it('filters the orders with the search from the header', () => {
+		const html = renderAt('/orders?q=Emma', Orders);
+		expect(html).toContain('Results for');
+		expect(html).toContain('ORD-1842');
+		expect(html).not.toContain('ORD-1850');
+	});
+
+	it('lists B2B tasks before B2C tasks', () => {
+		const html = renderAt('/tasks', Tasks);
+		expect(html.indexOf('B2B')).toBeLessThan(html.indexOf('B2C'));
+	});
+});
+
+describe('Layouts', () => {
+	it('shows the Control Tower header on normal pages', () => {
+		page.url = new URL('http://localhost/orders');
+		const html = render(Layout, { props: { children: pageContent } }).body;
+		expect(html).toContain('Control Tower');
+		expect(html).toContain('data-theme="control-tower"');
+		expect(html).toContain('page content');
+	});
+
+	it("shows the organisation's own name and colours on its page", () => {
+		page.url = new URL('http://localhost/organisations/printz');
+		const html = render(Layout, { props: { children: pageContent } }).body;
+		expect(html).toContain('Production portal');
+		expect(html).toContain('data-theme="printz"');
+	});
+
+	it('shows a tab for every organisation', () => {
+		page.url = new URL('http://localhost/organisations/dhl');
+		const html = render(OrganisationsLayout, { props: { children: pageContent } }).body;
+		for (const name of ['Hong Kong Novelty Goods Inc.', 'PRINTZ', 'DHL']) expect(html).toContain(name);
+	});
+});
