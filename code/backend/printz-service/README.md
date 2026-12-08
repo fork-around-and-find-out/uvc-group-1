@@ -2,7 +2,7 @@
 
 REST API foundation for the PRINTZ print shop: it keeps track of print orders and their status. Built on Node.js, Express, Prisma 7, and TypeScript with a SQLite database.
 
-> Part of uvc-group-1. Clients reach this service through the [api-gateway-service](../api-gateway-service). The service is self-contained and also runs on its own.
+> Part of the GIFTS-4-U backend. Clients reach this service through the [api-gateway-service](../api-gateway-service) under `/printz` (e.g. `GET http://localhost:3000/printz/orders`). The service is self-contained and also runs on its own.
 
 ## Quick Start
 
@@ -116,7 +116,7 @@ test-api.js                # API smoke test (npm run test:api)
 
 ## API
 
-Base URL: `http://localhost:4005`
+Base URL: `http://localhost:4005` (or `http://localhost:3000/printz` through the gateway)
 
 ```http
 GET /health
