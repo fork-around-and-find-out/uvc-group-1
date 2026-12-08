@@ -25,11 +25,13 @@ const ERROR_CODES: Record<number, string> = {
 
 const errorCodeFor = (status: number) => ERROR_CODES[status] ?? (status >= 500 ? 'INTERNAL_ERROR' : 'REQUEST_ERROR');
 
-// The URI the client called; behind the gateway that is the gateway's host, passed on in X-Forwarded-*
+// The URI the client called; behind the gateway that is the gateway's host, passed on in X-Forwarded-*,
+// plus the path prefix the gateway stripped (e.g. /dhl), passed on in X-Forwarded-Prefix
 const originalRequestUri = (req: Request) => {
   const proto = req.get('x-forwarded-proto')?.split(',')[0].trim() ?? req.protocol;
   const host = req.get('x-forwarded-host')?.split(',')[0].trim() ?? req.get('host');
-  return `${proto}://${host}${req.originalUrl}`;
+  const prefix = req.get('x-forwarded-prefix')?.split(',')[0].trim() ?? '';
+  return `${proto}://${host}${prefix}${req.originalUrl}`;
 };
 
 export const buildMeta = (req: Request, pagination?: Pagination) => ({

@@ -4,6 +4,10 @@ Express + Prisma/SQLite foundation for the Hong Kong API data model. It includes
 database models for orders, order statuses, and stock, plus validation schemas
 and sample seed data.
 
+> Part of the GIFTS-4-U backend. Clients reach this service through the
+> [api-gateway-service](../api-gateway-service) under `/hong-kong`
+> (e.g. `GET http://localhost:3000/hong-kong/stock`). It also runs on its own.
+
 ## Local development
 
 ```bash

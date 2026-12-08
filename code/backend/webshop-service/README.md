@@ -2,7 +2,7 @@
 
 The GIFTS-4-U webshop REST API: the product catalog with stock levels and delivery times, customers, their orders, the parts of each order (with a custom text and image), and customer reports and returns. Built on Node.js, Express, Prisma 7, and TypeScript with a SQLite database.
 
-> Part of the GIFTS-4-U backend. The service runs on its own; it is not routed through the [api-gateway-service](../api-gateway-service) yet. It reads stock levels from the warehouse-service and keeps working (with stock shown as unknown) when that is not running.
+> Part of the GIFTS-4-U backend. Clients reach this service through the [api-gateway-service](../api-gateway-service) under `/webshop` (e.g. `GET http://localhost:3000/webshop/products`); the service also runs on its own. It reads stock levels from the warehouse-service and keeps working (with stock shown as unknown) when that is not running.
 
 **Status:** the endpoints for every requirement owned by the Webshop in [UVC-Requirements.md](../../../products/UVC-Requirements.md) are in place (FR19–FR28, FR57, NFR9, NFR10) — see [Requirements coverage](#requirements-coverage) for what is still open.
 
@@ -56,7 +56,7 @@ docker run -p 4008:4008 \
 
 `entrypoint.sh` runs `prisma migrate deploy` before starting the compiled server, so migrations apply automatically on container start. With `SEED_DATABASE=true` it also runs the seed script, which **replaces all data** (products, customers, orders, order parts, texts, images, defects and reports) with the sample data on every start — leave it unset to keep your data.
 
-To run it together with the other services, use the `docker-compose.yml` in [`code/backend`](..) (service `webshop-service`, port 4008).
+To run it together with the other services, use the `docker-compose.yml` in [`code/backend`](..) (service `webshop-service`). There it is not published on your machine: reach it through the gateway at `http://localhost:3000/webshop`.
 
 ---
 
@@ -206,7 +206,7 @@ The Prisma client is generated into `src/generated/prisma` (configured via `outp
 
 ## API Reference
 
-Base URL: `http://localhost:4008`
+Base URL: `http://localhost:4008` (or `http://localhost:3000/webshop` through the gateway)
 
 ### Response format
 
@@ -335,7 +335,7 @@ All six statuses come from the seed (see [Sample Data](#sample-data)). The order
 | FR21 delay email | `PATCH /orders/:id` | Emails go to the log until a mail transport is added |
 | FR22 register as Consumer or Business | `POST /customers` | Login returns the customer, not a token: sessions belong to the auth-service and gateway |
 | FR23 delivery time per product | `/products` | Supplier delay is a setting; busy periods are fixed in code |
-| FR24 stock per product | `/products` | Needs `GET /stock/:sku` on the warehouse-service, which doesn't exist yet |
+| FR24 stock per product | `/products` | Read from the warehouse-service's `GET /stock/:sku`. Its sample data has no SKUs in common with this service's yet, so seeded products show stock as `unknown` |
 | FR25 confirm receipt | `POST /orders/:id/confirm-receipt` | |
 | FR26 report a problem | `POST /order-reports` | No follow-up task in the Control Tower yet |
 | FR27 multiple products per order | `POST /order-parts` | |

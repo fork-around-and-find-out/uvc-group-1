@@ -6,12 +6,12 @@
  * Run the server first: npm run dev
  * Then run: npm run test:api
  *
- * Targets http://localhost:$PORT (default 4000), or BASE_URL if set.
+ * Targets http://localhost:$PORT (default 4004), or BASE_URL if set.
  */
 
 import 'dotenv/config';
 
-const BASE = process.env.BASE_URL || `http://localhost:${process.env.PORT || 4000}`;
+const BASE = process.env.BASE_URL || `http://localhost:${process.env.PORT || 4004}`;
 
 async function request(method, path, { body } = {}) {
   const res = await fetch(`${BASE}${path}`, {
@@ -73,14 +73,14 @@ const tests = [
   {
     name: 'Get order by id', expect: 200,
     fn: async () => request('GET', `/orders/${await firstOrderId()}`),
-    check: (res) => res.data?.data?.id === orderId && res.data.data.orderStatus?.id === res.data.data.status,
+    check: (res) => res.data?.data?.id === orderId && res.data.data.orderStatus?.id === res.data.data.statusId,
   },
   { name: 'Unknown order returns 404', expect: 404, fn: () => request('GET', '/orders/99999') },
   { name: 'Invalid order id returns 400', expect: 400, fn: () => request('GET', '/orders/abc') },
   {
     name: 'Create order starts at the initial status', expect: 201,
     fn: () => request('POST', '/orders', { body: newOrder }),
-    check: (res) => res.data?.data?.gfuOrderId === 42 && res.data.data.status === 1 && res.data.data.orderStatus?.id === 1,
+    check: (res) => res.data?.data?.gfuOrderId === 42 && res.data.data.statusId === 1 && res.data.data.orderStatus?.id === 1,
   },
   {
     name: 'Create order without route returns 400', expect: 400,
@@ -89,7 +89,7 @@ const tests = [
   {
     name: 'Change order status', expect: 200,
     fn: async () => request('POST', `/orders/${await firstOrderId()}/status`, { body: { statusId: 2 } }),
-    check: (res) => res.data?.data?.status === 2 && res.data.data.orderStatus?.id === 2,
+    check: (res) => res.data?.data?.statusId === 2 && res.data.data.orderStatus?.id === 2,
   },
   {
     name: 'Change to unknown status returns 404', expect: 404,

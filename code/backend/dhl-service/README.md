@@ -2,7 +2,7 @@
 
 A REST microservice that simulates DHL shipping: it tracks shipping **orders** (one per GFU order) and the **statuses** they move through. Built on Node.js, Express, Prisma 7, and TypeScript with a SQLite database.
 
-> The service is self-contained and runs on its own. Only `GET /health` is mounted so far; order and status routes will build on the validation schemas in `src/validation/schema.ts`.
+> Part of the GIFTS-4-U backend. Clients reach this service through the [api-gateway-service](../api-gateway-service) under `/dhl` (e.g. `GET http://localhost:3000/dhl/orders`). The service is self-contained and also runs on its own.
 
 ## Quick Start
 
@@ -101,7 +101,11 @@ src/
 ├── middleware/
 │   ├── errorHandling.ts   # asyncHandler, HttpError, central error handler
 │   └── requestLogger.ts   # Request logging middleware
+├── routes/
+│   ├── orders.ts          # /orders
+│   └── statuses.ts        # /statuses
 ├── services/
+│   ├── OrderService.ts    # Order and status database logic
 │   └── index.ts           # Service exports
 ├── types/
 │   └── index.ts           # Order and Status interfaces
@@ -129,7 +133,7 @@ The Prisma client is generated into `src/generated/prisma`. It is recreated on e
 
 ## API Reference
 
-Base URL: `http://localhost:4004`
+Base URL: `http://localhost:4004` (or `http://localhost:3000/dhl` through the gateway)
 
 ### Response envelope
 
@@ -158,16 +162,29 @@ GET /health
 → { "status": "ok", "service": "dhl-service", "environment": "development" }
 ```
 
+### Orders and statuses
+
+Every order is returned with its full status in `orderStatus`.
+
+| Method | Route | Description |
+| --- | --- | --- |
+| GET | `/orders` | All orders, *paged* |
+| GET | `/orders/:id` | One order |
+| POST | `/orders` | Create an order; it starts at the initial status (the one with the lowest id): `{ "gfuOrderId": 42, "route": "warehouse - PRINTZ", "weightGrams": 1500, "heightMillimeters": 200, "widthMillimeters": 300, "depthMillimeters": 100 }` |
+| POST | `/orders/:id/status` | Move an order to another status: `{ "statusId": 2 }` |
+| GET | `/statuses` | All statuses |
+
 ### Validation rules
 
-The request bodies for the upcoming order and status endpoints are defined in `src/validation/schema.ts`:
+The request bodies are defined in `src/validation/schema.ts`:
 
 | Schema | Fields |
 | --- | --- |
 | `createOrderInputSchema` | `gfuOrderId`, `route`, `weightGrams`, `heightMillimeters`, `widthMillimeters`, `depthMillimeters` (all required, whole numbers) |
-| `updateOrderInputSchema` | same as create minus `gfuOrderId`, all optional |
-| `createStatusInputSchema` | `label`, `description`, `delayDays` (all required) |
-| `updateStatusInputSchema` | same as create, all optional |
+| `changeOrderStatusInputSchema` | `statusId` (required) |
+| `updateOrderInputSchema` | same as create minus `gfuOrderId`, plus `statusId`, all optional (no route uses it yet) |
+| `createStatusInputSchema` | `label`, `description`, `delayDays` (all required; no route uses it yet) |
+| `updateStatusInputSchema` | same as create, all optional (no route uses it yet) |
 
 ---
 
