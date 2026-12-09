@@ -14,6 +14,10 @@ const DHL_ROUTE = 'warehouse - PRINTZ';
 // DHL needs a weight and dimensions; the warehouse does not track them, so they are made up
 const randomInt = (min: number, max: number) => Math.floor(Math.random() * (max - min + 1)) + min;
 
+// The Control Tower keeps the history of every order, the warehouse sends it its status changes
+const CONTROL_TOWER_SERVICE_URL = process.env.CONTROL_TOWER_SERVICE_URL || 'http://localhost:4000';
+const WAREHOUSE_ORGANIZATION = 'Warehouse';
+
 export class OrderService {
   // Get all orders, each with its status
   async getAll(pagination: PaginationQuery) {
@@ -135,16 +139,22 @@ export class OrderService {
     return body.data;
   }
 
-  // Change the status of an order
-  async changeStatus(id: number, statusId: number) {
-    await this.getById(id);
+  // Change the status of an order and let the Control Tower know, with any delay
+  async changeStatus(id: number, statusId: number, delayDays = 0) {
+    const order = await this.getById(id);
     await this.checkStatusExists(statusId);
 
-    return prisma.order.update({
+    const updated = await prisma.order.update({
       where: { id: id },
       data: { statusId: statusId },
       include: { status: true },
     });
+
+    await this.sendStatusChange(updated.id, order.status.label, updated.status.label);
+    if (delayDays > 0) {
+      await this.addDelay(updated.id, delayDays);
+    }
+    return updated;
   }
 
   // Get all order statuses
@@ -175,6 +185,38 @@ export class OrderService {
 
     if (!status) {
       throw new HttpError(404, 'Status not found');
+    }
+  }
+
+  private async sendStatusChange(orderId: number, lastStatus: string, newStatus: string) {
+    const res = await fetch(`${CONTROL_TOWER_SERVICE_URL}/status-changes`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ orderId, author: WAREHOUSE_ORGANIZATION, lastStatus, newStatus }),
+    });
+    if (!res.ok) {
+      throw new Error(`Control Tower rejected the status change of order ${orderId} (${res.status})`);
+    }
+  }
+
+  // Adds the delay to the order's expected delivery date in the Control Tower
+  private async addDelay(orderId: number, delayDays: number) {
+    const orderRes = await fetch(`${CONTROL_TOWER_SERVICE_URL}/orders/${orderId}`);
+    if (!orderRes.ok) {
+      throw new Error(`Control Tower could not find order ${orderId} to add the delay to (${orderRes.status})`);
+    }
+
+    const body = await orderRes.json() as { data: { estimatedDeliveryTime: string } };
+    const deliveryDate = new Date(body.data.estimatedDeliveryTime);
+    deliveryDate.setDate(deliveryDate.getDate() + delayDays);
+
+    const res = await fetch(`${CONTROL_TOWER_SERVICE_URL}/orders/${orderId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ estimatedDeliveryTime: deliveryDate.toISOString() }),
+    });
+    if (!res.ok) {
+      throw new Error(`Control Tower rejected the delay of order ${orderId} (${res.status})`);
     }
   }
 }
