@@ -16,6 +16,7 @@ export const paginationQuerySchema = z.object({
 // Order validation schemas
 export const createOrderInputSchema = z.object({
   statusId: z.number().int().min(1, 'Setting the status is mandatory'),
+  gfuOrderId: z.number().int().min(1, 'GFU order id is mandatory')
 });
 
 // The status is the only thing that can change on an order, POST /orders/:id/status

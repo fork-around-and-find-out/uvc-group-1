@@ -21,6 +21,7 @@ model OrderStatus {
 
 model Order {
   id       Int         @id @default(autoincrement())
+  gfuOrderId Int         @unique @map("gfu_order_id")
   statusId Int         @map("status_id")
   status   OrderStatus @relation(fields: [statusId], references: [id])
 

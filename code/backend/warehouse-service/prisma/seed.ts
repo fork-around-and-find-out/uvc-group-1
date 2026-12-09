@@ -27,15 +27,15 @@ async function main() {
   }
 
   const orders = [
-    { id: 100001, statusId: 1 },
-    { id: 100002, statusId: 2 },
-    { id: 100003, statusId: 3 },
+    { id: 100001, statusId: 1, gfuOrderId: 100001 },
+    { id: 100002, statusId: 2, gfuOrderId: 100002 },
+    { id: 100003, statusId: 3, gfuOrderId: 100003 }
   ];
   for (const order of orders) {
     await prisma.order.upsert({
       where: { id: order.id },
-      update: { statusId: order.statusId },
-      create: order,
+      update: { statusId: order.statusId, gfuOrderId: order.gfuOrderId },
+      create: order
     });
   }
 
