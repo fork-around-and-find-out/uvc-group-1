@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import ProductPreview from '#lib/components/ProductPreview.svelte';
+	import RestockNote from '#lib/components/RestockNote.svelte';
 	import StockLevel from '#lib/components/StockLevel.svelte';
-	import { addToCart } from '#lib/cart.svelte.ts';
+	import { addToCart, cartQuantityOf } from '#lib/cart.svelte.ts';
 	import {
 		LETTER_COLOURS,
 		MAX_LETTERS,
@@ -15,6 +16,7 @@
 		type Field
 	} from '#lib/customization.ts';
 	import { MAX_QUANTITY, formatPrice } from '#lib/sampleData.ts';
+	import { shortageOf } from '#lib/stock.ts';
 
 	let { data } = $props();
 	let product = $derived(data.product);
@@ -42,6 +44,13 @@
 	// each until it is filled in. What they already filled in is kept (US-080).
 	let tried = $state(false);
 	let missing = $derived(missingFields(product, { size, colour, text, textColour, quantity }));
+
+	// What the warehouse has of the chosen size and colour (null when it didn't answer, or nothing is chosen yet), and
+	// how many of that blank are already in the cart, as the checkout counts them. When that's too few for the quantity,
+	// the page reassures the customer that it can still be ordered (US-075).
+	let inStock = $derived(variant ? (data.quantities[variant.product.sku] ?? null) : null);
+	let inCart = $derived(variant ? cartQuantityOf(variant.product.sku) : 0);
+	let shortage = $derived(shortageOf(inStock, quantity, inCart));
 	const highlighted = (field: Field) => tried && missing.includes(field);
 
 	// Marks a highlighted field as invalid for screen readers and links it to its message (and any other description)
@@ -148,8 +157,17 @@
 
 			<div class="field" class:missing={highlighted('quantity')}>
 				<label for="quantity">Quantity</label>
-				<input id="quantity" type="number" bind:value={quantity} min="1" max={MAX_QUANTITY} required {...problem('quantity')} />
+				<input
+					id="quantity"
+					type="number"
+					bind:value={quantity}
+					min="1"
+					max={MAX_QUANTITY}
+					required
+					{...problem('quantity', shortage ? 'restock-note' : undefined)}
+				/>
 				{@render error('quantity', `Choose a quantity from 1 to ${MAX_QUANTITY.toLocaleString('en-GB')}`)}
+				<RestockNote {inStock} ordered={quantity} {inCart} />
 			</div>
 
 			{#if tried && missing.length > 0}

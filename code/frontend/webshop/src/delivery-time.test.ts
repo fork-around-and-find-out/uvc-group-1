@@ -11,6 +11,7 @@ import { addToCart, cart, cartQuantityOf, changeQuantity, emptyCart } from '#lib
 import { RESTOCK_DAYS, STANDARD_WORKING_DAYS, estimateDelivery, formatDeliveryDate } from '#lib/delivery.ts';
 import { customizableProducts } from '#lib/customization.ts';
 import { MAX_QUANTITY } from '#lib/sampleData.ts';
+import { shortageOf } from '#lib/stock.ts';
 import Checkout from './routes/checkout/+page.svelte';
 import { load as loadCheckout } from './routes/checkout/+page.ts';
 import PersonalisePage from './routes/personalise/[product]/+page.svelte';
@@ -209,5 +210,20 @@ describe('The product pages', () => {
 		const mugs = customizableProducts(catalog).find((p) => p.id === 'mug')!;
 		const personalise = render(PersonalisePage, { props: { data: { product: mugs, quantities: { '02-L-W-00': 40 } } } }).body;
 		expect(personalise).not.toMatch(/deliver/i);
+	});
+
+	it('only points to the checkout for the delivery date when the product has to be restocked', () => {
+		const html = render(ProductPage, { props: { data: { product: teddyBear, quantity: 0 } } }).body;
+		expect(html).toContain('You’ll see the delivery date at checkout.');
+		expect(html).not.toContain('Estimated delivery');
+	});
+
+	it('agrees with the checkout on when a product has to be restocked', () => {
+		for (const inStock of [0, 1, 5, 62, 40000]) {
+			for (const ordered of [1, 5, 6, 62, 63, 40000, 40001]) {
+				const restockNote = shortageOf(inStock, ordered) !== null;
+				expect(estimateDelivery(ordered, inStock, WEDNESDAY).includesRestock, `${ordered} ordered, ${inStock} in stock`).toBe(restockNote);
+			}
+		}
 	});
 });

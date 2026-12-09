@@ -8,10 +8,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const { goto } = vi.hoisted(() => ({ goto: vi.fn() }));
 vi.mock('$app/navigation', () => ({ goto }));
 
-import { cart, emptyCart } from '#lib/cart.svelte.ts';
+import { addToCart, cart, emptyCart } from '#lib/cart.svelte.ts';
 import { LETTER_COLOURS, MAX_LETTERS, customizableProducts, type CustomizableProduct } from '#lib/customization.ts';
 import PersonalisePage from './routes/personalise/[product]/+page.svelte';
-import { catalog } from './catalog.fixture.ts';
+import { bySku, catalog } from './catalog.fixture.ts';
 
 const productCalled = (id: string) => customizableProducts(catalog).find((p) => p.id === id)!;
 const shirt = productCalled('shirt');
@@ -22,6 +22,9 @@ beforeEach(() => {
 	emptyCart();
 	goto.mockClear();
 });
+
+// The note that reassures the customer that a product can still be ordered when the warehouse has too few; null when there is none
+const restockNote = () => document.getElementById('restock-note')?.textContent!.replace(/\s+/g, ' ').trim() ?? null;
 
 // The page for a customizable product, ready to click and type in
 function openPage(product: CustomizableProduct = shirt, quantities: Record<string, number | null> = shirtStock) {
@@ -75,7 +78,7 @@ describe('The personalise page', () => {
 
 	it('warns when the letters may be hard to read on the chosen colour, and keeps the text colour', async () => {
 		const { user, field } = openPage();
-		const warning = () => screen.queryByRole('status');
+		const warning = () => document.getElementById('contrast-warning');
 		await user.selectOptions(field('Size'), 'Medium');
 		await user.selectOptions(field('Colour'), 'White');
 		await user.selectOptions(field('Text colour'), 'Blue');
@@ -102,7 +105,7 @@ describe('The personalise page', () => {
 		await user.selectOptions(field('Colour'), 'Black');
 		await user.type(field('Your text'), 'Best mum');
 		await user.selectOptions(field('Text colour'), 'Blue');
-		expect(screen.getByRole('status')).toBeTruthy();
+		expect(document.getElementById('contrast-warning')).not.toBeNull();
 		await addToCart();
 
 		expect(cart).toHaveLength(1);
@@ -181,7 +184,7 @@ describe('The personalise page', () => {
 		expect(cart).toHaveLength(0);
 		expect(field('Your text').getAttribute('aria-invalid')).toBe('true');
 		expect(field('Quantity').getAttribute('aria-invalid')).toBe('true');
-		expect(screen.getByText('Choose a quantity from 1 to 10,000')).toBeTruthy();
+		expect(screen.getByText('Choose a quantity from 1 to 100,000')).toBeTruthy();
 	});
 
 	it('adds the chosen blank with its letters and text colour to the cart once everything is filled in', async () => {
@@ -212,11 +215,15 @@ describe('The personalise page', () => {
 		expect(screen.getByText('50,000 in stock')).toBeTruthy();
 	});
 
-	it('still lets the customer order a size and colour that is out of stock', async () => {
+	it('still lets the customer order a size and colour that is out of stock, and says so', async () => {
 		const { user, field, addToCart } = openPage();
 		await user.selectOptions(field('Size'), 'Large');
 		await user.selectOptions(field('Colour'), 'White');
 		expect(screen.getByText('Out of stock')).toBeTruthy();
+		expect(restockNote()).toBe(
+			'Out of stock right now, but you can still order it. We’ll restock it for you, so it will take a little longer to arrive. You’ll see the delivery date at checkout.'
+		);
+		expect(field('Quantity').getAttribute('aria-describedby')).toBe('restock-note');
 
 		await user.type(field('Your text'), 'Best mum');
 		await user.selectOptions(field('Text colour'), 'Black');
@@ -224,10 +231,51 @@ describe('The personalise page', () => {
 		expect(cart.map((item) => item.product.sku)).toEqual(['03-L-W-00']);
 	});
 
-	it('shows the stock as unknown when the warehouse did not answer', async () => {
+	it('shows the stock as unknown when the warehouse did not answer, without a restock note', async () => {
 		const { user, field } = openPage(shirt, { '03-M-W-00': null, '03-L-W-00': null, '03-M-B-00': null, '03-M-P-00': null });
 		await user.selectOptions(field('Size'), 'Medium');
 		await user.selectOptions(field('Colour'), 'Pink');
 		expect(screen.getByText('Stock unknown')).toBeTruthy();
+		await user.clear(field('Quantity'));
+		await user.type(field('Quantity'), '5000');
+		expect(restockNote()).toBeNull();
+	});
+
+	it('reassures the customer when they order more of the chosen size and colour than the warehouse has', async () => {
+		const { user, field } = openPage();
+		// Nothing to say before a size and colour are chosen
+		await user.clear(field('Quantity'));
+		await user.type(field('Quantity'), '200');
+		expect(restockNote()).toBeNull();
+
+		// 134 medium white shirts
+		await user.selectOptions(field('Size'), 'Medium');
+		await user.selectOptions(field('Colour'), 'White');
+		expect(restockNote()).toBe(
+			'We have 134 in stock, so we’ll restock the rest for you. Your order will take a little longer to arrive. You’ll see the delivery date at checkout.'
+		);
+		expect(field('Quantity').getAttribute('aria-describedby')).toBe('restock-note');
+		// 50,000 medium black ones
+		await user.selectOptions(field('Colour'), 'Black');
+		expect(restockNote()).toBeNull();
+		expect(field('Quantity').getAttribute('aria-describedby')).toBeNull();
+
+		await user.selectOptions(field('Colour'), 'White');
+		await user.clear(field('Quantity'));
+		await user.type(field('Quantity'), '134');
+		expect(restockNote()).toBeNull();
+	});
+
+	it('counts the same size and colour already in the cart, as the checkout does', async () => {
+		addToCart({ product: bySku('03-M-W-00'), quantity: 100, text: 'Team Northstar', textColour: 'Black' });
+		const { user, field } = openPage();
+		await user.selectOptions(field('Size'), 'Medium');
+		await user.selectOptions(field('Colour'), 'White');
+		await user.clear(field('Quantity'));
+		await user.type(field('Quantity'), '50');
+		expect(restockNote()).toContain('We have 134 in stock and there are already 100 in your cart');
+		// The white shirts in the cart don't count for a black one
+		await user.selectOptions(field('Colour'), 'Black');
+		expect(restockNote()).toBeNull();
 	});
 });
