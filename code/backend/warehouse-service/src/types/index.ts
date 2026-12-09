@@ -8,7 +8,6 @@ export interface OrderStatus {
 export interface Order {
   id: number;
   statusId: number;
-  gfuOrderId: number;
 }
 
 export interface Stock {

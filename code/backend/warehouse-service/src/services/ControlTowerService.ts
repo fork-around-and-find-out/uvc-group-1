@@ -1,7 +1,6 @@
 // The warehouse sends its status changes to the Control Tower
 const CONTROL_TOWER_SERVICE_URL = process.env.CONTROL_TOWER_SERVICE_URL || 'http://localhost:4000';
-const WAREHOUSE_ORGANIZATION_ID = Number(process.env.WAREHOUSE_ORGANIZATION_ID || 2);
-
+const WAREHOUSE_ORGANIZATION_ID = 2;
 // both methods only log a warning when they fail
 // so that the warehouse keeps working without the control tower
 export class ControlTowerService {
