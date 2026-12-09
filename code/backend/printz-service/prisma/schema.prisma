@@ -24,6 +24,8 @@ model PrintzOrder {
   id         Int          @id @default(autoincrement())
   // Order id in the webshop service: a reference across services, not a database relation
   gfuOrderId Int          @map("gfu_order_id")
+  // The product this production order prints: PRINTZ gets one order per product of a customer order
+  sku        String
   statusId   Int          @map("status")
   status     PrintzStatus @relation(fields: [statusId], references: [id])
 

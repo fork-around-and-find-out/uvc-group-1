@@ -26,14 +26,16 @@ async function main() {
     ],
   });
 
+  // One production order per product of a customer order. GFU orders 1-3 and their SKUs match the webshop seed,
+  // so each production order links to a real customer order and product (US-012)
   await prisma.printzOrder.createMany({
     data: [
-      { gfuOrderId: 1, statusId: 1 },
-      { gfuOrderId: 2, statusId: 2 },
-      { gfuOrderId: 3, statusId: 3 },
-      { gfuOrderId: 4, statusId: 4 },
-      { gfuOrderId: 5, statusId: 5 },
-      { gfuOrderId: 6, statusId: 6 },
+      { gfuOrderId: 1, sku: '02-L-W-00', statusId: 1 },
+      { gfuOrderId: 2, sku: '03-M-B-00', statusId: 2 },
+      { gfuOrderId: 3, sku: '01-S-P-00', statusId: 3 },
+      { gfuOrderId: 4, sku: '06-M-W-00', statusId: 4 },
+      { gfuOrderId: 5, sku: '02-L-B-00', statusId: 5 },
+      { gfuOrderId: 6, sku: '03-M-W-00', statusId: 6 },
     ],
   });
 

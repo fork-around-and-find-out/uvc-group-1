@@ -66,10 +66,29 @@ const tests = [
   { name: 'Invalid order id returns 400', expect: 400, fn: () => request('GET', '/orders/abc') },
   {
     name: 'Create order starts at the initial status', expect: 201,
-    fn: () => request('POST', '/orders', { body: { gfuOrderId: 42 } }),
+    fn: () => request('POST', '/orders', { body: { gfuOrderId: 42, sku: '02-L-W-00' } }),
     check: (res) => res.data?.data?.gfuOrderId === 42 && res.data.data.statusId === 1,
   },
-  { name: 'Create order without gfuOrderId returns 400', expect: 400, fn: () => request('POST', '/orders', { body: {} }) },
+  { name: 'Create order without gfuOrderId returns 400', expect: 400, fn: () => request('POST', '/orders', { body: { sku: '02-L-W-00' } }) },
+  { name: 'Create order without SKU returns 400', expect: 400, fn: () => request('POST', '/orders', { body: { gfuOrderId: 42 } }) },
+  // US-012, criterion 1: a production order shows its GFU order number and SKU, with a link to the customer order
+  {
+    name: 'Production order shows its GFU order, SKU and a link to the customer order', expect: 200,
+    fn: async () => request('GET', `/orders/${await firstOrderId()}`),
+    check: (res) => {
+      const order = res.data?.data;
+      return typeof order?.gfuOrderId === 'number'
+        && typeof order.sku === 'string' && order.sku.length > 0
+        && order.customerOrderUrl === `/webshop/orders/${order.gfuOrderId}`;
+    },
+  },
+  {
+    name: 'Filter on a GFU order gives only its production orders', expect: 200,
+    fn: () => request('GET', '/orders?gfuOrderId=42'),
+    check: (res) => Array.isArray(res.data?.data) && res.data.data.length > 0
+      && res.data.data.every((order) => order.gfuOrderId === 42),
+  },
+  { name: 'Invalid GFU order filter returns 400', expect: 400, fn: () => request('GET', '/orders?gfuOrderId=abc') },
   {
     name: 'Change order status', expect: 200,
     fn: async () => request('POST', `/orders/${await firstOrderId()}/status`, { body: { statusId: 2 } }),
