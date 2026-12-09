@@ -8,7 +8,7 @@ const page = vi.hoisted(() => ({ url: new URL('http://localhost/'), status: 404,
 vi.mock('$app/state', () => ({ page }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 
-import { API_URL } from '#lib/api.ts';
+import { API_URL, STOCK_TIMEOUT_MS } from '#lib/api.ts';
 import { addToCart, cart, cartTotalCents, emptyCart, removeFromCart } from '#lib/cart.svelte.ts';
 import { MAX_QUANTITY, orders, paymentMethods, type Product } from '#lib/sampleData.ts';
 import Layout from './routes/+layout.svelte';
@@ -45,7 +45,8 @@ describe('Webshop pages', () => {
 		expect(html).toContain('Shop');
 		for (const product of products) expect(html).toContain(product.sku);
 		expect(html).toContain('40,000 in stock');
-		expect(html).toContain('0 in stock');
+		expect(html).toContain('Out of stock');
+		expect(html).not.toMatch(/>0 in stock</);
 		expect(html).toContain('Stock unknown');
 	});
 
@@ -146,10 +147,10 @@ describe('Webshop pages', () => {
 
 // A fake fetch that stands in for the API gateway: each path (e.g. '/warehouse/stock') gets its own answer,
 // any other path a 404, like the services give for something they don't have
-function fakeGateway(answers: Record<string, () => Response>) {
-	return vi.fn(async (input: RequestInfo | URL) => {
+function fakeGateway(answers: Record<string, (init?: RequestInit) => Response | Promise<Response>>) {
+	return vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
 		const answer = answers[String(input).slice(API_URL.length)];
-		return answer ? answer() : Response.json({ error: { code: 'NOT_FOUND' } }, { status: 404 });
+		return answer ? answer(init) : Response.json({ error: { code: 'NOT_FOUND' } }, { status: 404 });
 	});
 }
 const answerWith = (data: unknown) => () => Response.json({ meta: {}, data });
@@ -157,6 +158,21 @@ const answerStatus = (status: number) => () => Response.json({ error: { message:
 const unreachable = () => {
 	throw new TypeError('Failed to fetch');
 };
+// Never answers; like a real fetch it gives up when the request is cancelled (e.g. by its time limit)
+const noAnswer = (init?: RequestInit) =>
+	new Promise<Response>((_, reject) => init?.signal?.addEventListener('abort', () => reject(init.signal?.reason)));
+
+// Stands in for the warehouse requests' time limit (AbortSignal.timeout), so a test can make it run out
+// straight away instead of waiting for it; fake timers don't reach AbortSignal.timeout
+function fakeStockTimeLimit() {
+	const controller = new AbortController();
+	const timeLimit = { ms: 0, runOut: () => controller.abort(new DOMException('The operation timed out', 'TimeoutError')) };
+	vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+		timeLimit.ms = ms;
+		return controller.signal;
+	});
+	return timeLimit;
+}
 
 // What the warehouse has: only the mug of all the webshop's products, and an item the webshop doesn't sell
 const warehouseStock = [
@@ -181,7 +197,7 @@ describe('Loading from the backend', () => {
 			const fetch = fakeGateway({ '/webshop/products': answerWith(products), '/warehouse/stock': answerWith(warehouseStock) });
 			const data = await loadShopWith(fetch);
 			expect(fetch).toHaveBeenCalledWith(`${API_URL}/webshop/products`);
-			expect(fetch).toHaveBeenCalledWith(`${API_URL}/warehouse/stock`);
+			expect(fetch).toHaveBeenCalledWith(`${API_URL}/warehouse/stock`, { signal: expect.any(AbortSignal) });
 			expect(data.products).toEqual(products);
 			expect(data.loadFailed).toBe(false);
 			expect(data.quantities['02-L-W-00']).toBe(40000);
@@ -201,6 +217,17 @@ describe('Loading from the backend', () => {
 				expect(data.products).toEqual(products);
 				expect(Object.values(data.quantities).every((quantity) => quantity === null)).toBe(true);
 			}
+		});
+
+		it('shows the stock as unknown when the warehouse does not answer in time', async () => {
+			const timeLimit = fakeStockTimeLimit();
+			const fetch = fakeGateway({ '/webshop/products': answerWith(products), '/warehouse/stock': noAnswer });
+			const loading = loadShopWith(fetch);
+			timeLimit.runOut();
+			const data = await loading;
+			expect(timeLimit.ms).toBe(STOCK_TIMEOUT_MS);
+			expect(data.products).toEqual(products);
+			expect(Object.values(data.quantities).every((quantity) => quantity === null)).toBe(true);
 		});
 
 		it('still opens when the products cannot be loaded', async () => {
@@ -230,6 +257,15 @@ describe('Loading from the backend', () => {
 				const fetch = fakeGateway({ '/webshop/products/02-L-W-00': answerWith(mug), '/warehouse/stock/02-L-W-00': warehouse });
 				expect(await loadSku('02-L-W-00', fetch)).toEqual({ product: mug, quantity: null });
 			}
+		});
+
+		it('shows the stock as unknown when the warehouse does not answer in time', async () => {
+			const timeLimit = fakeStockTimeLimit();
+			const fetch = fakeGateway({ '/webshop/products/02-L-W-00': answerWith(mug), '/warehouse/stock/02-L-W-00': noAnswer });
+			const loading = loadSku('02-L-W-00', fetch);
+			timeLimit.runOut();
+			expect(await loading).toEqual({ product: mug, quantity: null });
+			expect(timeLimit.ms).toBe(STOCK_TIMEOUT_MS);
 		});
 
 		it('shows the error page when the product cannot be loaded', async () => {

@@ -2,7 +2,7 @@
 
 The GIFTS-4-U webshop, built with Svelte 5 and SvelteKit (NFR16), based on the high-fidelity prototype in [products/prototype](../../../products/prototype/prototype.md).
 
-The shop page (`/`) and the product pages (`/products/<sku>`) get their products from the webshop-service's products table and their stock from the warehouse-service, all through the API gateway: the shop calls `GET /webshop/products` and `GET /warehouse/stock`, a product page `GET /webshop/products/<sku>` and `GET /warehouse/stock/<sku>`. A product the warehouse doesn't list shows "0 in stock"; when the warehouse can't be reached the pages show "Stock unknown". The order pages still use sample data (`src/lib/sampleData.ts`). Logging in, registering, placing an order and returning an item only show the next page for now. Up to 10,000 of a product can be ordered at once, so businesses (B2B) can order large quantities.
+The shop page (`/`) and the product pages (`/products/<sku>`) get their products from the webshop-service's products table and their stock from the warehouse-service, all through the API gateway: the shop calls `GET /webshop/products` and `GET /warehouse/stock`, a product page `GET /webshop/products/<sku>` and `GET /warehouse/stock/<sku>`. A product the warehouse doesn't list shows "Out of stock"; when the warehouse doesn't answer (it can't be reached, gives an error or takes more than 2 seconds) the pages show "Stock unknown". The order pages still use sample data (`src/lib/sampleData.ts`). Logging in, registering, placing an order and returning an item only show the next page for now. Up to 10,000 of a product can be ordered at once, so businesses (B2B) can order large quantities.
 
 ## Run it
 

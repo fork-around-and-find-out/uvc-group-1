@@ -27,6 +27,14 @@ export async function getProduct(sku: string, fetchFn: typeof fetch = fetch): Pr
 	return readData(response);
 }
 
+// A warehouse that hasn't answered after this long counts as not answering, so the pages don't wait for it.
+// The webshop-service gives the warehouse the same time.
+export const STOCK_TIMEOUT_MS = 2000;
+
+// Asks the warehouse-service (through the gateway) and gives up after STOCK_TIMEOUT_MS
+const askWarehouse = (fetchFn: typeof fetch, path: string) =>
+	fetchFn(`${API_URL}/warehouse${path}`, { signal: AbortSignal.timeout(STOCK_TIMEOUT_MS) });
+
 // A row of the warehouse-service's stock table
 interface StockLevel {
 	sku: string;
@@ -36,25 +44,26 @@ interface StockLevel {
 
 // How many of each SKU the warehouse has, in one request. A SKU the warehouse doesn't list has 0.
 export async function getStockQuantities(fetchFn: typeof fetch = fetch): Promise<(sku: string) => number> {
-	const levels: StockLevel[] = await readData(await fetchFn(`${API_URL}/warehouse/stock`));
+	const levels: StockLevel[] = await readData(await askWarehouse(fetchFn, '/stock'));
 	const quantities = new Map(levels.map((level) => [level.sku, level.quantity]));
 	return (sku) => quantities.get(sku) ?? 0;
 }
 
 // How many of one SKU the warehouse has; 0 when the warehouse doesn't list it
 export async function getStockQuantity(sku: string, fetchFn: typeof fetch = fetch): Promise<number> {
-	const response = await fetchFn(`${API_URL}/warehouse/stock/${encodeURIComponent(sku)}`);
+	const response = await askWarehouse(fetchFn, `/stock/${encodeURIComponent(sku)}`);
 	if (response.status === 404) return 0;
 	const level: StockLevel = await readData(response);
 	return level.quantity;
 }
 
-// When the warehouse can't be reached the stock is unknown (null), not 0: the pages still open without it
+// When the warehouse doesn't answer (it can't be reached, gives an error or takes too long) the stock is
+// unknown (null), not 0: the pages still open without it
 export async function stockOrUnknown<T>(request: Promise<T>): Promise<T | null> {
 	try {
 		return await request;
 	} catch (err) {
-		console.error('Could not reach the warehouse, the stock is shown as unknown:', err);
+		console.error('The warehouse did not answer, the stock is shown as unknown:', err);
 		return null;
 	}
 }
