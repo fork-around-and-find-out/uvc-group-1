@@ -1,6 +1,18 @@
 import { prisma } from '../lib/prisma.js';
 import { HttpError } from '../middleware/errorHandling.js';
 import { CreateOrderInput, PaginationQuery } from '../validation/schemas.js';
+import { stockService } from './StockService.js';
+
+const DHL_SERVICE_URL = process.env.DHL_SERVICE_URL || 'http://localhost:3000/dhl';
+const HONG_KONG_SERVICE_URL = process.env.HONG_KONG_SERVICE_URL || 'http://localhost:3000/hong-kong';
+const REQUEST_TIMEOUT_MS = 5000;
+
+// New orders are 'Received' in the warehouse
+const RECEIVED_STATUS_LABEL = 'Received';
+const DHL_ROUTE = 'warehouse - PRINTZ';
+
+// DHL needs a weight and dimensions; the warehouse does not track them, so they are made up
+const randomInt = (min: number, max: number) => Math.floor(Math.random() * (max - min + 1)) + min;
 
 // The Control Tower keeps the history of every order, the warehouse sends it its status changes
 const CONTROL_TOWER_SERVICE_URL = process.env.CONTROL_TOWER_SERVICE_URL || 'http://localhost:4000';
@@ -31,14 +43,100 @@ export class OrderService {
     return order;
   }
 
-  // Create a new order
+  // Create a new order, then either ship it from stock with DHL or order it from Hong Kong
   async create(input: CreateOrderInput) {
-    await this.checkStatusExists(input.statusId);
+    const existingOrder = await prisma.order.findUnique({
+      where: { id: input.id },
+    });
 
-    return prisma.order.create({
-      data: input,
+    if (existingOrder) {
+      throw new HttpError(409, 'An order with this GFU order id already exists');
+    }
+
+    // Throws a 404 error if the SKU is unknown
+    await stockService.getBySku(input.sku);
+    const receivedStatus = await this.getStatusByLabel(RECEIVED_STATUS_LABEL);
+
+    const order = await prisma.order.create({
+      data: { ...input, statusId: receivedStatus.id },
       include: { status: true },
     });
+
+    // Take the order out of stock only if the stock covers it; checking and subtracting
+    // in one update stops two orders at the same time from both taking the same stock
+    const taken = await prisma.stock.updateMany({
+      where: { sku: input.sku, quantity: { gte: input.quantity } },
+      data: { quantity: { decrement: input.quantity } },
+    });
+    const inStock = taken.count === 1;
+
+    // The order stays in the warehouse even if the other service cannot be reached
+    try {
+      if (inStock) {
+        await this.sendToDhl(order.id);
+      } else {
+        await this.sendToHongKong(order.id, input.sku, input.quantity);
+      }
+    } catch (error) {
+      console.error(`Order ${order.id} was created, but could not be passed on:`, error);
+    }
+
+    return order;
+  }
+
+  // Ship the order from the warehouse to PRINTZ; DHL starts every new order at its own initial status
+  async sendToDhl(gfuOrderId: number) {
+    await this.postJson(`${DHL_SERVICE_URL}/orders`, {
+      gfuOrderId: gfuOrderId,
+      route: DHL_ROUTE,
+      weightGrams: randomInt(100, 5000),
+      heightMillimeters: randomInt(50, 1000),
+      widthMillimeters: randomInt(50, 1000),
+      depthMillimeters: randomInt(50, 1000),
+    });
+  }
+
+  // Order the full quantity of the order from Hong Kong
+  async sendToHongKong(gfuOrderId: number, sku: string, quantity: number) {
+    const statuses = await this.getJson<{ id: number; label: string }[]>(`${HONG_KONG_SERVICE_URL}/statuses`);
+    const received = statuses.find((status) => status.label === RECEIVED_STATUS_LABEL);
+
+    if (!received) {
+      throw new Error(`Hong Kong service has no '${RECEIVED_STATUS_LABEL}' status`);
+    }
+
+    await this.postJson(`${HONG_KONG_SERVICE_URL}/orders`, {
+      gfuOrderId: gfuOrderId,
+      statusId: received.id,
+      sku: sku,
+      quantity: quantity,
+    });
+  }
+
+  async getJson<T>(url: string): Promise<T> {
+    const response = await fetch(url, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+    return this.readData<T>(response, `GET ${url}`);
+  }
+
+  async postJson(url: string, body: unknown) {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+    return this.readData(response, `POST ${url}`);
+  }
+
+  // Every service answers { meta, data } on success and { meta, error: { message } } on failure
+  async readData<T>(response: Response, request: string): Promise<T> {
+    const body = (await response.json()) as { data?: T; error?: { message: string } };
+
+    if (!response.ok || body.data === undefined) {
+      throw new Error(`${request} failed (${response.status}): ${body.error?.message ?? 'no data in response'}`);
+    }
+
+    return body.data;
   }
 
   // Change the status of an order and let the Control Tower know, with any delay
@@ -64,6 +162,19 @@ export class OrderService {
     return prisma.orderStatus.findMany({
       orderBy: { id: 'asc' },
     });
+  }
+
+  // Throws a 500 error if the status is missing; the seed always creates it
+  async getStatusByLabel(label: string) {
+    const status = await prisma.orderStatus.findUnique({
+      where: { label: label },
+    });
+
+    if (!status) {
+      throw new HttpError(500, `Order status '${label}' is missing`);
+    }
+
+    return status;
   }
 
   // Throws a 404 error if the status does not exist

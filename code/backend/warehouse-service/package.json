@@ -15,6 +15,7 @@
     "prisma:seed": "tsx prisma/seed.ts",
     "type-check": "tsc --noEmit",
     "test:api": "node test-api.js",
+    "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js",
     "lint": "eslint ."
   },
   "dependencies": {
@@ -28,13 +29,16 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@jest/globals": "^30.5.2",
     "@types/better-sqlite3": "^7.6.13",
     "@types/cors": "^2.8.17",
     "@types/express": "^4.17.21",
     "@types/node": "^24.19.0",
     "eslint": "^10.16.0",
     "globals": "^17.15.0",
+    "jest": "^30.5.2",
     "prisma": "^7.0.0",
+    "ts-jest": "^29.4.15",
     "tsx": "^4.23.0",
     "typescript": "^5.3.3",
     "typescript-eslint": "^8.74.0"

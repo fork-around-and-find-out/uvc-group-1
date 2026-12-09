@@ -27,21 +27,32 @@ async function main() {
   }
 
   const orders = [
-    { id: 100001, statusId: 1, gfuOrderId: 100001 },
-    { id: 100002, statusId: 2, gfuOrderId: 100002 },
-    { id: 100003, statusId: 3, gfuOrderId: 100003 }
+    { id: 100001, sku: 'WH-ITEM-001', quantity: 5, statusId: 1 },
+    { id: 100002, sku: 'WH-ITEM-002', quantity: 3, statusId: 2 },
+    { id: 100003, sku: 'WH-ITEM-001', quantity: 8, statusId: 3 },
   ];
   for (const order of orders) {
     await prisma.order.upsert({
       where: { id: order.id },
-      update: { statusId: order.statusId, gfuOrderId: order.gfuOrderId },
-      create: order
+      update: { sku: order.sku, quantity: order.quantity, statusId: order.statusId },
+      create: order,
     });
   }
 
+  // Every product the webshop sells. Four are below their reorder threshold: two are low on stock, two are out of stock.
   const stockItems = [
-    { sku: 'WH-ITEM-001', quantity: 25, threshold: 10 },
-    { sku: 'WH-ITEM-002', quantity: 12, threshold: null },
+    { sku: '01-S-P-00', quantity: 25000, threshold: 10000 },
+    { sku: '01-S-P-01', quantity: 86, threshold: 8359 }, // low on stock
+    { sku: '02-L-B-00', quantity: 241, threshold: 159 },
+    { sku: '02-L-W-00', quantity: 40000, threshold: 10000 },
+    { sku: '02-L-W-01', quantity: 0, threshold: 8216 }, // out of stock
+    { sku: '03-L-W-00', quantity: 5393, threshold: 2618 },
+    { sku: '03-M-B-00', quantity: 50000, threshold: 10000 },
+    { sku: '03-M-B-01', quantity: 62, threshold: 3340 }, // low on stock
+    { sku: '03-M-P-00', quantity: 436, threshold: 157 },
+    { sku: '03-M-W-00', quantity: 134, threshold: 109 },
+    { sku: '06-M-B-00', quantity: 376, threshold: 186 },
+    { sku: '06-M-W-00', quantity: 0, threshold: 7140 }, // out of stock
   ];
   for (const item of stockItems) {
     await prisma.stock.upsert({
