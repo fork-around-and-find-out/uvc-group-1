@@ -1,15 +1,17 @@
 <script lang="ts">
 	import FilterChips from '#lib/components/FilterChips.svelte';
 	import Pill from '#lib/components/Pill.svelte';
-	import { AS_OF, formatDate, orders, ordersFor } from '#lib/sampleData.ts';
+	import { AS_OF, blanksArrived, formatDate, orders, ordersFor } from '#lib/sampleData.ts';
 
 	let filter = $state('all');
 	let visible = $derived(ordersFor(filter));
 
+	// On its way + At PRINTZ + Picked up together are all orders
 	const options = [
 		{ value: 'all', label: `All · ${orders.length}` },
-		{ value: 'arrived', label: `At PRINTZ · ${ordersFor('arrived').length}` },
-		{ value: 'on-the-way', label: `On its way · ${ordersFor('on-the-way').length}` },
+		{ value: 'on-the-way', label: `Blanks on their way · ${ordersFor('on-the-way').length}` },
+		{ value: 'at-printz', label: `At PRINTZ · ${ordersFor('at-printz').length}` },
+		{ value: 'picked-up', label: `Picked up · ${ordersFor('picked-up').length}` },
 		{ value: 'customised', label: `Customised · ${ordersFor('customised').length}` }
 	];
 </script>
@@ -58,7 +60,7 @@
 						{/if}
 					</td>
 					<td>
-						{order.arrived ? 'Arrived' : 'Expected'}
+						{blanksArrived(order) ? 'Arrived' : 'Expected'}
 						<span class="sub">{formatDate(order.arrivalDate)}</span>
 					</td>
 					<td><Pill text={order.status} /></td>
