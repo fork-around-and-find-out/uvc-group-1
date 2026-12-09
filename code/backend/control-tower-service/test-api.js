@@ -151,6 +151,28 @@ async function main() {
   const invalidStatusChange = await post('/status-changes', { orderId: orderId, author: orgId, lastStatus: 'CREATED', newStatus: '' });
   check('Empty new status returns 400', invalidStatusChange.status === 400, invalidStatusChange);
 
+  const noDelay = await post('/status-changes', { orderId: orderId, author: orgId, lastStatus: 'CREATED', newStatus: 'PICKING', delayDays: 0 });
+  check('Delay of 0 days returns 400', noDelay.status === 400, noDelay);
+
+  const expectedDelivery = new Date(order.body.data.estimatedDeliveryTime);
+  expectedDelivery.setDate(expectedDelivery.getDate() + 2);
+  
+  const delayed = await post('/status-changes', {
+    orderId: orderId,
+    author: orgId,
+    lastStatus: order.body.data.status,
+    newStatus: order.body.data.status,
+    delayDays: 2,
+  });
+  check('Status change with a delay', delayed.status === 201 && delayed.body.data.newDeliveryTime === expectedDelivery.toISOString(), delayed);
+
+  const delayedOrder = await get(`/orders/${orderId}`);
+  check('Delay moves the delivery time', delayedOrder.body.data.estimatedDeliveryTime === expectedDelivery.toISOString(), delayedOrder);
+
+  // Sends the original delivery time back, so the seeded data stays the same
+  const restoredOrder = await patch(`/orders/${orderId}`, { estimatedDeliveryTime: order.body.data.estimatedDeliveryTime });
+  check('Restore delivery time', restoredOrder.status === 200, restoredOrder);
+
   // --- Staff ---
   const staff = await get('/staff');
   check('List staff', staff.status === 200 && Array.isArray(staff.body.data), staff);
