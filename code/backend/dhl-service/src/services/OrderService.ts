@@ -1,6 +1,7 @@
 import { prisma } from '../lib/prisma.js';
 import { HttpError } from '../middleware/errorHandling.js';
 import { PICKED_UP_STATUS_LABEL, withExpectedDelivery } from '../lib/expectedDelivery.js';
+import { controlTowerService } from './ControlTowerService.js';
 import type { CreateOrderInput, OrderFilterQuery, PaginationQuery } from '../validation/schema.js';
 
 // Every order is returned with its full status (orderStatus), not just the status id
@@ -39,6 +40,7 @@ export class OrderService {
   }
 
   // A delay is a status change too (to 'delayed'). The first move to 'shipped' sets the pickup date.
+  // Every change is also sent to the Control Tower, with DHL as the author.
   async changeOrderStatus(id: number, statusId: number) {
     const order = await this.getOrderById(id);
     const status = await this.getStatusById(statusId);
@@ -48,6 +50,7 @@ export class OrderService {
       data: { statusId, ...(pickedUpNow && { pickupDate: new Date() }) },
       include: withStatus,
     });
+    await controlTowerService.reportStatusChange(order.gfuOrderId, order.orderStatus.label, status.label);
     return withExpectedDelivery(updated);
   }
 

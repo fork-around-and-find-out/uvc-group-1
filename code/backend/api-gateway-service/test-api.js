@@ -99,6 +99,22 @@ const tests = [
       && shipment.expectedDeliveryDate === '2026-12-23T00:00:00.000Z'),
   },
   {
+    name: 'A DHL status change is sent to the Control Tower with DHL as the author', expect: 200,
+    fn: async () => {
+      // The DHL order uses the id of a Control Tower order as its GFU order id
+      const controlTowerOrder = (await request('GET', '/control-tower/orders?limit=1')).data?.data?.[0];
+      const shipment = (await request('POST', '/dhl/orders', { body: { ...dhlOrder, gfuOrderId: controlTowerOrder?.id } })).data?.data;
+      await request('POST', `/dhl/orders/${shipment?.id}/status`, { body: { statusId: await delayedStatusId() } });
+      const dhl = (await request('GET', '/control-tower/organizations')).data?.data?.find((org) => org.name === 'DHL');
+      const res = await request('GET', '/control-tower/status-changes');
+      return { ...res, expected: { orderId: controlTowerOrder?.id, author: dhl?.id, lastStatus: shipment?.orderStatus?.label } };
+    },
+    check: (res) => res.data?.data?.some((change) => change.orderId === res.expected.orderId
+      && change.author === res.expected.author
+      && change.lastStatus === res.expected.lastStatus
+      && change.newStatus === 'delayed'),
+  },
+  {
     name: 'POST /auth/register -> auth-service (body is forwarded)', expect: 201,
     fn: () => request('POST', '/auth/register', { body: { email, password } }),
     after: (res) => { token = res.data?.token; },

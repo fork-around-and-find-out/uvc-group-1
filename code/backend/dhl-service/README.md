@@ -107,6 +107,7 @@ src/
 │   └── statuses.ts        # /statuses
 ├── services/
 │   ├── OrderService.ts    # Order and status database logic
+│   ├── ControlTowerService.ts # Sends status changes to the Control Tower
 │   └── index.ts           # Service exports
 ├── types/
 │   └── index.ts           # Order and Status interfaces
@@ -168,6 +169,8 @@ GET /health
 Every order is returned with its full status in `orderStatus` and an `expectedDeliveryDate`. That date is not stored but calculated on every read (`src/lib/expectedDelivery.ts`): pickup date + transit days of the route (`Hong Kong - warehouse` 30, `warehouse - PRINTZ` 1, `PRINTZ - customer` 2) + the status's `delayDays` while the order is `delayed`. It is `null` before pickup or for an unknown route.
 
 A delay is a status change: move the order to `delayed` with `POST /orders/:id/status`. The first move to `shipped` sets `pickupDate` to now.
+
+Every status change is also sent to the Control Tower (`POST /status-changes`) with the GFU order id, the old and new status, and DHL as the `author`. DHL's organization id is looked up by its name, `DHL`. If the Control Tower can't be reached, the status still changes and a warning is logged.
 
 | Method | Route | Description |
 | --- | --- | --- |
@@ -296,6 +299,9 @@ DATABASE_URL="file:./data/database.sqlite"
 # Server
 PORT=4004
 NODE_ENV=development
+
+# Where status changes are sent
+CONTROL_TOWER_SERVICE_URL=http://localhost:4000
 ```
 
 In Docker, `SEED_DATABASE=true` additionally seeds the database on start (see [Docker](#docker)).
