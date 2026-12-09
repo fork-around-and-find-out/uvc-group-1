@@ -2,7 +2,7 @@
 
 The PRINTZ production portal, built with Svelte 5 and SvelteKit (NFR16), in PRINTZ's own purple.
 
-There is no backend connection yet: the page uses sample data (`src/lib/sampleData.ts`). The statuses follow the printz-service. The printz-service only stores the GFU order number and the status for now, so the SKU, quantity, customisation and arrival date come from the sample data; it needs those fields before the frontend can be connected.
+There is no backend connection yet: the page uses sample data (`src/lib/sampleData.ts`). The statuses follow the printz-service, plus one new status, "Awaiting blanks". The printz-service only stores the GFU order number and the status for now, so it needs the SKU, quantity, customisation, arrival date and the "Awaiting blanks" status before the frontend can be connected.
 
 ## Run it
 
@@ -19,11 +19,11 @@ npm run build    # production build into build/
 
 | URL | Page |
 | --- | --- |
-| `/` | Orders sent to PRINTZ: PRINTZ and GFU order number, SKU and product, quantity, customisation, arrival at PRINTZ and status, with filters for orders at PRINTZ, on their way and customised |
+| `/` | Orders sent to PRINTZ: PRINTZ and GFU order number, SKU and product, quantity, customisation, arrival at PRINTZ and status, with filters for blanks on their way, at PRINTZ, picked up, and customised |
 
 How the table follows the issue:
 
-- The webshop sends an order to PRINTZ as soon as it is placed, so the blanks may still be on their way. "Arrival at PRINTZ" shows **Arrived** or **Expected** with the date.
+- The webshop sends an order to PRINTZ as soon as it is placed, so the blanks may still be on their way: those orders have the status **Awaiting blanks**. The status is the one source of truth: "Arrival at PRINTZ" shows **Expected** only for orders awaiting blanks and **Arrived** for all others, so the two never contradict each other.
 - Ready-made products are sent too, shown as "No customisation (ready-made)".
 - PRINTZ has one order per product: GFU order 100001 has a PRINTZ order for the teddy bears and one for the mugs.
 
