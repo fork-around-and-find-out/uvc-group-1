@@ -20,11 +20,14 @@ describe('Warehouse pages', () => {
 		expect(html).toContain('Processing');
 	});
 
-	it('renders the stock table with the available quantity per SKU', () => {
+	it('renders the stock table with the quantity in stock per SKU', () => {
 		const html = render(Stock).body;
 		for (const item of stock) expect(html).toContain(item.sku);
-		expect(html).toContain('Available');
+		expect(html).toContain('In stock');
 		expect(html).toContain('Out of stock');
+		// Review feedback: one stock quantity per SKU, no separate available and reserved stock
+		expect(html).not.toContain('Reserved');
+		expect(html).not.toContain('Available');
 	});
 
 	it('renders the header with both pages and marks the current one', () => {
@@ -46,9 +49,9 @@ describe('Filters', () => {
 	});
 
 	it('gives the right stock status and lists the SKUs below their reorder point', () => {
-		expect(stockStatus({ sku: 'A', product: 'A', available: 0, reserved: 0, reorderAt: 10 })).toBe('Out of stock');
-		expect(stockStatus({ sku: 'B', product: 'B', available: 5, reserved: 0, reorderAt: 10 })).toBe('Low stock');
-		expect(stockStatus({ sku: 'C', product: 'C', available: 50, reserved: 0, reorderAt: 10 })).toBe('OK');
+		expect(stockStatus({ sku: 'A', product: 'A', quantity: 0, threshold: 10 })).toBe('Out of stock');
+		expect(stockStatus({ sku: 'B', product: 'B', quantity: 5, threshold: 10 })).toBe('Low stock');
+		expect(stockStatus({ sku: 'C', product: 'C', quantity: 50, threshold: 10 })).toBe('OK');
 		expect(belowReorderPoint().map((item) => item.sku)).toEqual(['02 L W', '03 M W', '06 M B', '03 M P']);
 	});
 });

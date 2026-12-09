@@ -20,7 +20,7 @@ npm run build    # production build into build/
 | URL | Page |
 | --- | --- |
 | `/` | Orders: order number, SKU, product, quantity, status and expected dispatch, with a filter per status |
-| `/stock` | Stock: available, reserved and reorder point per SKU, with a "Below reorder point" filter |
+| `/stock` | Stock: the quantity in stock and reorder point per SKU, with a "Below reorder point" filter. Orders from the webshop are subtracted from the stock when they are created (backend work for later), so there is no separate "reserved" stock. |
 
 ## Where things are
 
