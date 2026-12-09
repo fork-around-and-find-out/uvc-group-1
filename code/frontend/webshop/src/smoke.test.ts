@@ -63,10 +63,10 @@ describe('Webshop pages', () => {
 	});
 
 	it('asks for the address and payment method at checkout before the order can be placed', () => {
-		expect(render(Checkout).body).toContain('Your cart is empty');
+		expect(render(Checkout, { props: { data: { stockOf: null } } }).body).toContain('Your cart is empty');
 
 		addToCart({ product: mug, quantity: 2, text: 'Best mum', textColour: 'Pink' });
-		const html = render(Checkout).body;
+		const html = render(Checkout, { props: { data: { stockOf: null } } }).body;
 		for (const field of ['Full name', 'Street and house number', 'Postcode', 'City', 'Country']) expect(html).toContain(field);
 		for (const method of paymentMethods) expect(html).toContain(method.label);
 		expect(html).toContain('Place order');
