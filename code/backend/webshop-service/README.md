@@ -157,7 +157,8 @@ src/
 │   ├── images.ts
 │   ├── orderStatuses.ts
 │   ├── orderDefects.ts
-│   └── orderReports.ts
+│   ├── orderReports.ts
+│   └── reports.ts         # Sales trends (US-031)
 ├── services/              # Business rules and database access; index.ts exports the ones the routes use
 │   ├── CustomerService.ts       # Register, log in (bcrypt password hashes), "My Orders"
 │   ├── ProductService.ts        # Product catalog with stock status and delivery time per product
@@ -170,11 +171,13 @@ src/
 │   ├── OrderReportService.ts    # Problem reports and their priority
 │   ├── DeliveryService.ts       # Delivery time from stock, supplier delay and busy periods
 │   ├── StockService.ts          # Reads stock levels from the warehouse-service
+│   ├── SalesTrendService.ts     # Sales trends per product from the orders (US-031)
 │   └── NotificationService.ts   # Delay emails and B2B alerts (written to the log for now)
 ├── generated/
 │   └── prisma/            # Generated Prisma client (git-ignored, do not edit)
 ├── lib/
 │   ├── apiResponse.ts     # sendData / sendError: the { meta, data } and { meta, error } envelopes
+│   ├── salesTrends.ts     # Units sold per product per week and per month (salesTrends.test.ts: npm test)
 │   └── prisma.ts          # Shared Prisma client (SQLite adapter)
 ├── middleware/
 │   └── errorHandling.ts   # HttpError, asyncHandler wrapper, 404 handler, central error handler
@@ -275,6 +278,7 @@ List endpoints marked *paged* accept `?limit=` and `?offset=`. Dates are sent as
 | GET | `/order-reports/:orderPartId/:orderDefectId` | One report |
 | POST | `/order-reports` | Report a part as damaged, not received or the wrong quantity (FR26) |
 | PATCH | `/order-reports/:orderPartId/:orderDefectId` | Change a report's `additionalInfo` |
+| GET | `/reports/sales-trends` | Units sold per product per week and per month (FR9); `?period=4w` (default), `3m` or `12m` |
 
 ```http
 GET /health
@@ -324,12 +328,25 @@ GET /products/02-L-W-00?quantity=100
 
 All six statuses come from the seed (see [Sample Data](#sample-data)). The order flow finds them by label, so their label and description can't be changed (`PATCH` returns 409), and if one is missing these actions fail with a 500 until the database is reseeded. The same goes for the four defects `Damaged`, `Not Received`, `Incorrect Quantity` and `Return`: they come from the seed and their label can't be changed (`PATCH` returns 409); returns fail with a 500 if `Return` is missing. Reports and their status change are saved in one transaction, so a failed save leaves the order as it was. Reports on orders of a Business account have `priority: true`, are listed first, and email an alert to `STAFF_EMAIL` (NFR1).
 
+**Sales trends (FR9, US-031).** `GET /reports/sales-trends` is calculated from the orders every time it is called, so there is nothing to enter by hand. Every order line counts as units sold on the day the order was placed (`createdAt`), whatever the order's status. `4w` covers this week and the 3 before it, `3m` this month and the 2 before it, `12m` this month and the 11 before it. Weeks start on Monday and all days are in UTC. Every product is listed, best sellers first; `perWeek` and `perMonth` follow the order of `weeks` and `months`:
+
+```http
+GET /reports/sales-trends?period=4w
+→ "data": {
+    "period": "4w", "from": "2026-11-16", "to": "2026-12-09T15:05:51.821Z",
+    "weeks": ["2026-11-16", "2026-11-23", "2026-11-30", "2026-12-07"],
+    "months": ["2026-11", "2026-12"],
+    "products": [{ "sku": "02-L-W-01", "title": "\"Best Boss\" mug", "totalUnits": 12, "perWeek": [3, 3, 0, 6], "perMonth": [6, 6] }, ...]
+  }
+```
+
 **Emails.** No mail transport is installed yet, so `NotificationService.send()` writes each email to the server log. Replace its body with a real transport (for example nodemailer) to send them.
 
 ### Requirements coverage
 
 | Requirement | Where | Open |
 | --- | --- | --- |
+| FR9 sales trends | `GET /reports/sales-trends` | Dead stock (US-004) is not built yet |
 | FR19 customizable products | `/order-parts`, `/order-part-texts`, `/images` | Sizes and colors aren't checked against the options a product offers |
 | FR20 delivery time of an order | `/orders/:id`, `/customers/:id/orders` | |
 | FR21 delay email | `PATCH /orders/:id` | Emails go to the log until a mail transport is added |
@@ -545,7 +562,7 @@ npm run prisma:generate  # Regenerate Prisma client after schema changes
 npm run prisma:studio    # Open Prisma Studio GUI
 npm run type-check       # TypeScript check without building
 npm run lint             # Lint with ESLint
-npm test                 # Run unit tests (Jest)
+npm test                 # Run unit tests (src/**/*.test.ts, with tsx and node:test)
 npm run test:api         # Smoke-test every endpoint against a running, seeded server
 ```
 
@@ -610,6 +627,7 @@ This service uses native ESM (`"type": "module"` + `moduleResolution: NodeNext`)
 - 6 order statuses: `delivered` (id 1), `in transit` (2), `processed` (3), `received` (4), `issue reported` (5) and `return requested` (6)
 - 5 customers: 1 B2B and 4 B2C
 - 3 orders, one for each payment method, one each in `delivered`, `in transit` and `processed`, each with one order part that has a text and an image
+- 110 older orders (ids 4–113) of the 3 pre-made products, about two a week over the last 12 months, so the sales trends show numbers for every period. Their dates are counted back from the moment you seed
 - 4 order defects: `Damaged` (id 1), `Not Received` (2), `Incorrect Quantity` (3) and `Return` (4)
 - 1 order report: 20 of the 20,000 coffee cups in order 1 arrived shattered
 

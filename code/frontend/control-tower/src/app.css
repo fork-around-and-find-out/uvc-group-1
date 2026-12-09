@@ -118,6 +118,7 @@ button { font: inherit; cursor: pointer; }
 .footer { display: flex; justify-content: space-between; color: var(--muted); font-size: 13px; padding: 24px 0 0; }
 
 .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 16px; }
+.section { margin-bottom: 16px; }
 .grid-2 { display: grid; grid-template-columns: 1.6fr 1fr; gap: 16px; margin-bottom: 16px; }
 
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
@@ -164,6 +165,11 @@ th {
 td { padding: 14px 24px; border-top: 1px solid var(--border); vertical-align: middle; }
 .sub { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
 .empty { padding: 24px; color: var(--muted); text-align: center; }
+/* A wide table (e.g. 53 weeks of sales trends) scrolls sideways inside its card */
+.table-scroll { overflow-x: auto; }
+.trend-table th, .trend-table td { padding: 10px 12px; white-space: nowrap; }
+.trend-table th:first-child, .trend-table td:first-child { padding-left: 24px; }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
 
 /* Status pills: colour + text, never colour alone */
 .pill { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 500; white-space: nowrap; }

@@ -16,7 +16,7 @@
     "prisma:seed": "tsx prisma/seed.ts",
     "type-check": "tsc --noEmit",
     "test:api": "node test-api.js",
-    "test": "jest"
+    "test": "tsx --test \"src/**/*.test.ts\""
   },
   "keywords": [
     "webshop",

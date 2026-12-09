@@ -536,6 +536,64 @@ const tests = [
     fn: () => request('GET', `/order-reports/999999/${SEED.defect.damaged}`),
     check: isError('NOT_FOUND'),
   },
+  // US-031: sales trends per product
+  {
+    name: 'Sales trends show the last 4 weeks by default, for every product', expect: 200,
+    fn: () => request('GET', '/reports/sales-trends'),
+    check: (res) => {
+      const trends = dataOf(res);
+      return hasMeta(res) && trends?.period === '4w' && trends.weeks.length === 4 &&
+        trends.products.length >= 12 &&
+        trends.products.every((p) => p.perWeek.length === trends.weeks.length && p.perMonth.length === trends.months.length);
+    },
+    save: (res, ctx) => { ctx.trendsBefore = dataOf(res).products.find((p) => p.sku === PRE_MADE_SKU); },
+  },
+  {
+    name: 'Place an order for the sales trends', expect: 201,
+    fn: () => request('POST', '/orders', { body: { customerId: SEED.b2bCustomer, statusId: SEED.status.processed, paymentMethod: 'wero', priceCents: 4800 } }),
+    save: (res, ctx) => { ctx.trendOrder = dataOf(res); },
+  },
+  {
+    name: 'Add 3 pre-made mugs to that order', expect: 201,
+    fn: (ctx) => request('POST', '/order-parts', { body: { orderId: ctx.trendOrder.id, sku: PRE_MADE_SKU, quantity: 3 } }),
+  },
+  {
+    name: 'The new order is counted automatically in this week and this month', expect: 200,
+    fn: () => request('GET', '/reports/sales-trends?period=4w'),
+    check: (res, ctx) => {
+      const before = ctx.trendsBefore;
+      const after = dataOf(res)?.products.find((p) => p.sku === PRE_MADE_SKU);
+      return Boolean(before && after) &&
+        after.totalUnits === before.totalUnits + 3 &&
+        after.perWeek.at(-1) === before.perWeek.at(-1) + 3 &&
+        after.perMonth.at(-1) === before.perMonth.at(-1) + 3;
+    },
+    save: (res, ctx) => { ctx.units4w = dataOf(res).products.find((p) => p.sku === PRE_MADE_SKU).totalUnits; },
+  },
+  {
+    name: 'Sales trends for the last 3 months', expect: 200,
+    fn: () => request('GET', '/reports/sales-trends?period=3m'),
+    check: (res, ctx) => {
+      const trends = dataOf(res);
+      return trends?.period === '3m' && trends.months.length === 3 &&
+        trends.products.find((p) => p.sku === PRE_MADE_SKU).totalUnits >= ctx.units4w;
+    },
+    save: (res, ctx) => { ctx.units3m = dataOf(res).products.find((p) => p.sku === PRE_MADE_SKU).totalUnits; },
+  },
+  {
+    name: 'Sales trends for the last 12 months', expect: 200,
+    fn: () => request('GET', '/reports/sales-trends?period=12m'),
+    check: (res, ctx) => {
+      const trends = dataOf(res);
+      return trends?.period === '12m' && trends.months.length === 12 &&
+        trends.products.find((p) => p.sku === PRE_MADE_SKU).totalUnits >= ctx.units3m;
+    },
+  },
+  {
+    name: 'Sales trends for an unknown period', expect: 400,
+    fn: () => request('GET', '/reports/sales-trends?period=1y'),
+    check: isError('VALIDATION_ERROR'),
+  },
 ];
 
 async function runTests() {

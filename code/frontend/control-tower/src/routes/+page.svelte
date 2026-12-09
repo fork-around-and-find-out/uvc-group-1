@@ -4,9 +4,14 @@
 	import ContactLinks from '#lib/components/ContactLinks.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Pill from '#lib/components/Pill.svelte';
+	import SalesTrends from '#lib/components/SalesTrends.svelte';
 	import StatCard from '#lib/components/StatCard.svelte';
 	import { alerts, openOrderCount, ordersByStatus, stock, stockStatus, updates } from '#lib/sampleData.ts';
 	import { tasks } from '#lib/tasks.svelte.ts';
+	import type { PageProps } from './$types';
+
+	// Sales trends from the webshop service (US-031)
+	let { data }: PageProps = $props();
 
 	const biggest = Math.max(...ordersByStatus.map((row) => row.count));
 	const countOf = (label: string) => ordersByStatus.find((row) => row.label === label)?.count ?? 0;
@@ -24,6 +29,10 @@
 	<StatCard label="Late" value={countOf('Late')} hint="Orders need attention" tone="danger" />
 	<StatCard label="In customs" value={countOf('In customs')} hint="Awaiting clearance" tone="warning" />
 	<StatCard label="Open tasks" value={tasks.length} hint="B2B prioritised" />
+</div>
+
+<div class="section">
+	<SalesTrends result={data} />
 </div>
 
 <div class="grid-2">
