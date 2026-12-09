@@ -9,11 +9,13 @@ vi.mock('$app/state', () => ({ page }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 
 import { addToCart, cart, cartTotalCents, emptyCart, removeFromCart } from '#lib/cart.svelte.ts';
+import { customizableProducts } from '#lib/customization.ts';
 import { MAX_QUANTITY, orders, paymentMethods, products } from '#lib/sampleData.ts';
 import Layout from './routes/+layout.svelte';
 import ErrorPage from './routes/+error.svelte';
 import Shop from './routes/+page.svelte';
 import ProductPage from './routes/products/[sku]/+page.svelte';
+import PersonalisePage from './routes/personalise/[product]/+page.svelte';
 import { load as loadProduct } from './routes/products/[sku]/+page.ts';
 import Cart from './routes/cart/+page.svelte';
 import Checkout from './routes/checkout/+page.svelte';
@@ -26,23 +28,36 @@ import ReturnPage from './routes/orders/[id]/return/+page.svelte';
 import ReturnConfirmation from './routes/orders/[id]/return/confirmation/+page.svelte';
 
 const mug = products.find((p) => p.sku === '02-L-W-00')!;
+const bossMug = products.find((p) => p.sku === '02-L-W-01')!;
+const mugs = customizableProducts(products).find((p) => p.id === 'mug')!;
 const delayedOrder = orders.find((o) => o.id === 'ORD-1842')!;
 const deliveredOrder = orders.find((o) => o.id === 'ORD-5530')!;
 
 beforeEach(() => emptyCart());
 
 describe('Webshop pages', () => {
-	it('renders the shop with all products', () => {
+	it('renders the shop with each customizable product once and every ready-made design', () => {
 		const html = render(Shop).body;
 		expect(html).toContain('Shop');
-		for (const product of products) expect(html).toContain(product.sku);
+		for (const product of customizableProducts(products)) expect(html).toContain(`href="/personalise/${product.id}"`);
+		for (const product of products.filter((p) => !p.customizable)) expect(html).toContain(`href="/products/${product.sku}"`);
+		// The blanks are chosen on their product's page, not shown one by one
+		expect(html).not.toContain('href="/products/02-L-W-00"');
 	});
 
-	it('renders a product page with the personalisation form', () => {
-		const html = render(ProductPage, { props: { data: { product: mug } } }).body;
-		expect(html).toContain('Mug · Large · White');
-		expect(html).toContain('Your text');
+	it('renders the personalise page with size, colour, text and text colour', () => {
+		const html = render(PersonalisePage, { props: { data: { product: mugs } } }).body;
+		expect(html).toContain('<h1>Mug</h1>');
+		for (const label of ['Size', 'Colour', 'Your text', 'Text colour', 'Quantity']) expect(html).toContain(`>${label}</label>`);
+		expect(html).toContain('0 / 30 letters');
 		expect(html).toContain('Add to cart');
+	});
+
+	it('renders a ready-made product page without the personalisation fields', () => {
+		const html = render(ProductPage, { props: { data: { product: bossMug } } }).body;
+		expect(html).toContain('"Best Boss" mug');
+		expect(html).toContain('Add to cart');
+		expect(html).not.toContain('Your text');
 	});
 
 	it('renders the empty cart, and the cart with an item and the totals', () => {
@@ -57,9 +72,9 @@ describe('Webshop pages', () => {
 	});
 
 	it('lets businesses order large quantities', () => {
-		const html = render(ProductPage, { props: { data: { product: mug } } }).body;
 		expect(MAX_QUANTITY).toBeGreaterThanOrEqual(10000);
-		expect(html).toContain(`max="${MAX_QUANTITY}"`);
+		expect(render(ProductPage, { props: { data: { product: bossMug } } }).body).toContain(`max="${MAX_QUANTITY}"`);
+		expect(render(PersonalisePage, { props: { data: { product: mugs } } }).body).toContain(`max="${MAX_QUANTITY}"`);
 	});
 
 	it('asks for the address and payment method at checkout before the order can be placed', () => {
