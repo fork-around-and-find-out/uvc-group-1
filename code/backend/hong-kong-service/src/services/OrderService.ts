@@ -1,16 +1,19 @@
 import { prisma } from '../lib/prisma.js';
 import { HttpError } from '../middleware/errorHandling.js';
+import { withLateFlag } from '../lib/late.js';
 import { CreateOrderInput, PaginationQuery } from '../validation/schemas.js';
 
 export class OrderService {
-  // Get all orders, each with its status
+  // Get all orders, each with its latest status and whether it is late
   async getAll(pagination: PaginationQuery) {
-    return prisma.order.findMany({
+    const orders = await prisma.order.findMany({
       include: { status: true },
       orderBy: { id: 'asc' },
       skip: pagination.offset,
       take: pagination.limit,
     });
+
+    return orders.map((order) => withLateFlag(order));
   }
 
   // Get one order with its status
@@ -24,7 +27,7 @@ export class OrderService {
       throw new HttpError(404, 'Order not found');
     }
 
-    return order;
+    return withLateFlag(order);
   }
 
   // Create a new order
@@ -39,10 +42,12 @@ export class OrderService {
 
     await this.checkStatusExists(input.statusId);
 
-    return prisma.order.create({
+    const order = await prisma.order.create({
       data: input,
       include: { status: true },
     });
+
+    return withLateFlag(order);
   }
 
   // Change the status of an order
@@ -50,11 +55,13 @@ export class OrderService {
     await this.getById(id);
     await this.checkStatusExists(statusId);
 
-    return prisma.order.update({
+    const order = await prisma.order.update({
       where: { id: id },
       data: { statusId: statusId },
       include: { status: true },
     });
+
+    return withLateFlag(order);
   }
 
   // Get all order statuses

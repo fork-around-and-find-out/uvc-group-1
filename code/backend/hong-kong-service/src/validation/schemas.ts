@@ -16,6 +16,10 @@ export const paginationQuerySchema = z.object({
 // Order validation schemas
 export const createOrderInputSchema = z.object({
   gfuOrderId: z.number().int().min(1, "GFU order id is mandatory"),
+  sku: z.string().trim().min(1, "SKU is mandatory"),
+  quantity: z.number().int().min(1, "Quantity must be at least 1"),
+  // A calendar day, e.g. "2026-12-24"; stored as midnight UTC of that day
+  expectedArrival: z.string().date("Expected arrival must be a date like 2026-12-24").transform((day) => new Date(day)),
   statusId: z.number().int().min(1, "Selecting a status is mandatory"),
 });
 
@@ -29,12 +33,14 @@ export const createOrderStatusInputSchema = z.object({
   label: z.string().trim().min(1, "Label is mandatory"),
   description: z.string().trim().min(1, "Description is mandatory"),
   delay: z.number().int().min(0, "Delay cannot be negative"),
+  received: z.boolean().default(false),
 });
 
 export const updateOrderStatusInputSchema = z.object({
   label: z.string().trim().min(1).optional(),
   description: z.string().trim().min(1).optional(),
   delay: z.number().int().min(0).optional(),
+  received: z.boolean().optional(),
 });
 
 // Stock validation schemas

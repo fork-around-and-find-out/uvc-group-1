@@ -36,8 +36,24 @@ async function main() {
   const orders = await get('/orders');
   check('List orders', orders.status === 200 && Array.isArray(orders.body.data), orders);
 
+  // US-017: every purchase order has its number, SKU, quantity, latest status, expected arrival and late flag
+  const hasPurchaseOrderFields = (po) =>
+    Number.isInteger(po.gfuOrderId) &&
+    typeof po.sku === 'string' &&
+    Number.isInteger(po.quantity) &&
+    typeof po.status?.label === 'string' &&
+    !Number.isNaN(Date.parse(po.expectedArrival)) &&
+    typeof po.late === 'boolean';
+  check('Orders have number, SKU, quantity, status, expected arrival and late flag',
+    orders.body.data.length > 0 && orders.body.data.every(hasPurchaseOrderFields), orders);
+
+  // The seed has 100002 past its date and not received, and 100003 past its date but received
+  const byNumber = (gfuOrderId) => orders.body.data.find((po) => po.gfuOrderId === gfuOrderId);
+  check('Order past its expected arrival and not received is late', byNumber(100002)?.late === true, byNumber(100002));
+  check('Order past its expected arrival but received is not late', byNumber(100003)?.late === false, byNumber(100003));
+
   const order = await get('/orders/1');
-  check('Get order 1', order.status === 200 && order.body.data.status, order);
+  check('Get order 1', order.status === 200 && order.body.data.status && typeof order.body.data.late === 'boolean', order);
 
   const unknownOrder = await get('/orders/999999');
   check('Unknown order returns 404', unknownOrder.status === 404, unknownOrder);

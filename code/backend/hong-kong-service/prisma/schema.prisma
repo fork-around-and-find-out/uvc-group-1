@@ -14,16 +14,23 @@ model OrderStatus {
   label       String  @unique
   description String
   delay       Int
+  // True for the status that means the purchase order arrived at the warehouse (FR14);
+  // an order with such a status can no longer be late
+  received    Boolean @default(false)
   orders      Order[]
 
   @@map("order_statuses")
 }
 
+// A purchase order from GIFTS-4-U (FR12, FR13)
 model Order {
-  id         Int         @id @default(autoincrement())
-  gfuOrderId Int         @unique @map("gfu_order_id")
-  statusId   Int         @map("status_id")
-  status     OrderStatus @relation(fields: [statusId], references: [id])
+  id              Int         @id @default(autoincrement())
+  gfuOrderId      Int         @unique @map("gfu_order_id")
+  sku             String
+  quantity        Int
+  expectedArrival DateTime    @map("expected_arrival")
+  statusId        Int         @map("status_id")
+  status          OrderStatus @relation(fields: [statusId], references: [id])
 
   @@map("orders")
 }

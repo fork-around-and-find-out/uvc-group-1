@@ -5,8 +5,14 @@
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Pill from '#lib/components/Pill.svelte';
 	import StatCard from '#lib/components/StatCard.svelte';
-	import { alerts, openOrderCount, ordersByStatus, stock, stockStatus, updates } from '#lib/sampleData.ts';
+	import { alerts, formatDate, openOrderCount, ordersByStatus, stock, stockStatus, updates } from '#lib/sampleData.ts';
 	import { tasks } from '#lib/tasks.svelte.ts';
+	import { arrivalDay, latePurchaseOrders, poNumber } from '#lib/purchaseOrders.ts';
+	import type { PageProps } from './$types';
+
+	// Purchase orders from the Hong Kong service: the late ones are shown here (US-017)
+	let { data }: PageProps = $props();
+	let latePOs = $derived(latePurchaseOrders(data.purchaseOrders));
 
 	const biggest = Math.max(...ordersByStatus.map((row) => row.count));
 	const countOf = (label: string) => ordersByStatus.find((row) => row.label === label)?.count ?? 0;
@@ -24,6 +30,29 @@
 	<StatCard label="Late" value={countOf('Late')} hint="Orders need attention" tone="danger" />
 	<StatCard label="In customs" value={countOf('In customs')} hint="Awaiting clearance" tone="warning" />
 	<StatCard label="Open tasks" value={tasks.length} hint="B2B prioritised" />
+</div>
+
+<div class="section">
+	<Card title="Late purchase orders" link={{ href: '/organisations/hong-kong', label: 'View Hong Kong →' }}>
+		<div class="card-body">
+			{#if data.error}
+				<p class="sub" role="alert">Could not load the purchase orders. {data.error}</p>
+			{:else}
+				{#each latePOs as po (po.id)}
+					<div class="list-row">
+						<div>
+							{poNumber(po)} · {po.sku}
+							<span class="sub">{po.quantity} pieces · {po.status.label}</span>
+						</div>
+						<span class="sub">Expected {formatDate(arrivalDay(po))}</span>
+						<Pill text="Late" />
+					</div>
+				{:else}
+					<p class="sub">No late purchase orders.</p>
+				{/each}
+			{/if}
+		</div>
+	</Card>
 </div>
 
 <div class="grid-2">
