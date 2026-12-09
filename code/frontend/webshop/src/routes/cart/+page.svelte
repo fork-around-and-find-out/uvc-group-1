@@ -1,31 +1,17 @@
 <script lang="ts">
-	import { cart, cartTotalCents, emptyCart, removeFromCart } from '#lib/cart.svelte.ts';
+	import { cart, cartTotalCents, removeFromCart } from '#lib/cart.svelte.ts';
 	import { DELIVERY_CENTS, formatPrice } from '#lib/sampleData.ts';
 
 	let subtotal = $derived(cartTotalCents());
-
-	// There is no backend yet, so placing an order only empties the cart and says thank you
-	let placed = $state(false);
-
-	function placeOrder() {
-		emptyCart();
-		placed = true;
-	}
 </script>
 
 <h1>Cart</h1>
 
-{#if placed}
-	<div class="card">
-		<h2>Thank you for your order!</h2>
-		<p class="muted">You will get an email with your expected delivery date.</p>
-		<a class="btn-primary" href="/orders">Go to My orders</a>
-	</div>
-{:else if cart.length === 0}
+{#if cart.length === 0}
 	<p class="subtitle">Your cart is empty.</p>
 	<a class="btn-primary" href="/">Go to the shop</a>
 {:else}
-	<p class="subtitle">Check your gifts before you place the order.</p>
+	<p class="subtitle">Check your gifts, then go to checkout to add your address and payment method.</p>
 
 	<div class="grid-2">
 		<div class="card">
@@ -59,7 +45,7 @@
 			<div class="row"><span>Standard delivery</span><span>{formatPrice(DELIVERY_CENTS)}</span></div>
 			<div class="row total"><span>Total</span><span>{formatPrice(subtotal + DELIVERY_CENTS)}</span></div>
 			<p class="muted">VAT included</p>
-			<button class="btn-primary" type="button" onclick={placeOrder}>Place order</button>
+			<a class="btn-primary" href="/checkout">Go to checkout</a>
 		</div>
 	</div>
 {/if}

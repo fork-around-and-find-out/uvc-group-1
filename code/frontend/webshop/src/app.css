@@ -119,6 +119,7 @@ textarea { min-height: 96px; }
 .radio { flex-direction: row; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 6px; font-weight: 400; }
 .radio:has(input:checked) { background: var(--accent-soft); }
 .choice { display: flex; gap: 16px; margin: 0; padding: 0; border: none; }
+.fields { display: flex; flex-direction: column; gap: 16px; }
 .narrow { max-width: 440px; }
 .actions { display: flex; gap: 16px; align-items: center; }
 
