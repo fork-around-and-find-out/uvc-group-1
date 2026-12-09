@@ -111,6 +111,12 @@ h1 { margin: 0 0 8px; font-size: 28px; }
 .row { display: flex; justify-content: space-between; gap: 16px; padding: 8px 0; }
 .row.total { border-top: 1px solid var(--border); margin-top: 8px; padding-top: 16px; font-size: 20px; font-weight: 700; }
 
+/* Checkout: each product with its quantity and estimated delivery */
+.order-line { border-bottom: 1px solid var(--border); padding-bottom: 16px; margin-bottom: 8px; }
+.order-line .quantity { flex-direction: row; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.order-line .quantity input { width: 120px; }
+.delivery-time p { margin: 8px 0 0; }
+
 /* Forms */
 form { display: flex; flex-direction: column; gap: 16px; }
 label { display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 500; }
