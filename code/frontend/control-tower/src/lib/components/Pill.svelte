@@ -18,6 +18,7 @@
 		Ready: 'ok',
 		OK: 'ok',
 		'In production': 'info',
+		Processing: 'info',
 		Shipped: 'info',
 		'In transit': 'info',
 		Scheduled: 'info',

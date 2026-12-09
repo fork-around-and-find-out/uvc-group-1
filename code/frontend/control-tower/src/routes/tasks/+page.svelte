@@ -4,13 +4,14 @@
 	import FilterChips from '#lib/components/FilterChips.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Pill from '#lib/components/Pill.svelte';
-	import { partners, tasks } from '#lib/sampleData.ts';
+	import { partners } from '#lib/sampleData.ts';
+	import { resolveTask, tasks } from '#lib/tasks.svelte.ts';
 
 	const categories = ['Stock shortage', 'Customs hold', 'Late shipment', 'Printer fault', 'Damaged in transit', 'Rush period'];
 
 	let filter = $state('all');
 	let visible = $derived(filter === 'all' ? tasks : tasks.filter((task) => task.title === filter));
-	const highUrgency = tasks.filter((task) => task.urgency === 'High').length;
+	let highUrgency = $derived(tasks.filter((task) => task.urgency === 'High').length);
 </script>
 
 <PageHeader title="Tasks & exceptions" subtitle="Prioritise exceptions and keep orders moving." />
@@ -36,6 +37,7 @@
 				<th>Owner</th>
 				<th>Urgency</th>
 				<th>Next action</th>
+				<th></th>
 			</tr>
 		</thead>
 		<tbody>
@@ -52,6 +54,9 @@
 					<td><a href="/organisations/{task.owner}">{partners[task.owner].name}</a></td>
 					<td><Pill text={task.urgency} /></td>
 					<td><a class="btn-outline" href="/organisations/{task.owner}">{task.nextAction}</a></td>
+					<td>
+						<button type="button" class="btn-resolve" onclick={() => resolveTask(task.id)}>Resolve</button>
+					</td>
 				</tr>
 			{/each}
 		</tbody>

@@ -1,7 +1,8 @@
 <script lang="ts">
 	import Card from './Card.svelte';
 	import Pill from './Pill.svelte';
-	import { partners, tasks, type PartnerId } from '#lib/sampleData.ts';
+	import { partners, type PartnerId } from '#lib/sampleData.ts';
+	import { resolveTask, tasks } from '#lib/tasks.svelte.ts';
 
 	// The open problems of one organisation, with who to contact about them
 	let { partnerId }: { partnerId: PartnerId } = $props();
@@ -20,7 +21,10 @@
 				</div>
 				<span class="sub">{task.orderId} · {task.customer.name}</span>
 				<p>{task.description}</p>
-				<a href="/tasks">View task →</a>
+				<div class="problem-actions">
+					<a href="/tasks">View task →</a>
+					<button type="button" class="btn-resolve" onclick={() => resolveTask(task.id)}>Resolve</button>
+				</div>
 			</div>
 		{:else}
 			<p class="sub">No open problems.</p>

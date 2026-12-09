@@ -236,3 +236,17 @@ td { padding: 14px 24px; border-top: 1px solid var(--border); vertical-align: mi
 .alert h3 { margin: 0 0 8px; font-size: 18px; }
 .alert p { margin: 0 0 16px; }
 .alert-close { border: none; background: none; font-size: 20px; color: var(--muted); line-height: 1; }
+
+/* Delay under a date, e.g. "+2 days delay" */
+.delay { display: block; color: var(--warning); font-size: 12px; font-weight: 500; margin-top: 2px; }
+
+/* Resolve button on a task */
+.btn-resolve {
+  padding: 6px 12px;
+  border: 1px solid var(--ok);
+  border-radius: 6px;
+  background: var(--ok-soft);
+  color: var(--ok);
+  font-size: 13px;
+}
+.problem-actions { display: flex; justify-content: space-between; align-items: center; }

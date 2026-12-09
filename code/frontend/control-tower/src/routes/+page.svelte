@@ -5,7 +5,8 @@
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Pill from '#lib/components/Pill.svelte';
 	import StatCard from '#lib/components/StatCard.svelte';
-	import { alerts, openOrderCount, ordersByStatus, stock, stockStatus, tasks, updates } from '#lib/sampleData.ts';
+	import { alerts, openOrderCount, ordersByStatus, stock, stockStatus, updates } from '#lib/sampleData.ts';
+	import { tasks } from '#lib/tasks.svelte.ts';
 
 	const biggest = Math.max(...ordersByStatus.map((row) => row.count));
 	const countOf = (label: string) => ordersByStatus.find((row) => row.label === label)?.count ?? 0;
