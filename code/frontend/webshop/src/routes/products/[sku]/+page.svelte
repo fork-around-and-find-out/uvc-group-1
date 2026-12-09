@@ -1,8 +1,11 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import ProductPreview from '#lib/components/ProductPreview.svelte';
+	import RestockNote from '#lib/components/RestockNote.svelte';
+	import StockLevel from '#lib/components/StockLevel.svelte';
 	import { addToCart } from '#lib/cart.svelte.ts';
 	import { MAX_QUANTITY, formatPrice } from '#lib/sampleData.ts';
+	import { shortageOf } from '#lib/stock.ts';
 
 	let { data } = $props();
 	let product = $derived(data.product);
@@ -12,6 +15,9 @@
 	let text = $state('');
 	let textColour = $state('Black');
 	let quantity = $state(1);
+
+	// Whether the warehouse has too few for this quantity; the page then reassures the customer that it can still be ordered
+	let shortage = $derived(shortageOf(data.quantity, quantity));
 
 	function onsubmit(event: SubmitEvent) {
 		event.preventDefault();
@@ -34,6 +40,7 @@
 		<h1>{product.title}</h1>
 		<p class="muted">{product.summary}</p>
 		<p class="price">{formatPrice(product.priceCents)}</p>
+		<p><StockLevel quantity={data.quantity} /></p>
 
 		<form {onsubmit}>
 			{#if product.customizable}
@@ -52,8 +59,16 @@
 			{/if}
 			<label>
 				Quantity
-				<input type="number" bind:value={quantity} min="1" max={MAX_QUANTITY} required />
+				<input
+					type="number"
+					bind:value={quantity}
+					min="1"
+					max={MAX_QUANTITY}
+					required
+					aria-describedby={shortage ? 'restock-note' : undefined}
+				/>
 			</label>
+			<RestockNote inStock={data.quantity} ordered={quantity} />
 			<button class="btn-primary" type="submit">Add to cart</button>
 		</form>
 	</div>
