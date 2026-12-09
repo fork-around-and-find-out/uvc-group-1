@@ -39,6 +39,14 @@ export class OrderService {
 
     await this.checkStatusExists(input.statusId);
 
+    const stock = await prisma.stock.findUnique({
+      where: { sku: input.sku },
+    });
+
+    if (!stock) {
+      throw new HttpError(404, 'SKU not found');
+    }
+
     return prisma.order.create({
       data: input,
       include: { status: true },

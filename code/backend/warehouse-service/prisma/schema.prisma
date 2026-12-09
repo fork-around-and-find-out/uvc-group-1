@@ -20,7 +20,10 @@ model OrderStatus {
 }
 
 model Order {
+  // The id is the GFU (webshop) order id, so it is the same across services
   id       Int         @id @default(autoincrement())
+  sku      String
+  quantity Int
   statusId Int         @map("status_id")
   status   OrderStatus @relation(fields: [statusId], references: [id])
 

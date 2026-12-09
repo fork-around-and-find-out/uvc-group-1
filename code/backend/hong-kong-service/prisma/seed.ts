@@ -23,19 +23,7 @@ async function main() {
     });
   }
 
-  const orders = [
-    { gfuOrderId: 100001, statusId: 1 },
-    { gfuOrderId: 100002, statusId: 2 },
-    { gfuOrderId: 100003, statusId: 3 },
-  ];
-  for (const order of orders) {
-    await prisma.order.upsert({
-      where: { gfuOrderId: order.gfuOrderId },
-      update: { statusId: order.statusId },
-      create: order,
-    });
-  }
-
+  // Stock must exist before orders, since orders reference a stock SKU.
   const stockItems = [
     { sku: 'HK-ITEM-001', quantity: 25 },
     { sku: 'HK-ITEM-002', quantity: 12 },
@@ -45,6 +33,20 @@ async function main() {
       where: { sku: item.sku },
       update: { quantity: item.quantity },
       create: item,
+    });
+  }
+
+  const orders = [
+    { gfuOrderId: 100001, sku: 'HK-ITEM-001', quantity: 2, statusId: 1 },
+    { gfuOrderId: 100002, sku: 'HK-ITEM-002', quantity: 1, statusId: 2 },
+    { gfuOrderId: 100003, sku: 'HK-ITEM-001', quantity: 5, statusId: 3 },
+  ];
+  for (const order of orders) {
+    const { gfuOrderId, ...data } = order;
+    await prisma.order.upsert({
+      where: { gfuOrderId },
+      update: data,
+      create: order,
     });
   }
 
