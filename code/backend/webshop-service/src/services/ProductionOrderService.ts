@@ -11,7 +11,7 @@ export interface ProductionOrder {
 
 let printzDown = false;
 
-export class PrintzService {
+export class ProductionOrderService {
   async getProductionOrders(gfuOrderId: number): Promise<ProductionOrder[] | null> {
     try {
       const res = await fetch(`${PRINTZ_SERVICE_URL}/orders?gfuOrderId=${gfuOrderId}`, {
@@ -35,4 +35,4 @@ export class PrintzService {
   }
 }
 
-export const printzService = new PrintzService();
+export const productionOrderService = new ProductionOrderService();

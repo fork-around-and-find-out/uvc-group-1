@@ -7,7 +7,7 @@ import { deliveryService } from './DeliveryService.js';
 import { notificationService } from './NotificationService.js';
 import { ORDER_DEFECT, orderDefectService } from './OrderDefectService.js';
 import { ORDER_STATUS, hasLabel, orderStatusService } from './OrderStatusService.js';
-import { printzService } from './PrintzService.js';
+import { productionOrderService } from './ProductionOrderService.js';
 
 // Everything the order page shows: the customer, the status, and each part with its product, customization and reports
 const orderDetails = {
@@ -45,7 +45,7 @@ export class OrderService {
 
   async getWithProductionOrders(id: number) {
     const order = await this.getById(id);
-    return { ...order, productionOrders: await printzService.getProductionOrders(order.id) };
+    return { ...order, productionOrders: await productionOrderService.getProductionOrders(order.id) };
   }
 
   // Without an estimated delivery the order gets the standard one;
