@@ -21,7 +21,7 @@
 				return order.status === filter;
 			})
 			.filter((order) =>
-				`${order.id} ${order.customer.name} ${order.product} ${order.status}`
+				`${order.id} ${order.customer.name} ${order.sku} ${order.product} ${order.status}`
 					.toLowerCase()
 					.includes(search.toLowerCase())
 			)
@@ -52,8 +52,9 @@
 			<tr>
 				<th>Order</th>
 				<th>Customer</th>
+				<th>SKU</th>
 				<th>Product</th>
-				<th>Partner</th>
+				<th>Current owner</th>
 				<th>Status</th>
 				<th>Expected delivery</th>
 			</tr>
@@ -67,10 +68,16 @@
 						<ContactLinks customer={order.customer} />
 						<span class="sub"><Pill text={order.customer.type} /></span>
 					</td>
+					<td>{order.sku}</td>
 					<td>{order.product}</td>
-					<td><a href="/organisations/{order.partner}">{partners[order.partner].name}</a></td>
+					<td><a href="/organisations/{order.currentOwner}">{partners[order.currentOwner].name}</a></td>
 					<td><Pill text={order.status} /></td>
-					<td>{formatDate(order.expectedDelivery)}</td>
+					<td>
+						{formatDate(order.expectedDelivery)}
+						{#if order.delayDays > 0}
+							<span class="delay">+{order.delayDays} {order.delayDays === 1 ? 'day' : 'days'} delay</span>
+						{/if}
+					</td>
 				</tr>
 			{/each}
 		</tbody>
