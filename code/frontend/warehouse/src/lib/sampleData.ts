@@ -14,9 +14,10 @@ export interface Order {
 export interface StockItem {
 	sku: string;
 	product: string;
-	available: number;
-	reserved: number;
-	reorderAt: number;
+	// How many are in the warehouse; orders from the webshop are subtracted when they are created
+	quantity: number;
+	// At or below this the SKU is reordered from Hong Kong (the reorder point)
+	threshold: number;
 }
 
 export const AS_OF = '24 Nov 2026 · 09:41 CET';
@@ -36,13 +37,13 @@ export const orders: Order[] = [
 ];
 
 export const stock: StockItem[] = [
-	{ sku: '02 L W', product: 'Mug · Large · White', available: 38, reserved: 200, reorderAt: 50 },
-	{ sku: '03 M W', product: 'T-shirt · Medium · White', available: 84, reserved: 120, reorderAt: 150 },
-	{ sku: '03 L W', product: 'T-shirt · Large · White', available: 410, reserved: 48, reorderAt: 150 },
-	{ sku: '06 M W', product: 'Cushion · Medium · White', available: 1240, reserved: 24, reorderAt: 300 },
-	{ sku: '02 L B', product: 'Mug · Large · Black', available: 680, reserved: 36, reorderAt: 300 },
-	{ sku: '06 M B', product: 'Cushion · Medium · Blue', available: 48, reserved: 80, reorderAt: 100 },
-	{ sku: '03 M P', product: 'T-shirt · Medium · Pink', available: 0, reserved: 0, reorderAt: 150 }
+	{ sku: '02 L W', product: 'Mug · Large · White', quantity: 38, threshold: 50 },
+	{ sku: '03 M W', product: 'T-shirt · Medium · White', quantity: 84, threshold: 150 },
+	{ sku: '03 L W', product: 'T-shirt · Large · White', quantity: 410, threshold: 150 },
+	{ sku: '06 M W', product: 'Cushion · Medium · White', quantity: 1240, threshold: 300 },
+	{ sku: '02 L B', product: 'Mug · Large · Black', quantity: 680, threshold: 300 },
+	{ sku: '06 M B', product: 'Cushion · Medium · Blue', quantity: 48, threshold: 100 },
+	{ sku: '03 M P', product: 'T-shirt · Medium · Pink', quantity: 0, threshold: 150 }
 ];
 
 // 'All' gives every order, otherwise only the orders with that status
@@ -51,8 +52,8 @@ export function ordersWithStatus(status: string) {
 }
 
 export function stockStatus(item: StockItem) {
-	if (item.available === 0) return 'Out of stock';
-	if (item.available < item.reorderAt) return 'Low stock';
+	if (item.quantity === 0) return 'Out of stock';
+	if (item.quantity < item.threshold) return 'Low stock';
 	return 'OK';
 }
 

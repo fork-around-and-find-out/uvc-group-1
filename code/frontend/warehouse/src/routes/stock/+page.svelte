@@ -29,8 +29,7 @@
 			<tr>
 				<th>SKU</th>
 				<th>Product</th>
-				<th class="number">Available</th>
-				<th class="number">Reserved</th>
+				<th class="number">In stock</th>
 				<th class="number">Reorder at</th>
 				<th>Status</th>
 			</tr>
@@ -40,15 +39,14 @@
 				<tr>
 					<td>{item.sku}</td>
 					<td>{item.product}</td>
-					<td class="number">{item.available}</td>
-					<td class="number">{item.reserved}</td>
-					<td class="number">{item.reorderAt}</td>
+					<td class="number">{item.quantity}</td>
+					<td class="number">{item.threshold}</td>
 					<td><Pill text={stockStatus(item)} /></td>
 				</tr>
 			{/each}
 		</tbody>
 	</table>
 	<div class="card-foot">
-		Showing {visible.length} of {stock.length} SKUs · Available excludes stock reserved for orders
+		Showing {visible.length} of {stock.length} SKUs · Orders from the webshop are subtracted from the stock when they are created
 	</div>
 </div>
