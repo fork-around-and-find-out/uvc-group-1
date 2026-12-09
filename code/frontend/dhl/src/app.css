@@ -1,0 +1,74 @@
+/* Style guide from the prototype: Inter, 8px spacing, in DHL's own colours (yellow and red),
+   so it is always clear this is DHL's page (demo feedback). */
+:root {
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --border: #e2e5ea;
+  --text: #1f2430;
+  --muted: #6b7280;
+  --accent: #d40511;
+  --accent-soft: #fdeaea;
+  --header-bg: #ffcc00;
+
+  --danger: #c62828;
+  --danger-soft: #fdecec;
+  --ok: #1e7d45;
+  --ok-soft: #e7f6ec;
+  --info: #2457d6;
+  --info-soft: #eaf0fd;
+  --neutral: #6b7280;
+  --neutral-soft: #f1f3f6;
+
+  font-family: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  color: var(--text);
+  background: var(--bg);
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; }
+button { font: inherit; cursor: pointer; }
+
+/* Header */
+.header { display: flex; align-items: center; height: 64px; padding: 0 40px; background: var(--header-bg); }
+.brand { line-height: 1.2; }
+.brand-name { font-weight: 700; font-size: 22px; color: var(--accent); }
+.brand-portal { font-size: 13px; font-weight: 500; }
+
+/* Page layout */
+.page { max-width: 1280px; margin: 0 auto; padding: 32px 40px 24px; }
+.page-head { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 24px; }
+.page-head h1 { margin: 0 0 8px; font-size: 28px; }
+.page-head p { margin: 0; color: var(--muted); }
+.as-of { color: var(--muted); font-size: 13px; }
+
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
+.card-foot { border-top: 1px solid var(--border); padding: 16px 24px; color: var(--muted); font-size: 13px; }
+
+/* Filter chips */
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 24px; }
+.chip { padding: 6px 16px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text); font-size: 13px; }
+.chip.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+
+/* Table */
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th {
+  text-align: left;
+  font-size: 12px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  background: var(--bg);
+  padding: 12px 20px;
+}
+td { padding: 14px 20px; border-top: 1px solid var(--border); }
+.sub { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.empty { padding: 24px; color: var(--muted); text-align: center; }
+
+/* Status pills and tags: colour + text, never colour alone */
+.pill { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 500; white-space: nowrap; }
+.pill.danger { color: var(--danger); background: var(--danger-soft); }
+.pill.ok { color: var(--ok); background: var(--ok-soft); }
+.pill.info { color: var(--info); background: var(--info-soft); }
+.pill.neutral { color: var(--neutral); background: var(--neutral-soft); }
