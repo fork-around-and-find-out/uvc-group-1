@@ -36,7 +36,7 @@ export const DELIVERY_CENTS = 495;
 export const CARE_EMAIL = 'hello@gifts-4-u.com';
 
 // Businesses (B2B) can order large quantities, e.g. a mug for every employee
-export const MAX_QUANTITY = 10000;
+export const MAX_QUANTITY = 100000;
 
 // The payment methods the webshop-service accepts (value) and how they are shown (label)
 export const paymentMethods = [
