@@ -46,6 +46,7 @@ the fields that are sent.
 | GET | `/tasks/:id` | One task |
 | POST | `/tasks` | Create a task: `{ "orderId": 1, "description": "Pack items into box", "action": "PACK" }` |
 | PATCH | `/tasks/:id` | Update a task's `orderId`, `description` or `action` |
+| DELETE | `/tasks/:id` | Delete a task (the Control Tower's Resolve button); sends back the deleted task |
 | GET | `/status-changes` | All status changes |
 | GET | `/status-changes/:id` | One status change |
 | POST | `/status-changes` | Record a status change: `{ "orderId": 1, "author": 2, "lastStatus": "CREATED", "newStatus": "PICKING" }` |

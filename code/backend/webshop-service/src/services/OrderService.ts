@@ -27,9 +27,14 @@ export interface ReturnOrderInput {
 }
 
 export class OrderService {
+  // With each part's SKU, quantity and product, so the Control Tower can show what was ordered in one request
   async getAll({ limit, offset }: PaginationQuery) {
     return prisma.order.findMany({
-      include: { customer: { omit: omitPassword }, status: true },
+      include: {
+        customer: { omit: omitPassword },
+        status: true,
+        orderParts: { orderBy: { id: 'asc' }, include: { product: true } },
+      },
       orderBy: { id: 'asc' },
       take: limit,
       skip: offset,

@@ -34,6 +34,7 @@ async function request(method, path, body) {
 const get = (path) => request('GET', path);
 const post = (path, body) => request('POST', path, body);
 const patch = (path, body) => request('PATCH', path, body);
+const del = (path) => request('DELETE', path);
 
 // Stops the test with an error if the check is false
 function check(name, passed, response) {
@@ -129,6 +130,10 @@ async function main() {
 
   const invalidTask = await post('/tasks', { orderId: orderId, description: '', action: 'TEST' });
   check('Empty task description returns 400', invalidTask.status === 400, invalidTask);
+
+  // Only deletes a task that doesn't exist, so the seeded tasks stay
+  const deleteUnknownTask = await del('/tasks/999999');
+  check('Deleting an unknown task returns 404', deleteUnknownTask.status === 404, deleteUnknownTask);
 
   // --- Status changes ---
   const statusChanges = await get('/status-changes');

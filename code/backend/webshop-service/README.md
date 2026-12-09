@@ -248,7 +248,7 @@ List endpoints marked *paged* accept `?limit=` and `?offset=`. Dates are sent as
 | GET | `/products/:sku` | One product; `?quantity=` (default 1) gives the delivery time for that many |
 | POST | `/products` | Add a product; the title is at most 50 characters (NFR9) and the summary at most 100 (NFR10) |
 | PATCH | `/products/:sku` | Change a product's title, summary, price, image or `customizable`; the SKU stays |
-| GET | `/orders` | All orders with customer and status, *paged* |
+| GET | `/orders` | All orders with customer, status and parts (SKU, quantity, product), *paged*; the Control Tower shows these |
 | GET | `/orders/:id` | One order with its customer, status, and parts with product, text, image and reports (FR20) |
 | POST | `/orders` | Place an order; without `estimatedDelivery` it gets the standard delivery time |
 | PATCH | `/orders/:id` | Update an order; moving `estimatedDelivery` later needs a `delayReason` and emails the customer (FR21) |

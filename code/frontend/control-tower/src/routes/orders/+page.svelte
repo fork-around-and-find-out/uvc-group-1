@@ -5,26 +5,39 @@
 	import FilterChips from '#lib/components/FilterChips.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Pill from '#lib/components/Pill.svelte';
-	import { formatDate, openOrderCount, orders, partners } from '#lib/sampleData.ts';
+	import { controlTower, formatDay, type OrderView } from '#lib/controlTower.svelte.ts';
 
 	let filter = $state('all');
 
 	// The search box in the header opens this page as /orders?q=...
 	let search = $derived(page.url.searchParams.get('q') ?? '');
 
+	let orders = $derived(controlTower.orders);
+	let lateCount = $derived(orders.filter((order) => order.daysLate > 0).length);
+	// A filter chip for every status the orders have
+	let statuses = $derived([...new Set(orders.map((order) => order.status))]);
+
+	// Everything the search box looks in: order number, customer, SKUs, products, owner and status
+	const searchText = (order: OrderView) =>
+		[
+			`#${order.id}`,
+			order.customer?.name ?? `Customer #${order.customerId}`,
+			...order.items.map((item) => `${item.sku} ${item.product}`),
+			order.ownerName,
+			order.status
+		]
+			.join(' ')
+			.toLowerCase();
+
 	let visible = $derived(
 		orders
 			.filter((order) => {
 				if (filter === 'all') return true;
-				if (filter === 'B2B' || filter === 'B2C') return order.customer.type === filter;
-				if (filter === 'attention') return order.needsAttention;
+				if (filter === 'B2B' || filter === 'B2C') return order.customer?.type === filter;
+				if (filter === 'attention') return order.daysLate > 0;
 				return order.status === filter;
 			})
-			.filter((order) =>
-				`${order.id} ${order.customer.name} ${order.sku} ${order.product} ${order.status}`
-					.toLowerCase()
-					.includes(search.toLowerCase())
-			)
+			.filter((order) => searchText(order).includes(search.toLowerCase()))
 	);
 </script>
 
@@ -33,19 +46,18 @@
 <FilterChips
 	bind:value={filter}
 	options={[
-		{ value: 'all', label: `All · ${openOrderCount}` },
+		{ value: 'all', label: `All · ${orders.length}` },
 		{ value: 'B2B', label: 'B2B' },
 		{ value: 'B2C', label: 'B2C' },
-		{ value: 'attention', label: `Needs attention · ${orders.filter((o) => o.needsAttention).length}` },
-		{ value: 'In production', label: 'In production' },
-		{ value: 'Shipped', label: 'Shipped' }
+		{ value: 'attention', label: `Needs attention · ${lateCount}` },
+		...statuses.map((status) => ({ value: status, label: status }))
 	]}
 />
 
 <Card
 	title={search ? `Results for “${search}”` : 'All orders'}
-	meta="Sorted by latest update"
-	footer="Showing {visible.length} of {openOrderCount} orders · All delivery dates shown in CET"
+	meta="Sorted by expected delivery"
+	footer="Showing {visible.length} of {orders.length} orders · All delivery dates shown in CET"
 >
 	<table>
 		<thead>
@@ -62,20 +74,43 @@
 		<tbody>
 			{#each visible as order (order.id)}
 				<tr>
-					<td>{order.id}</td>
+					<td>#{order.id}</td>
 					<td>
-						{order.customer.name}
-						<ContactLinks customer={order.customer} />
-						<span class="sub"><Pill text={order.customer.type} /></span>
+						{#if order.customer}
+							{order.customer.name}
+							<ContactLinks customer={order.customer} />
+							<span class="sub"><Pill text={order.customer.type} /></span>
+						{:else}
+							Customer #{order.customerId}
+						{/if}
 					</td>
-					<td>{order.sku}</td>
-					<td>{order.product}</td>
-					<td><a href="/organisations/{order.currentOwner}">{partners[order.currentOwner].name}</a></td>
+					<!-- An order can have several products: one line each -->
+					<td>
+						{#each order.items as item, i (i)}
+							<div>{item.sku}</div>
+						{:else}
+							–
+						{/each}
+					</td>
+					<td>
+						{#each order.items as item, i (i)}
+							<div>{item.quantity} × {item.product}</div>
+						{:else}
+							–
+						{/each}
+					</td>
+					<td>
+						{#if order.partner}
+							<a href="/organisations/{order.partner}">{order.ownerName}</a>
+						{:else}
+							{order.ownerName}
+						{/if}
+					</td>
 					<td><Pill text={order.status} /></td>
 					<td>
-						{formatDate(order.expectedDelivery)}
-						{#if order.delayDays > 0}
-							<span class="delay">+{order.delayDays} {order.delayDays === 1 ? 'day' : 'days'} delay</span>
+						{formatDay(order.estimatedDelivery)}
+						{#if order.daysLate > 0}
+							<span class="delay">+{order.daysLate} {order.daysLate === 1 ? 'day' : 'days'} late</span>
 						{/if}
 					</td>
 				</tr>
