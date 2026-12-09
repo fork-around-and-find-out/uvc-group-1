@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import ProductPreview from '#lib/components/ProductPreview.svelte';
+	import StockLevel from '#lib/components/StockLevel.svelte';
 	import { addToCart } from '#lib/cart.svelte.ts';
 	import { MAX_LETTERS, coloursOf, letterColoursOn, missingFields, sizesOf, variantFor, type Field } from '#lib/customization.ts';
 	import { MAX_QUANTITY, formatPrice } from '#lib/sampleData.ts';
@@ -70,6 +71,14 @@
 		<h1>{product.name}</h1>
 		<p class="muted">{product.summary}</p>
 		<p class="price">{formatPrice(variant?.product.priceCents ?? product.priceCents)}</p>
+		<!-- The stock of the chosen size and colour; out of stock can still be ordered, with a longer delivery time (US-075) -->
+		<p>
+			{#if variant}
+				<StockLevel quantity={data.quantities[variant.product.sku]} />
+			{:else}
+				<span class="muted">Choose a size and colour to see how many we have in stock.</span>
+			{/if}
+		</p>
 
 		<!-- novalidate: the page checks the fields itself, so it can highlight every missing one at once -->
 		<form {onsubmit} novalidate>

@@ -75,15 +75,17 @@ function describeBlank(product: Product) {
 	return { type, name: product.title, size: sizeCode, colour: colourCode };
 }
 
-// "Teddy bear" → "teddy-bear"
-const toId = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+// The id of the customizable product a blank belongs to, used in its URL: "teddy-bear" for "Teddy bear · Small · Pink"
+export function customizableIdOf(blank: Product) {
+	return describeBlank(blank).name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+}
 
 // The customizable products: the blanks grouped by the product type at the start of their SKU
 export function customizableProducts(products: Product[]): CustomizableProduct[] {
 	const byType = new Map<string, CustomizableProduct>();
 	for (const product of products.filter((p) => p.customizable)) {
 		const { type, name, size, colour } = describeBlank(product);
-		const group = byType.get(type) ?? { id: toId(name), name, summary: product.summary, priceCents: product.priceCents, variants: [] };
+		const group = byType.get(type) ?? { id: customizableIdOf(product), name, summary: product.summary, priceCents: product.priceCents, variants: [] };
 		group.priceCents = Math.min(group.priceCents, product.priceCents);
 		group.variants.push({ size, colour, product });
 		byType.set(type, group);
@@ -91,9 +93,16 @@ export function customizableProducts(products: Product[]): CustomizableProduct[]
 	return [...byType.values()];
 }
 
-// The customizable product a blank belongs to, e.g. the shirt for 03-M-W-00
-export function customizableProductOf(products: Product[], sku: string) {
-	return customizableProducts(products).find((p) => p.variants.some((v) => v.product.sku === sku));
+// How much of a customizable product the warehouse has over all its sizes and colours, for the shop
+// (`quantities` per SKU, null when the warehouse didn't answer). The stock of one size and colour is on the product's page.
+export type StockOverview = 'unknown' | 'in stock' | 'partly in stock' | 'out of stock';
+
+export function stockOverview(product: CustomizableProduct, quantities: Record<string, number | null>): StockOverview {
+	const counts = product.variants.map((v) => quantities[v.product.sku] ?? null);
+	if (counts.some((count) => count === null)) return 'unknown';
+	const inStock = counts.filter((count) => count! > 0).length;
+	if (inStock === counts.length) return 'in stock';
+	return inStock === 0 ? 'out of stock' : 'partly in stock';
 }
 
 // The sizes a product comes in, smallest first

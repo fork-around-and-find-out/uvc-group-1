@@ -2,28 +2,39 @@
 
 The GIFTS-4-U webshop, built with Svelte 5 and SvelteKit (NFR16), based on the high-fidelity prototype in [products/prototype](../../../products/prototype/prototype.md).
 
-There is no backend connection yet: the pages use sample data (`src/lib/sampleData.ts`). The products match the webshop-service seed. Logging in, registering, placing an order and returning an item only show the next page for now. Up to 10,000 of a product can be ordered at once, so businesses (B2B) can order large quantities.
+The shop page (`/`) and the product pages (`/products/<sku>`) get their products from the webshop-service's products table and their stock from the warehouse-service, all through the API gateway: the shop calls `GET /webshop/products` and `GET /warehouse/stock`, a product page `GET /webshop/products/<sku>` and `GET /warehouse/stock/<sku>`. A product the warehouse doesn't list shows "Out of stock"; when the warehouse doesn't answer (it can't be reached, gives an error or takes more than 2 seconds) the pages show "Stock unknown". The checkout asks the warehouse for its stock too (`GET /warehouse/stock`), to show each product's estimated delivery time; see [Delivery time](#delivery-time). The order pages still use sample data (`src/lib/sampleData.ts`). Logging in, registering, placing an order and returning an item only show the next page for now. Up to 10,000 of a product can be ordered at once, so businesses (B2B) can order large quantities.
 
 ## Run it
+
+Start the backend first, so the shop has products to show (without it the shop page says the products couldn't be loaded, and a product page shows "Something went wrong"):
+
+```bash
+cd code/backend
+docker compose up -d   # the API gateway on http://localhost:3000, with the webshop- and warehouse-service behind it
+```
+
+Then the frontend:
 
 ```bash
 cd code/frontend/webshop
 npm install
 npm run dev      # http://localhost:5174
-npm test         # all tests: the smoke tests (every page renders, the cart works) and the tests that click and type
+npm test         # all tests: smoke, delivery time and personalising; some click and type (see Tests)
 npm run check    # type check
 npm run build    # production build into build/
 ```
+
+The frontend calls the gateway at `http://localhost:3000`. To use another address, set `VITE_API_URL`, e.g. `VITE_API_URL=http://localhost:3001 npm run dev`.
 
 ## Pages
 
 | URL | Page |
 | --- | --- |
-| `/` | Shop: one card per customizable product and per ready-made design, filter on personalised or ready-made |
-| `/personalise/shirt` | A customizable product: choose its size and colour, enter your text and its colour, choose a quantity, add to cart |
-| `/products/02-L-W-01` | A ready-made design: choose a quantity, add to cart. A blank's SKU (e.g. `/products/02-L-W-00`) goes to its product's page (`/personalise/mug`) |
+| `/` | Shop: one card per customizable product and per ready-made design, with their stock; filter on personalised or ready-made |
+| `/personalise/shirt` | A customizable product: choose its size and colour (with the stock of that blank), enter your text and its colour, choose a quantity, add to cart |
+| `/products/02-L-W-01` | A ready-made design and its stock: choose a quantity, add to cart. A blank's SKU (e.g. `/products/02-L-W-00`) goes to its product's page (`/personalise/mug`) |
 | `/cart` | Cart with the order summary and Go to checkout |
-| `/checkout` | Checkout: delivery address, payment method (bank transfer, credit card or Wero) and Place order |
+| `/checkout` | Checkout: each product with its quantity and estimated delivery time, delivery address, payment method (bank transfer, credit card or Wero) and Place order |
 | `/login`, `/register` | Log in, and register as a consumer (B2C) or business (B2B) |
 | `/orders` | My orders |
 | `/orders/ORD-1842` | One order: progress, delay message, gift, shipment and summary |
@@ -41,25 +52,43 @@ Every blank in the catalog is one size and colour of a product, with its own SKU
 
 Nothing is chosen when the page opens. Add to cart only adds the product once every field is filled in. Otherwise it highlights each missing field with what to do, until that field is filled in, and keeps what was already entered. The cart gets the chosen blank (e.g. `03-L-W-00`) with its text and text colour.
 
+The page gets the products from the webshop-service (`GET /webshop/products`) and the stock of every blank from the warehouse (`GET /warehouse/stock`), at the same time. Once a size and colour are chosen it shows the stock of that blank; one that is out of stock can still be ordered, with a longer delivery time at checkout (US-075). In the shop, a customizable product's card sums up the stock of all its sizes and colours: "In stock", "Some sizes or colours out of stock", "Out of stock" or "Stock unknown".
+
 The rules are in `src/lib/customization.ts`; the page is `src/routes/personalise/[product]/+page.svelte`.
+
+## Delivery time
+
+The checkout (the page where the order is created) shows an estimated delivery date for each product; the product pages don't. When the checkout opens it asks the warehouse how many of each product it has, once. The estimate then follows the quantity: changing it on the checkout recalculates the date straight away, without asking the warehouse again.
+
+- **The warehouse has enough:** the standard legs, 5 working days (NFR3).
+- **The warehouse has too few:** first restocking from Hong Kong, 15 days (14 days plus 1 day processing in Hong Kong, FR32), then the 5 working days.
+- **The warehouse doesn't answer** (it can't be reached, gives an error or takes more than 2 seconds): counted as too few, so the webshop never promises a date it can't keep (US-007). The checkout says the stock couldn't be checked.
+- Items of the same product (e.g. two mugs with different texts) share the warehouse's stock, so their quantities are added up.
+- Working days are Monday to Friday; public holidays aren't skipped, as it isn't decided yet whether they count (US-040). The restocking days are calendar days. Dates are counted and shown in CET (NFR7).
+
+The rules are in `src/lib/delivery.ts`. They match the webshop-service's `DeliveryService` (`code/backend/webshop-service/src/services/DeliveryService.ts`), except for its busy periods, which the checkout doesn't add yet; change both together.
 
 ## Tests
 
 `npm test` runs two groups of tests (Vitest projects, see `vite.config.ts`):
 
-- **server:** `*.test.ts`. They render the pages on the server and check the HTML, like `smoke.test.ts`.
+- **server:** `*.test.ts`. They render the pages on the server and check the HTML, or test the rules and the pages' loads with a fake API gateway (`gateway.fixture.ts`), like `smoke.test.ts`.
 - **dom:** `*.dom.test.ts`. They run in jsdom, a browser-like page, and use Testing Library to click and type like a customer, like `customization.dom.test.ts`. Use these when the test is about what happens as the customer types or clicks.
+
+The tests use the webshop-service's products from `catalog.fixture.ts`.
 
 ## Where things are
 
 ```text
 src/
-  routes/            one folder per page (+page.svelte); +layout.svelte is the header, +error.svelte the error page
-  lib/components/    small reusable parts: Pill, ProductPreview
-  lib/customization.ts the customizable products: their sizes and colours, and which fields are missing
-  lib/sampleData.ts  the sample products and orders
-  lib/cart.svelte.ts the shopping cart, shared by all pages (kept in memory only)
-  app.css            the styles from the prototype
-  smoke.test.ts      the smoke tests
-  customization.dom.test.ts the tests for personalising a product
+  routes/               one folder per page (+page.svelte); +layout.svelte is the header, +error.svelte the error page
+  lib/components/       small reusable parts: Pill, ProductPreview, StockLevel, DeliveryTime
+  lib/api.ts            requests to the backend, through the API gateway
+  lib/customization.ts  the customizable products: their sizes, colours and stock, and which fields are missing
+  lib/delivery.ts       the estimated delivery time
+  lib/sampleData.ts     the sample orders for the order pages, and shared settings (delivery cost, payment methods, ...)
+  lib/cart.svelte.ts    the shopping cart, shared by all pages (kept in memory only)
+  app.css               the styles from the prototype
+  *.test.ts             the tests; *.dom.test.ts the ones that click and type (see Tests)
+  *.fixture.ts          what the tests share: the products, and a fake API gateway
 ```

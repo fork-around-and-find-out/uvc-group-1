@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import ProductPreview from '#lib/components/ProductPreview.svelte';
+	import StockLevel from '#lib/components/StockLevel.svelte';
 	import { addToCart } from '#lib/cart.svelte.ts';
 	import { MAX_QUANTITY, formatPrice } from '#lib/sampleData.ts';
 
@@ -28,6 +29,7 @@
 		<h1>{product.title}</h1>
 		<p class="muted">{product.summary}</p>
 		<p class="price">{formatPrice(product.priceCents)}</p>
+		<p><StockLevel quantity={data.quantity} /></p>
 
 		<form {onsubmit}>
 			<label>
