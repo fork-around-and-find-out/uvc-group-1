@@ -37,8 +37,9 @@ async function main() {
   }
 
   const stockItems = [
-    { sku: 'WH-ITEM-001', quantity: 25, threshold: 10 },
-    { sku: 'WH-ITEM-002', quantity: 12, threshold: null },
+    { sku: '01-S-P-00', quantity: 25000, threshold: 10000 },
+    { sku: '02-L-W-00', quantity: 40000, threshold: 10000 },
+    { sku: '03-M-B-00', quantity: 50000, threshold: 10000 }
   ];
   for (const item of stockItems) {
     await prisma.stock.upsert({
