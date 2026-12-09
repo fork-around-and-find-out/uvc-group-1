@@ -136,6 +136,8 @@ services:
     environment:
       DATABASE_URL: file:/data/database.sqlite
       PORT: 4005
+      # Status changes are sent to the Control Tower directly on the compose network, not through the gateway
+      CONTROL_TOWER_SERVICE_URL: http://control-tower-service:4000
       # Replaces all statuses and orders with the sample data on every start; set to "false" to keep your data
       SEED_DATABASE: "true"
     volumes:

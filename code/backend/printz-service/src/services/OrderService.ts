@@ -1,5 +1,6 @@
 import { prisma } from '../lib/prisma.js';
 import { HttpError } from '../middleware/errorHandling.js';
+import { controlTowerService } from './ControlTowerService.js';
 import type { CreateOrderInput, PaginationQuery } from '../validation/schemas.js';
 
 // Every order is returned with its full status, not just the statusId
@@ -28,10 +29,13 @@ export class OrderService {
     });
   }
 
+  // Every change is also sent to the Control Tower, with PRINTZ as the author
   async changeOrderStatus(id: number, statusId: number) {
-    await this.getOrderById(id);
-    await this.getStatusById(statusId);
-    return prisma.printzOrder.update({ where: { id }, data: { statusId }, include: withStatus });
+    const order = await this.getOrderById(id);
+    const status = await this.getStatusById(statusId);
+    const updated = await prisma.printzOrder.update({ where: { id }, data: { statusId }, include: withStatus });
+    await controlTowerService.reportStatusChange(order.gfuOrderId, order.status.label, status.label);
+    return updated;
   }
 
   // --- Statuses ---

@@ -94,6 +94,9 @@ src/
 ├── middleware/
 │   ├── errorHandling.ts   # HttpError, asyncHandler, notFoundHandler, errorHandler
 │   └── requestLogger.ts   # Request logging middleware
+├── services/
+│   ├── OrderService.ts    # Order and status database logic
+│   └── ControlTowerService.ts # Sends status changes to the Control Tower
 ├── validation/
 │   └── schemas.ts         # Zod schemas for ids, pagination, statuses and orders
 └── types/
@@ -136,6 +139,21 @@ GET /dhl/orders?route=warehouse - PRINTZ&gfuOrderId=3
 ```
 
 DHL calculates `expectedDeliveryDate`, and a delay is the DHL status `delayed`; see the [DHL README](../dhl-service/README.md).
+
+### Confirming reception of blank items (US-040)
+
+Reception is a status change too. When the blank items arrive, the DHL shipment is moved to `delivered`:
+
+```http
+POST /dhl/orders/:id/status
+{ "statusId": 4 }
+```
+
+DHL sends that change to the Control Tower with DHL as the author.
+
+### Status changes go to the Control Tower
+
+Every PRINTZ status change (`POST /orders/:id/status`) is also sent to the Control Tower (`POST /status-changes`) with the GFU order id, the old and new status, and PRINTZ as the `author`. PRINTZ's organization id is looked up by its name, `PRINTZ`. If the Control Tower can't be reached, the status still changes and a warning is logged.
 
 Every response uses the envelope from `src/lib/apiResponse.ts`:
 
@@ -195,6 +213,8 @@ Copy `.env.example` to `.env`. `.env` is git-ignored; never commit real secrets.
 DATABASE_URL="file:./data/database.sqlite"
 PORT=4005
 NODE_ENV=development
+# Where status changes are sent
+CONTROL_TOWER_SERVICE_URL=http://localhost:4000
 ```
 
 ---
