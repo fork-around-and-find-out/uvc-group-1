@@ -48,8 +48,8 @@ the fields that are sent.
 | PATCH | `/tasks/:id` | Update a task's `orderId`, `description` or `action` |
 | GET | `/status-changes` | All status changes |
 | GET | `/status-changes/:id` | One status change |
-| POST | `/status-changes` | Record a status change: `{ "orderId": 1, "author": 2, "lastStatus": "CREATED", "newStatus": "PICKING" }` |
-| PATCH | `/status-changes/:id` | Update a status change's `orderId`, `author`, `lastStatus` or `newStatus` |
+| POST | `/status-changes` | Record a status change: `{ "orderId": 1, "author": "Warehouse", "lastStatus": "CREATED", "newStatus": "PICKING" }`. `author` is the sending organization's `name`, matched exactly (case included); the status change stores that organization's id. If it is not the order's `currentOwner`, the order's owner becomes `author` |
+| PATCH | `/status-changes/:id` | Update a status change's `orderId`, `author` (an organization name), `lastStatus` or `newStatus` |
 | GET | `/staff` | All staff members (passwords are never returned) |
 | GET | `/staff/:id` | One staff member |
 | POST | `/staff` | Create a staff member: `{ "username": "jdoe", "password": "password123", "role": "operator" }` |

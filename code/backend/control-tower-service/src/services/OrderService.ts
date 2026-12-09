@@ -54,17 +54,27 @@ export class OrderService {
     return statusChange;
   }
 
+  // The organization that reports a status change is the one handling the order now,
+  // so it becomes the order's current owner if it was not already
   async createStatusChange(input: CreateStatusChangeInput) {
-    await this.getOrderById(input.orderId);
-    await this.getOrganizationById(input.author);
-    return prisma.statusChange.create({ data: input });
+    const order = await this.getOrderById(input.orderId);
+    const { id: author } = await this.getOrganizationByName(input.author);
+    const data = { ...input, author };
+    if (order.currentOwner === author) {
+      return prisma.statusChange.create({ data });
+    }
+    const [statusChange] = await prisma.$transaction([
+      prisma.statusChange.create({ data }),
+      prisma.order.update({ where: { id: input.orderId }, data: { currentOwner: author } }),
+    ]);
+    return statusChange;
   }
 
   async updateStatusChange(id: number, input: UpdateStatusChangeInput) {
     await this.getStatusChangeById(id);
     if (input.orderId !== undefined) await this.getOrderById(input.orderId);
-    if (input.author !== undefined) await this.getOrganizationById(input.author);
-    return prisma.statusChange.update({ where: { id }, data: input });
+    const author = input.author !== undefined ? (await this.getOrganizationByName(input.author)).id : undefined;
+    return prisma.statusChange.update({ where: { id }, data: { ...input, author } });
   }
 
   // --- Organizations ---
@@ -79,12 +89,29 @@ export class OrderService {
     return organization;
   }
 
+  // Names are matched exactly, case included: "DHL", not "dhl"
+  async getOrganizationByName(name: string) {
+    const organization = await prisma.organization.findUnique({ where: { name } });
+    if (!organization) throw new HttpError(404, `Organization '${name}' not found`);
+    return organization;
+  }
+
+  // Names identify organizations to other services, so two may not share one
+  private async assertNameAvailable(name: string, exceptId?: number) {
+    const existing = await prisma.organization.findUnique({ where: { name } });
+    if (existing && existing.id !== exceptId) {
+      throw new HttpError(409, `An organization named '${name}' already exists`);
+    }
+  }
+
   async createOrganization(input: CreateOrganizationInput) {
+    await this.assertNameAvailable(input.name);
     return prisma.organization.create({ data: input });
   }
 
   async updateOrganization(id: number, input: UpdateOrganizationInput) {
     await this.getOrganizationById(id);
+    if (input.name !== undefined) await this.assertNameAvailable(input.name, id);
     return prisma.organization.update({ where: { id }, data: input });
   }
 }
