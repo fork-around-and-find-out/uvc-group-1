@@ -73,6 +73,8 @@ async function main() {
     widthMillimeters: randomInt(100, 400),
     depthMillimeters: randomInt(100, 400),
     expectedDeliveryDate: daysFromToday(daysUntilDelivery),
+    // The delivered shipment was confirmed by PRINTZ on arrival (US-040)
+    deliveredAt: shipment.statusId === 4 ? daysFromToday(daysUntilDelivery) : null,
   }));
 
   await prisma.order.createMany({ data: [...orders, ...shipments] });

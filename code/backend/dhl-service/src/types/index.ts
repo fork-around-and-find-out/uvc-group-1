@@ -11,6 +11,7 @@ export interface Order {
   expectedDeliveryDate: Date | null;
   reportedDelayDays: number;
   delayReason: string | null;
+  deliveredAt: Date | null;
 }
 
 export interface Status {

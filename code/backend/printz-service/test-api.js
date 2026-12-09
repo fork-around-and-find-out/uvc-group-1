@@ -12,7 +12,7 @@
 import 'dotenv/config';
 
 const BASE = process.env.BASE_URL || `http://localhost:${process.env.PORT || 4005}`;
-// The US-039 tests create a shipment and report a delay at DHL, so the DHL service must be running too
+// The US-039 and US-040 tests create shipments, report a delay and check deliveries at DHL, so the DHL service must be running too
 const DHL = process.env.DHL_SERVICE_URL || 'http://localhost:4004';
 
 async function request(method, path, { body, base = BASE } = {}) {
@@ -47,6 +47,11 @@ let shipmentId;
 let unknownOrderShipmentId;
 const incoming = () => request('GET', '/incoming-shipments');
 const findShipment = (list, id) => list?.find((shipment) => shipment.dhlOrderId === id);
+
+// US-040: PRINTZ confirms the blank items arrived
+let receptionShipmentId;
+let confirmed;
+const confirmReception = (id) => request('POST', `/incoming-shipments/${id}/reception`);
 
 const tests = [
   { name: 'Health check', expect: 200, fn: () => request('GET', '/health') },
@@ -172,6 +177,82 @@ const tests = [
       return shipment?.expectedDeliveryDate === '2026-12-23T00:00:00.000Z' && shipment.delayed === true;
     },
   },
+
+  // US-040, criterion 1: PRINTZ can confirm reception of an incoming blank-item shipment
+  {
+    name: 'Set up: DHL ships blank items that are on their way', expect: 201,
+    fn: async () => {
+      const created = await request('POST', '/orders', { base: DHL, body: blankItemShipment(await firstOrderId()) });
+      receptionShipmentId = created.data?.data?.id;
+      await request('POST', `/orders/${receptionShipmentId}/status`, { base: DHL, body: { statusId: 3 } });
+      return created;
+    },
+  },
+  {
+    name: 'A shipment on its way is not received yet', expect: 200,
+    fn: incoming,
+    check: (res) => {
+      const shipment = findShipment(res.data?.data, receptionShipmentId);
+      return shipment?.received === false && shipment.receivedAt === null && shipment.receivedAtCet === null;
+    },
+  },
+  {
+    name: 'PRINTZ confirms reception of the shipment', expect: 200,
+    fn: () => confirmReception(receptionShipmentId),
+    check: (res) => res.data?.data?.dhlOrderId === receptionShipmentId && res.data.data.received === true,
+    after: (res) => { confirmed = res.data?.data; },
+  },
+
+  // US-040, criterion 2: confirming sets the DHL order to "delivered" and stores a CET timestamp
+  {
+    name: 'The confirmed shipment is delivered at DHL with the time it was confirmed', expect: 200,
+    fn: () => request('GET', `/orders/${receptionShipmentId}`, { base: DHL }),
+    check: (res) => res.data?.data?.orderStatus?.label === 'delivered'
+      && Math.abs(Date.parse(res.data.data.deliveredAt) - Date.now()) < 60_000
+      && res.data.data.deliveredAt === confirmed?.receivedAt,
+  },
+  {
+    name: 'The confirmation time is also given in CET', expect: 200,
+    fn: incoming,
+    check: (res) => {
+      const shipment = findShipment(res.data?.data, receptionShipmentId);
+      const cet = new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeStyle: 'long', timeZone: 'Europe/Amsterdam' })
+        .format(new Date(confirmed?.receivedAt));
+      return shipment?.dhlStatus?.label === 'delivered' && shipment.received === true
+        && shipment.receivedAtCet === cet && /CES?T$/.test(cet);
+    },
+  },
+  {
+    name: 'The production order shows the shipment as received', expect: 200,
+    fn: async () => request('GET', `/orders/${await firstOrderId()}`),
+    check: (res) => findShipment(res.data?.data?.incomingShipments, receptionShipmentId)?.received === true,
+  },
+
+  // US-040, criterion 3: a shipment can only be confirmed once, and only while it is on its way to PRINTZ
+  {
+    name: 'Confirming the same shipment again returns 409', expect: 409,
+    fn: () => confirmReception(receptionShipmentId),
+    check: (res) => res.data?.error?.code === 'CONFLICT' && res.data.error.message.includes('already confirmed'),
+  },
+  {
+    name: 'Confirming a cancelled shipment returns 409', expect: 409,
+    fn: async () => {
+      const created = await request('POST', '/orders', { base: DHL, body: blankItemShipment(await firstOrderId()) });
+      await request('POST', `/orders/${created.data?.data?.id}/status`, { base: DHL, body: { statusId: 5 } });
+      return confirmReception(created.data?.data?.id);
+    },
+    check: (res) => res.data?.error?.message.includes('cancelled'),
+  },
+  {
+    name: 'Confirming a DHL order that is not on its way to PRINTZ returns 404', expect: 404,
+    fn: async () => {
+      const toCustomer = { ...blankItemShipment(undefined), route: 'PRINTZ - customer' };
+      const created = await request('POST', '/orders', { base: DHL, body: toCustomer });
+      return confirmReception(created.data?.data?.id);
+    },
+  },
+  { name: 'Confirming an unknown shipment returns 404', expect: 404, fn: () => confirmReception(99999) },
+  { name: 'Confirming with an invalid shipment id returns 400', expect: 400, fn: () => confirmReception('abc') },
 ];
 
 async function runTests() {

@@ -26,6 +26,8 @@ model Order {
   // Sum of all delays DHL has reported for this order, and the reason given for the latest one
   reportedDelayDays      Int      @default(0) @map("reported_delay_days")
   delayReason            String?  @map("delay_reason")
+  // When the receiver confirmed the delivery (e.g. PRINTZ confirming reception of blank items); null until then
+  deliveredAt            DateTime? @map("delivered_at")
   orderStatus            Status  @relation(fields: [statusId], references: [id])
 
   @@map("orders")

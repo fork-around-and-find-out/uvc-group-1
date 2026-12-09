@@ -75,6 +75,15 @@ const tests = [
     check: (res) => Array.isArray(res.data?.data),
   },
   {
+    name: 'POST /printz/incoming-shipments/:id/reception -> printz-service, which confirms the delivery at DHL', expect: 200,
+    fn: async () => {
+      const shipment = { ...dhlOrder, route: 'warehouse - PRINTZ', printzOrderId: 1, expectedDeliveryDate: '2026-12-20' };
+      const created = await request('POST', '/dhl/orders', { body: shipment });
+      return request('POST', `/printz/incoming-shipments/${created.data?.data?.id}/reception`);
+    },
+    check: (res) => res.data?.data?.received === true && res.data.data.dhlStatus?.label === 'delivered',
+  },
+  {
     name: 'POST /auth/register -> auth-service (body is forwarded)', expect: 201,
     fn: () => request('POST', '/auth/register', { body: { email, password } }),
     after: (res) => { token = res.data?.token; },

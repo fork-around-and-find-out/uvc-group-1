@@ -37,6 +37,12 @@ ordersRouter.post('/:id/status', asyncHandler(async (req, res) => {
   sendData(req, res, await orderService.changeOrderStatus(id, statusId));
 }));
 
+// The receiver confirms the order arrived: its status becomes 'delivered' and deliveredAt is set
+ordersRouter.post('/:id/delivery', asyncHandler(async (req, res) => {
+  const id = idSchema('Order id').parse(req.params.id);
+  sendData(req, res, await orderService.confirmDelivery(id));
+}));
+
 // DHL reports a delay: the expected delivery date moves back by delayDays
 ordersRouter.post('/:id/delay', asyncHandler(async (req, res) => {
   const id = idSchema('Order id').parse(req.params.id);

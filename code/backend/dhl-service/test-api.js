@@ -160,6 +160,34 @@ const tests = [
       return request('POST', `/orders/${created.data?.data?.id}/delay`, { body: { delayDays: 1 } });
     },
   },
+
+  // US-040: the receiver (PRINTZ) confirms delivery
+  {
+    name: 'New order has no confirmed delivery yet', expect: 200,
+    fn: () => request('GET', `/orders/${shipmentId}`),
+    check: (res) => res.data?.data?.deliveredAt === null,
+  },
+  {
+    name: 'Confirm delivery sets the status to delivered and stores the time', expect: 200,
+    fn: () => request('POST', `/orders/${shipmentId}/delivery`),
+    check: (res) => res.data?.data?.orderStatus?.label === 'delivered'
+      && Math.abs(Date.parse(res.data.data.deliveredAt) - Date.now()) < 60_000,
+  },
+  {
+    name: 'Confirming the same delivery again returns 409', expect: 409,
+    fn: () => request('POST', `/orders/${shipmentId}/delivery`),
+    check: (res) => res.data?.error?.code === 'CONFLICT' && /already confirmed on .+ CES?T$/.test(res.data.error.message),
+  },
+  {
+    name: 'Confirming delivery of a cancelled order returns 409', expect: 409,
+    fn: async () => {
+      const created = await request('POST', '/orders', { body: blankItemShipment });
+      await request('POST', `/orders/${created.data?.data?.id}/status`, { body: { statusId: 5 } });
+      return request('POST', `/orders/${created.data?.data?.id}/delivery`);
+    },
+  },
+  { name: 'Confirming delivery of an unknown order returns 404', expect: 404, fn: () => request('POST', '/orders/99999/delivery') },
+  { name: 'Confirming delivery with an invalid id returns 400', expect: 400, fn: () => request('POST', '/orders/abc/delivery') },
 ];
 
 async function runTests() {

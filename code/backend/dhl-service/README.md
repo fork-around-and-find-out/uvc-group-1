@@ -76,6 +76,7 @@ erDiagram
         date   expected_delivery_date
         int    reported_delay_days
         string delay_reason
+        date   delivered_at
     }
     STATUS {
         int    id PK
@@ -87,7 +88,7 @@ erDiagram
 
 | Table | Purpose |
 | --- | --- |
-| `orders` | A shipment for a GFU order, travelling along a route leg (e.g. `Hong Kong - warehouse`). Blank items on the `warehouse - PRINTZ` leg carry `printz_order_id`, the production order in the PRINTZ service (a reference across services, not a database relation). `expected_delivery_date` already includes every reported delay; `reported_delay_days` is their sum and `delay_reason` the reason for the latest one |
+| `orders` | A shipment for a GFU order, travelling along a route leg (e.g. `Hong Kong - warehouse`). Blank items on the `warehouse - PRINTZ` leg carry `printz_order_id`, the production order in the PRINTZ service (a reference across services, not a database relation). `expected_delivery_date` already includes every reported delay; `reported_delay_days` is their sum and `delay_reason` the reason for the latest one. `delivered_at` is when the receiver confirmed the delivery (e.g. PRINTZ confirming reception of blank items), null until then |
 | `statuses` | The lifecycle steps an order goes through; `delayDays` is the simulated time (in days) before the next step |
 
 ---
@@ -177,6 +178,7 @@ Every order is returned with its full status in `orderStatus`.
 | POST | `/orders` | Create an order; it starts at the initial status (the one with the lowest id): `{ "gfuOrderId": 42, "route": "warehouse - PRINTZ", "weightGrams": 1500, "heightMillimeters": 200, "widthMillimeters": 300, "depthMillimeters": 100 }` |
 | POST | `/orders/:id/status` | Move an order to another status: `{ "statusId": 2 }` |
 | POST | `/orders/:id/delay` | DHL reports a delay: `{ "delayDays": 3, "reason": "Storm at the hub" }` (`reason` optional). The expected delivery date moves back by `delayDays` and `reportedDelayDays` goes up by the same amount. 409 if the order has no expected delivery date |
+| POST | `/orders/:id/delivery` | The receiver confirms the order arrived (no body): the status becomes `delivered` and `deliveredAt` is set to now. 409 if the delivery was already confirmed, the order is already `delivered` or it is `cancelled` |
 | GET | `/statuses` | All statuses |
 
 ### Validation rules
@@ -311,7 +313,7 @@ The seed script creates:
 
 - **5 statuses**: `received`, `processing`, `shipped`, `delivered`, `cancelled`, with fixed ids 1–5
 - **25 orders** with GFU order ids `100001`–`100025`, each on a random route leg (`Hong Kong - warehouse`, `warehouse - PRINTZ`, `PRINTZ - customer`), a random status, random dimensions and an expected delivery date 1–14 days from today
-- **4 blank-item shipments** on `warehouse - PRINTZ` (GFU order ids `200001`–`200004`), linked to PRINTZ production orders 1–4; the one for production order 3 already has a 2-day delay
+- **4 blank-item shipments** on `warehouse - PRINTZ` (GFU order ids `200001`–`200004`), linked to PRINTZ production orders 1–4; the one for production order 3 already has a 2-day delay, and the one for production order 4 is already delivered and confirmed
 
 ---
 
