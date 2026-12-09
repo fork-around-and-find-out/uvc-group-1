@@ -1,6 +1,7 @@
 import { prisma } from '../lib/prisma.js';
 import { HttpError } from '../middleware/errorHandling.js';
 import { CreateOrderInput, PaginationQuery } from '../validation/schemas.js';
+import { controlTowerService } from './ControlTowerService.js';
 
 export class OrderService {
   // Get all orders, each with its status
@@ -37,16 +38,19 @@ export class OrderService {
     });
   }
 
-  // Change the status of an order
+  // Change the status of an order and let the Control Tower know
   async changeStatus(id: number, statusId: number) {
-    await this.getById(id);
+    const order = await this.getById(id);
     await this.checkStatusExists(statusId);
 
-    return prisma.order.update({
+    const updated = await prisma.order.update({
       where: { id: id },
       data: { statusId: statusId },
       include: { status: true },
     });
+
+    await controlTowerService.sendStatusChange(updated.gfuOrderId, order.status.label, updated.status.label);
+    return updated;
   }
 
   // Get all order statuses
