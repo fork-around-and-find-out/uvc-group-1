@@ -1,11 +1,12 @@
 import { prisma } from '../lib/prisma.js';
 import { HttpError } from '../middleware/errorHandling.js';
-import { CreateOrderInput, PaginationQuery } from '../validation/schemas.js';
+import { CreateOrderInput, OrderFilterQuery, PaginationQuery } from '../validation/schemas.js';
 
 export class OrderService {
   // Get all orders, each with its status
-  async getAll(pagination: PaginationQuery) {
+  async getAll(pagination: PaginationQuery, filter: OrderFilterQuery = {}) {
     return prisma.order.findMany({
+      where: { gfuOrderId: filter.gfuOrderId },
       include: { status: true },
       orderBy: { id: 'asc' },
       skip: pagination.offset,
