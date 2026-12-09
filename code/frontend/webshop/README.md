@@ -2,7 +2,7 @@
 
 The GIFTS-4-U webshop, built with Svelte 5 and SvelteKit (NFR16), based on the high-fidelity prototype in [products/prototype](../../../products/prototype/prototype.md).
 
-There is no backend connection yet: the pages use sample data (`src/lib/sampleData.ts`). The products match the webshop-service seed. Logging in, registering, placing an order and returning an item only show the next page for now.
+There is no backend connection yet: the pages use sample data (`src/lib/sampleData.ts`). The products match the webshop-service seed. Logging in, registering, placing an order and returning an item only show the next page for now. Up to 10,000 of a product can be ordered at once, so businesses (B2B) can order large quantities.
 
 ## Run it
 
@@ -21,7 +21,8 @@ npm run build    # production build into build/
 | --- | --- |
 | `/` | Shop: all products, filter on personalised or ready-made |
 | `/products/02-L-W-00` | A product: add your own text and colour, choose a quantity, add to cart |
-| `/cart` | Cart with the order summary and Place order |
+| `/cart` | Cart with the order summary and Go to checkout |
+| `/checkout` | Checkout: delivery address, payment method (bank transfer, credit card or Wero) and Place order |
 | `/login`, `/register` | Log in, and register as a consumer (B2C) or business (B2B) |
 | `/orders` | My orders |
 | `/orders/ORD-1842` | One order: progress, delay message, gift, shipment and summary |

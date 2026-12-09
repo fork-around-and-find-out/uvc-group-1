@@ -9,13 +9,14 @@ vi.mock('$app/state', () => ({ page }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 
 import { addToCart, cart, cartTotalCents, emptyCart, removeFromCart } from '#lib/cart.svelte.ts';
-import { orders, products } from '#lib/sampleData.ts';
+import { MAX_QUANTITY, orders, paymentMethods, products } from '#lib/sampleData.ts';
 import Layout from './routes/+layout.svelte';
 import ErrorPage from './routes/+error.svelte';
 import Shop from './routes/+page.svelte';
 import ProductPage from './routes/products/[sku]/+page.svelte';
 import { load as loadProduct } from './routes/products/[sku]/+page.ts';
 import Cart from './routes/cart/+page.svelte';
+import Checkout from './routes/checkout/+page.svelte';
 import Login from './routes/login/+page.svelte';
 import Register from './routes/register/+page.svelte';
 import MyOrders from './routes/orders/+page.svelte';
@@ -52,7 +53,29 @@ describe('Webshop pages', () => {
 		expect(html).toContain('Best mum');
 		expect(html).toContain('€36.00'); // 2 × €18.00
 		expect(html).toContain('€40.95'); // + €4.95 delivery
+		expect(html).toContain('href="/checkout"');
+	});
+
+	it('lets businesses order large quantities', () => {
+		const html = render(ProductPage, { props: { data: { product: mug } } }).body;
+		expect(MAX_QUANTITY).toBeGreaterThanOrEqual(10000);
+		expect(html).toContain(`max="${MAX_QUANTITY}"`);
+	});
+
+	it('asks for the address and payment method at checkout before the order can be placed', () => {
+		expect(render(Checkout).body).toContain('Your cart is empty');
+
+		addToCart({ product: mug, quantity: 2, text: 'Best mum', textColour: 'Pink' });
+		const html = render(Checkout).body;
+		for (const field of ['Full name', 'Street and house number', 'Postcode', 'City', 'Country']) expect(html).toContain(field);
+		for (const method of paymentMethods) expect(html).toContain(method.label);
 		expect(html).toContain('Place order');
+		expect(html).toContain('€40.95');
+
+		// Every address field and the payment method are required, so the browser won't submit without them
+		for (const name of ['name', 'street', 'postcode', 'city', 'country', 'paymentMethod']) {
+			expect(html).toMatch(new RegExp(`name="${name}"[^>]*required`));
+		}
 	});
 
 	it('renders the log in and register pages', () => {
