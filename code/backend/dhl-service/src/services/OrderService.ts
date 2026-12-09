@@ -1,6 +1,6 @@
 import { prisma } from '../lib/prisma.js';
 import { HttpError } from '../middleware/errorHandling.js';
-import type { CreateOrderInput, PaginationQuery } from '../validation/schema.js';
+import type { CreateOrderInput, OrderFilterQuery, PaginationQuery } from '../validation/schema.js';
 
 // Every order is returned with its full status (orderStatus), not just the status id
 const withStatus = { orderStatus: true } as const;
@@ -8,8 +8,9 @@ const withStatus = { orderStatus: true } as const;
 export class OrderService {
   // --- Orders ---
 
-  async getAllOrders({ limit, offset }: PaginationQuery = { offset: 0 }) {
-    return prisma.order.findMany({ include: withStatus, orderBy: { id: 'asc' }, skip: offset, take: limit });
+  // ?gfuOrderId= gives only the DHL orders for that GIFTS-4-U order
+  async getAllOrders({ limit, offset }: PaginationQuery = { offset: 0 }, { gfuOrderId }: OrderFilterQuery = {}) {
+    return prisma.order.findMany({ where: { gfuOrderId }, include: withStatus, orderBy: { id: 'asc' }, skip: offset, take: limit });
   }
 
   async getOrderById(id: number) {

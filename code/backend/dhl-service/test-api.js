@@ -70,6 +70,17 @@ const tests = [
     check: (res) => res.data?.data?.length === 2 && res.data.meta.limit === 2 && res.data.meta.offset === 1,
   },
   { name: 'Limit above maximum is rejected', expect: 400, fn: () => request('GET', '/orders?limit=1000') },
+  // US-012: every partner API can be searched by the GIFTS-4-U order number
+  {
+    name: 'Filter on a GFU order gives only its DHL orders', expect: 200,
+    fn: async () => {
+      const first = (await request('GET', '/orders?limit=1')).data?.data?.[0];
+      return request('GET', `/orders?gfuOrderId=${first?.gfuOrderId}`);
+    },
+    check: (res) => Array.isArray(res.data?.data) && res.data.data.length > 0
+      && res.data.data.every((order) => order.gfuOrderId === res.data.data[0].gfuOrderId),
+  },
+  { name: 'Invalid GFU order filter returns 400', expect: 400, fn: () => request('GET', '/orders?gfuOrderId=abc') },
   {
     name: 'Get order by id', expect: 200,
     fn: async () => request('GET', `/orders/${await firstOrderId()}`),

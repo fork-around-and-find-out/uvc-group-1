@@ -36,6 +36,14 @@ async function main() {
   const orders = await get('/orders');
   check('List orders', orders.status === 200 && Array.isArray(orders.body.data), orders);
 
+  // US-012: every partner API can be searched by the GIFTS-4-U order number
+  const gfuOrderId = orders.body.data[0].gfuOrderId;
+  const filtered = await get('/orders?gfuOrderId=' + gfuOrderId);
+  check('Filter on a GFU order', filtered.status === 200 && filtered.body.data.length === 1 && filtered.body.data[0].gfuOrderId === gfuOrderId, filtered);
+
+  const badFilter = await get('/orders?gfuOrderId=abc');
+  check('Invalid GFU order filter returns 400', badFilter.status === 400, badFilter);
+
   const order = await get('/orders/1');
   check('Get order 1', order.status === 200 && order.body.data.status, order);
 
