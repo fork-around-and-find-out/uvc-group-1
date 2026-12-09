@@ -54,10 +54,18 @@ export class OrderService {
     return statusChange;
   }
 
-  async createStatusChange(input: CreateStatusChangeInput) {
-    await this.getOrderById(input.orderId);
-    await this.getOrganizationById(input.author);
-    return prisma.statusChange.create({ data: input });
+  async createStatusChange({ delayDays, author, ...input }: CreateStatusChangeInput) {
+    const order = await this.getOrderById(input.orderId);
+    const organization = await this.getOrganizationByName(author);
+
+    if (delayDays) {
+      // New expected delivery = previous expected delivery + the delay
+      const estimatedDeliveryTime = new Date(order.estimatedDeliveryTime);
+      estimatedDeliveryTime.setDate(estimatedDeliveryTime.getDate() + delayDays);
+      await prisma.order.update({ where: { id: input.orderId }, data: { estimatedDeliveryTime } });
+    }
+
+    return prisma.statusChange.create({ data: { ...input, author: organization.id } });
   }
 
   async updateStatusChange(id: number, input: UpdateStatusChangeInput) {
@@ -75,6 +83,12 @@ export class OrderService {
 
   async getOrganizationById(id: number) {
     const organization = await prisma.organization.findUnique({ where: { id } });
+    if (!organization) throw new HttpError(404, 'Organization not found');
+    return organization;
+  }
+
+  async getOrganizationByName(name: string) {
+    const organization = await prisma.organization.findFirst({ where: { name } });
     if (!organization) throw new HttpError(404, 'Organization not found');
     return organization;
   }

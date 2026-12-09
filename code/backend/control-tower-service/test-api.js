@@ -63,6 +63,7 @@ async function main() {
   const orgId = organizations.body.data[0].id;
   const organization = await get(`/organizations/${orgId}`);
   check('Get organization', organization.status === 200 && organization.body.data.name, organization);
+  const orgName = organization.body.data.name;
 
   const unknownOrganization = await get('/organizations/999999');
   check('Unknown organization returns 404', unknownOrganization.status === 404, unknownOrganization);
@@ -145,11 +146,32 @@ async function main() {
   const updatedStatusChange = await patch(`/status-changes/${statusChangeId}`, { newStatus: statusChange.body.data.newStatus });
   check('Update status change', updatedStatusChange.status === 200, updatedStatusChange);
 
-  const unknownAuthor = await post('/status-changes', { orderId: orderId, author: 999999, lastStatus: 'CREATED', newStatus: 'PICKING' });
+  const unknownAuthor = await post('/status-changes', { orderId: orderId, author: 'Unknown organization', lastStatus: 'CREATED', newStatus: 'PICKING' });
   check('Status change by unknown author returns 404', unknownAuthor.status === 404, unknownAuthor);
 
-  const invalidStatusChange = await post('/status-changes', { orderId: orderId, author: orgId, lastStatus: 'CREATED', newStatus: '' });
+  const invalidStatusChange = await post('/status-changes', { orderId: orderId, author: orgName, lastStatus: 'CREATED', newStatus: '' });
   check('Empty new status returns 400', invalidStatusChange.status === 400, invalidStatusChange);
+
+  const negativeDelay = await post('/status-changes', { orderId: orderId, author: orgName, lastStatus: 'CREATED', newStatus: 'PICKING', delayDays: -1 });
+  check('Negative delay returns 400', negativeDelay.status === 400, negativeDelay);
+
+  const expectedDelivery = new Date(order.body.data.estimatedDeliveryTime);
+  expectedDelivery.setDate(expectedDelivery.getDate() + 2);
+  const delayed = await post('/status-changes', {
+    orderId: orderId,
+    author: orgName,
+    lastStatus: order.body.data.status,
+    newStatus: order.body.data.status,
+    delayDays: 2,
+  });
+  check('Status change with a delay', delayed.status === 201, delayed);
+
+  const delayedOrder = await get(`/orders/${orderId}`);
+  check('Delay moves the delivery time', delayedOrder.body.data.estimatedDeliveryTime === expectedDelivery.toISOString(), delayedOrder);
+
+  // Sends the original delivery time back, so the seeded data stays the same
+  const restoredOrder = await patch(`/orders/${orderId}`, { estimatedDeliveryTime: order.body.data.estimatedDeliveryTime });
+  check('Restore delivery time', restoredOrder.status === 200, restoredOrder);
 
   // --- Staff ---
   const staff = await get('/staff');
