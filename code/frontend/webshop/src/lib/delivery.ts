@@ -1,6 +1,7 @@
 // The estimated delivery time of a product at checkout (FR23, US-007), from how many are ordered and how many
 // the warehouse has. The same rules as the webshop-service's DeliveryService
 // (code/backend/webshop-service/src/services/DeliveryService.ts), without its busy periods.
+import { shortageOf } from './stock.ts';
 
 // NFR3: the standard legs, from order to delivery, take 5 working days
 export const STANDARD_WORKING_DAYS = 5;
@@ -38,10 +39,11 @@ function addWorkingDays(date: Date, days: number): Date {
 	return result;
 }
 
-// When `ordered` of a product arrive when ordered `now`, with `inStock` in the warehouse.
-// Unknown stock (null) counts as too few, so the webshop never promises a date it can't keep (US-007).
+// When `ordered` of a product arrive when ordered `now`, with `inStock` in the warehouse. Too few is decided like on the
+// product page (shortageOf), but unknown stock (null) counts as too few here, so the webshop never promises a date it
+// can't keep (US-007).
 export function estimateDelivery(ordered: number, inStock: number | null, now = new Date()): DeliveryEstimate {
-	const includesRestock = inStock === null || inStock < ordered;
+	const includesRestock = inStock === null || shortageOf(inStock, ordered) !== null;
 	const orderDate = calendarDateInCet(now);
 	const legsStart = includesRestock ? addDays(orderDate, RESTOCK_DAYS) : orderDate;
 	return { date: addWorkingDays(legsStart, STANDARD_WORKING_DAYS), includesRestock };

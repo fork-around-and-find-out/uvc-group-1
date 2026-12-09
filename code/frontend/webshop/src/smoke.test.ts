@@ -16,6 +16,8 @@ import ErrorPage from './routes/+error.svelte';
 import Shop from './routes/+page.svelte';
 import { load as loadShop } from './routes/+page.ts';
 import ProductPage from './routes/products/[sku]/+page.svelte';
+import RestockNote from '#lib/components/RestockNote.svelte';
+import { shortageOf } from '#lib/stock.ts';
 import { load as loadProduct } from './routes/products/[sku]/+page.ts';
 import Cart from './routes/cart/+page.svelte';
 import Checkout from './routes/checkout/+page.svelte';
@@ -76,7 +78,7 @@ describe('Webshop pages', () => {
 
 	it('lets businesses order large quantities', () => {
 		const html = render(ProductPage, { props: { data: { product: mug, quantity: 0 } } }).body;
-		expect(MAX_QUANTITY).toBeGreaterThanOrEqual(10000);
+		expect(MAX_QUANTITY).toBe(100000);
 		expect(html).toContain(`max="${MAX_QUANTITY}"`);
 	});
 
@@ -142,6 +144,91 @@ describe('Webshop pages', () => {
 		const html = render(Layout, { props: { children } }).body;
 		expect(html).toContain('Cart (3)');
 		expect(html).toContain('page content');
+	});
+});
+
+describe('Ordering more than the warehouse has', () => {
+	// The note on a product page, for what the warehouse has and the quantity the customer chose
+	const noteFor = (inStock: number | null, ordered: number | null, inCart = 0) =>
+		render(RestockNote, { props: { inStock, ordered, inCart } }).body.replace(/<!--.*?-->/g, '').replace(/\s+/g, ' ').trim();
+
+	it('knows when the warehouse has too few for the quantity ordered', () => {
+		expect(shortageOf(0, 1)).toBe('out of stock');
+		expect(shortageOf(0, null)).toBe('out of stock');
+		expect(shortageOf(5, 10)).toBe('too few');
+		expect(shortageOf(5, 6)).toBe('too few');
+		// Enough, or an empty quantity field
+		expect(shortageOf(5, 5)).toBeNull();
+		expect(shortageOf(5, 1)).toBeNull();
+		expect(shortageOf(5, null)).toBeNull();
+		// Nothing to say when the warehouse didn't answer
+		expect(shortageOf(null, 10)).toBeNull();
+	});
+
+	it('counts what is already in the cart, as the checkout does', () => {
+		// 62 in stock, 50 already in the cart
+		expect(shortageOf(62, 20, 50)).toBe('too few');
+		expect(shortageOf(62, 12, 50)).toBeNull();
+		// The cart alone is already more than the warehouse has, also while the quantity field is empty
+		expect(shortageOf(62, null, 70)).toBe('too few');
+	});
+
+	it('reassures the customer that an out-of-stock product can still be ordered', () => {
+		expect(noteFor(0, 1)).toContain(
+			'Out of stock right now, but you can still order it. We’ll restock it for you, so it will take a little longer to arrive.'
+		);
+	});
+
+	it('tells the customer that an order of more than the warehouse has takes a little longer', () => {
+		expect(noteFor(5, 10)).toContain(
+			'We have 5 in stock, so we’ll restock the rest for you. Your order will take a little longer to arrive.'
+		);
+		expect(noteFor(1200, 6000)).toContain('We have 1,200 in stock');
+	});
+
+	it('mentions what is already in the cart when that makes it too many', () => {
+		expect(noteFor(62, 20, 50)).toContain(
+			'We have 62 in stock and there are already 50 in your cart, so we’ll restock the rest for you. Your order will take a little longer to arrive.'
+		);
+		expect(noteFor(62, 12, 50)).toBe('');
+	});
+
+	it('points to the checkout for the delivery date', () => {
+		for (const note of [noteFor(0, 1), noteFor(5, 10), noteFor(62, 20, 50)]) {
+			expect(note).toMatch(/You’ll see the delivery date at checkout\.<\/p>$/);
+		}
+	});
+
+	it('says nothing when the warehouse has enough, or its stock is unknown', () => {
+		expect(noteFor(5, 5)).toBe('');
+		expect(noteFor(40000, 1)).toBe('');
+		expect(noteFor(null, 10)).toBe('');
+	});
+
+	it('shows the note on the product page, under the quantity', () => {
+		const outOfStock = render(ProductPage, { props: { data: { product: bossMug, quantity: 0 } } }).body;
+		expect(outOfStock).toContain('you can still order it');
+		expect(outOfStock).toMatch(/aria-describedby="restock-note"/);
+		expect(outOfStock).toContain('id="restock-note"');
+		// Still possible to add to the cart
+		expect(outOfStock).toContain('Add to cart');
+
+		for (const quantity of [40000, null]) {
+			const html = render(ProductPage, { props: { data: { product: bossMug, quantity } } }).body;
+			expect(html).not.toContain('restock-note');
+		}
+	});
+
+	it('counts the ones already in the cart on the product page', () => {
+		addToCart({ product: bossMug, quantity: 62, text: '', textColour: 'Black' });
+		// One more than the warehouse's 62
+		const html = render(ProductPage, { props: { data: { product: bossMug, quantity: 62 } } }).body;
+		expect(html).toContain('there are already 62 in your cart');
+		expect(html).toMatch(/aria-describedby="restock-note"/);
+		// Another product in the cart doesn't count
+		emptyCart();
+		addToCart({ product: mug, quantity: 500, text: 'Best mum', textColour: 'Pink' });
+		expect(render(ProductPage, { props: { data: { product: bossMug, quantity: 62 } } }).body).not.toContain('restock-note');
 	});
 });
 
