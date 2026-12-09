@@ -134,8 +134,14 @@ services:
     environment:
       DATABASE_URL: file:/data/database.sqlite
       PORT: 4005
+      # Incoming shipments of blank items are read from DHL directly on the compose network, not through the gateway
+      DHL_SERVICE_URL: http://dhl-service:4004
       # Replaces all statuses and orders with the sample data on every start; set to "false" to keep your data
       SEED_DATABASE: "true"
+    # Start once DHL is ready, so the first lookups of incoming shipments don't fail
+    depends_on:
+      dhl-service:
+        condition: service_healthy
     volumes:
       - printz-data:/data
     healthcheck: *healthcheck

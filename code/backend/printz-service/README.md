@@ -123,6 +123,30 @@ GET /health
 → { "status": "ok", "service": "printz-service", "environment": "development" }
 ```
 
+### Incoming blank items (US-039)
+
+The DHL service owns the shipments; PRINTZ reads them from `GET $DHL_SERVICE_URL/orders?route=warehouse - PRINTZ` and only keeps the ones linked to a production order (`printzOrderId`).
+
+| Method | Route | Description |
+| --- | --- | --- |
+| GET | `/incoming-shipments` | Every shipment of blank items on its way from the warehouse, with its `productionOrder` (or `null` if PRINTZ doesn't know that order), latest `dhlStatus` and `expectedDeliveryDate`. 503 if the DHL service is unavailable |
+| GET | `/orders/:id` | The production order, now with `incomingShipments`: the shipments on their way to it, or `null` if the DHL service is unavailable |
+
+A delay reported to DHL (`POST /orders/:id/delay` on the DHL service) is already included in `expectedDeliveryDate`, and the shipment shows `delayed: true`, `reportedDelayDays` and `delayReason`:
+
+```json
+{
+  "dhlOrderId": 29,
+  "printzOrderId": 3,
+  "dhlStatus": { "id": 3, "label": "shipped", "description": "Order has left the warehouse", "delayDays": 30 },
+  "expectedDeliveryDate": "2026-12-13T00:00:00.000Z",
+  "delayed": true,
+  "reportedDelayDays": 2,
+  "delayReason": "Traffic jam on the A58",
+  "productionOrder": { "id": 3, "gfuOrderId": 3, "statusId": 3, "status": { "id": 3, "label": "Quality check", "description": "The print is being checked for defects", "delay": 0 } }
+}
+```
+
 Every response uses the envelope from `src/lib/apiResponse.ts`:
 
 ```json
@@ -149,6 +173,7 @@ Errors replace `data` with `error`:
 | --- | --- | --- |
 | 400 | `VALIDATION_ERROR` | Request failed Zod validation or the body is not valid JSON |
 | 404 | `NOT_FOUND` | Route or resource does not exist |
+| 503 | `SERVICE_UNAVAILABLE` | The DHL service could not be reached (`GET /incoming-shipments`) |
 | 500 | `INTERNAL_ERROR` | Unexpected server or database error (details are logged, not sent) |
 
 Throw `new HttpError(status, message)` from a route wrapped in `asyncHandler` to send any other error.
@@ -168,7 +193,7 @@ npm run prisma:generate  # Regenerate Prisma client after schema changes
 npm run prisma:studio    # Open Prisma Studio GUI
 npm run type-check       # TypeScript check without building
 npm run lint             # ESLint
-npm run test:api         # Smoke-test the API against a running server
+npm run test:api         # Smoke-test the API against a running server (the US-039 tests also need the DHL service running)
 ```
 
 ---
@@ -181,13 +206,14 @@ Copy `.env.example` to `.env`. `.env` is git-ignored; never commit real secrets.
 DATABASE_URL="file:./data/database.sqlite"
 PORT=4005
 NODE_ENV=development
+DHL_SERVICE_URL=http://localhost:4004
 ```
 
 ---
 
 ## Sample Data
 
-The seed script creates 6 statuses with fixed ids (1 Received, 2 Printing, 3 Quality check, 4 Delayed with a delay of 2, 5 Ready for pickup, 6 Picked up) and 6 orders (webshop order ids 1–6), each in a different status.
+The seed script creates 6 statuses with fixed ids (1 Received, 2 Printing, 3 Quality check, 4 Delayed with a delay of 2, 5 Ready for pickup, 6 Picked up) and 6 orders with fixed ids 1–6 (webshop order ids 1–6), each in a different status. The DHL seed links its blank-item shipments to production orders 1–4.
 
 ---
 

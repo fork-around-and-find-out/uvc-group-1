@@ -1,15 +1,28 @@
 import { prisma } from '../lib/prisma.js';
 import { HttpError } from '../middleware/errorHandling.js';
-import type { CreateOrderInput, PaginationQuery } from '../validation/schema.js';
+import type { CreateOrderInput, OrderFilterQuery, PaginationQuery, ReportDelayInput } from '../validation/schema.js';
 
 // Every order is returned with its full status (orderStatus), not just the status id
 const withStatus = { orderStatus: true } as const;
 
+// Calendar days in UTC, so the time of day stays the same
+const addDays = (date: Date, days: number) => {
+  const result = new Date(date);
+  result.setUTCDate(result.getUTCDate() + days);
+  return result;
+};
+
 export class OrderService {
   // --- Orders ---
 
-  async getAllOrders({ limit, offset }: PaginationQuery = { offset: 0 }) {
-    return prisma.order.findMany({ include: withStatus, orderBy: { id: 'asc' }, skip: offset, take: limit });
+  async getAllOrders({ limit, offset }: PaginationQuery = { offset: 0 }, { route, printzOrderId }: OrderFilterQuery = {}) {
+    return prisma.order.findMany({
+      where: { route, printzOrderId },
+      include: withStatus,
+      orderBy: { id: 'asc' },
+      skip: offset,
+      take: limit,
+    });
   }
 
   async getOrderById(id: number) {
@@ -24,6 +37,23 @@ export class OrderService {
     if (!initialStatus) throw new HttpError(409, 'No statuses exist yet, so the order cannot be created');
     return prisma.order.create({
       data: { ...input, statusId: initialStatus.id },
+      include: withStatus,
+    });
+  }
+
+  // A delay pushes the expected delivery date back by the reported days (new date = previous date + delay)
+  async reportDelay(id: number, { delayDays, reason }: ReportDelayInput) {
+    const order = await this.getOrderById(id);
+    if (!order.expectedDeliveryDate) {
+      throw new HttpError(409, 'The order has no expected delivery date yet, so a delay cannot be added to it');
+    }
+    return prisma.order.update({
+      where: { id },
+      data: {
+        expectedDeliveryDate: addDays(order.expectedDeliveryDate, delayDays),
+        reportedDelayDays: { increment: delayDays },
+        delayReason: reason ?? null,
+      },
       include: withStatus,
     });
   }

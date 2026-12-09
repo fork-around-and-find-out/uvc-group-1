@@ -39,6 +39,14 @@ const newOrder = {
   depthMillimeters: 100,
 };
 
+// US-039: blank items from the warehouse to PRINTZ, linked to a production order
+const blankItemShipment = {
+  ...newOrder,
+  printzOrderId: 1,
+  expectedDeliveryDate: '2026-12-20',
+};
+let shipmentId;
+
 const tests = [
   {
     name: 'Health check', expect: 200,
@@ -103,6 +111,55 @@ const tests = [
     name: 'Change status without statusId returns 400', expect: 400,
     fn: async () => request('POST', `/orders/${await firstOrderId()}/status`, { body: {} }),
   },
+
+  // US-039: blank items on their way to PRINTZ
+  {
+    name: 'Create blank-item shipment linked to a production order', expect: 201,
+    fn: () => request('POST', '/orders', { body: blankItemShipment }),
+    check: (res) => res.data?.data?.printzOrderId === 1
+      && res.data.data.expectedDeliveryDate === '2026-12-20T00:00:00.000Z'
+      && res.data.data.reportedDelayDays === 0 && res.data.data.delayReason === null,
+    after: (res) => { shipmentId = res.data?.data?.id; },
+  },
+  {
+    name: 'Create order with an invalid expected delivery date returns 400', expect: 400,
+    fn: () => request('POST', '/orders', { body: { ...blankItemShipment, expectedDeliveryDate: 'not a date' } }),
+  },
+  {
+    name: 'Filter orders by route and production order', expect: 200,
+    fn: () => request('GET', `/orders?route=${encodeURIComponent('warehouse - PRINTZ')}&printzOrderId=1`),
+    check: (res) => res.data?.data?.some((order) => order.id === shipmentId)
+      && res.data.data.every((order) => order.route === 'warehouse - PRINTZ' && order.printzOrderId === 1),
+  },
+  { name: 'Invalid printzOrderId filter returns 400', expect: 400, fn: () => request('GET', '/orders?printzOrderId=abc') },
+  {
+    name: 'Delay moves the expected delivery date back', expect: 200,
+    fn: () => request('POST', `/orders/${shipmentId}/delay`, { body: { delayDays: 3, reason: 'Storm at the hub' } }),
+    check: (res) => res.data?.data?.expectedDeliveryDate === '2026-12-23T00:00:00.000Z'
+      && res.data.data.reportedDelayDays === 3 && res.data.data.delayReason === 'Storm at the hub',
+  },
+  {
+    name: 'A second delay adds to the new date and the total delay', expect: 200,
+    fn: () => request('POST', `/orders/${shipmentId}/delay`, { body: { delayDays: 2 } }),
+    check: (res) => res.data?.data?.expectedDeliveryDate === '2026-12-25T00:00:00.000Z'
+      && res.data.data.reportedDelayDays === 5 && res.data.data.delayReason === null,
+  },
+  {
+    name: 'Delay of 0 days returns 400', expect: 400,
+    fn: () => request('POST', `/orders/${shipmentId}/delay`, { body: { delayDays: 0 } }),
+  },
+  {
+    name: 'Delay without delayDays returns 400', expect: 400,
+    fn: () => request('POST', `/orders/${shipmentId}/delay`, { body: {} }),
+  },
+  { name: 'Delay of unknown order returns 404', expect: 404, fn: () => request('POST', '/orders/99999/delay', { body: { delayDays: 1 } }) },
+  {
+    name: 'Delay of an order without expected delivery date returns 409', expect: 409,
+    fn: async () => {
+      const created = await request('POST', '/orders', { body: newOrder });
+      return request('POST', `/orders/${created.data?.data?.id}/delay`, { body: { delayDays: 1 } });
+    },
+  },
 ];
 
 async function runTests() {
@@ -117,6 +174,7 @@ async function runTests() {
       if (!ok) failed++;
       console.log(`${ok ? 'OK  ' : 'FAIL'} ${test.name} (got ${result.status}, expected ${test.expect})`);
       if (!ok) console.log(`     ${JSON.stringify(result.data)}`);
+      test.after?.(result);
     } catch (error) {
       console.log(`\nConnection error: ${error.cause?.code || error.message}`);
       console.log(`Make sure the server is running at ${BASE} (npm run dev)\n`);

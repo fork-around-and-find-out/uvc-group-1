@@ -20,6 +20,15 @@ const routes = ["Hong Kong - warehouse", "warehouse - PRINTZ", "PRINTZ - custome
 
 const ORDER_COUNT = 25;
 
+// Blank items on their way from the warehouse to PRINTZ, each linked to a seeded PRINTZ production order (ids 1-4)
+const BLANK_ITEMS_ROUTE = "warehouse - PRINTZ";
+const blankItemShipments = [
+  { printzOrderId: 1, statusId: 1, daysUntilDelivery: 3, reportedDelayDays: 0, delayReason: null },
+  { printzOrderId: 2, statusId: 3, daysUntilDelivery: 1, reportedDelayDays: 0, delayReason: null },
+  { printzOrderId: 3, statusId: 3, daysUntilDelivery: 4, reportedDelayDays: 2, delayReason: "Traffic jam on the A58" },
+  { printzOrderId: 4, statusId: 4, daysUntilDelivery: 0, reportedDelayDays: 0, delayReason: null },
+];
+
 function pick<T>(arr: T[]): T {
   return arr[Math.floor(Math.random() * arr.length)];
 }
@@ -27,6 +36,14 @@ function pick<T>(arr: T[]): T {
 // Random whole number between min and max, both inclusive
 function randomInt(min: number, max: number): number {
   return min + Math.floor(Math.random() * (max - min + 1));
+}
+
+// Today at midnight UTC plus the given number of days
+function daysFromToday(days: number): Date {
+  const date = new Date();
+  date.setUTCHours(0, 0, 0, 0);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date;
 }
 
 async function main() {
@@ -44,11 +61,23 @@ async function main() {
     heightMillimeters: randomInt(10, 1000), // 1 – 100 cm
     widthMillimeters: randomInt(10, 1000),
     depthMillimeters: randomInt(10, 1000),
+    expectedDeliveryDate: daysFromToday(randomInt(1, 14)),
   }));
 
-  await prisma.order.createMany({ data: orders });
+  const shipments = blankItemShipments.map(({ daysUntilDelivery, ...shipment }, i) => ({
+    ...shipment,
+    gfuOrderId: 200000 + i + 1,
+    route: BLANK_ITEMS_ROUTE,
+    weightGrams: randomInt(500, 5000),
+    heightMillimeters: randomInt(100, 400),
+    widthMillimeters: randomInt(100, 400),
+    depthMillimeters: randomInt(100, 400),
+    expectedDeliveryDate: daysFromToday(daysUntilDelivery),
+  }));
 
-  console.log(`Seeded ${statuses.length} statuses and ${orders.length} orders`);
+  await prisma.order.createMany({ data: [...orders, ...shipments] });
+
+  console.log(`Seeded ${statuses.length} statuses, ${orders.length} orders and ${shipments.length} blank-item shipments to PRINTZ`);
 }
 
 main()

@@ -70,6 +70,11 @@ const tests = [
   },
   { name: 'Path that only starts with a prefix is not forwarded', expect: 404, fn: () => request('GET', '/dhlx') },
   {
+    name: 'GET /printz/incoming-shipments -> printz-service, which reads DHL', expect: 200,
+    fn: () => request('GET', '/printz/incoming-shipments'),
+    check: (res) => Array.isArray(res.data?.data),
+  },
+  {
     name: 'POST /auth/register -> auth-service (body is forwarded)', expect: 201,
     fn: () => request('POST', '/auth/register', { body: { email, password } }),
     after: (res) => { token = res.data?.token; },

@@ -1,6 +1,7 @@
 import { prisma } from '../lib/prisma.js';
 import { HttpError } from '../middleware/errorHandling.js';
 import type { CreateOrderInput, PaginationQuery } from '../validation/schemas.js';
+import { shipmentService } from './ShipmentService.js';
 
 // Every order is returned with its full status, not just the statusId
 const withStatus = { status: true } as const;
@@ -16,6 +17,13 @@ export class OrderService {
     const order = await prisma.printzOrder.findUnique({ where: { id }, include: withStatus });
     if (!order) throw new HttpError(404, 'Order not found');
     return order;
+  }
+
+  // The order with the blank items on their way to it, so a delay reported by DHL shows on the production order.
+  // incomingShipments is null when the DHL service can't be reached.
+  async getOrderWithIncomingShipments(id: number) {
+    const order = await this.getOrderById(id);
+    return { ...order, incomingShipments: await shipmentService.getIncomingShipmentsForOrder(id) };
   }
 
   // New orders start at the initial status: the one with the lowest id ('Received' in the seed)
