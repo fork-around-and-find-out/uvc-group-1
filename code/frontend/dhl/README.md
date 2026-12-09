@@ -2,21 +2,32 @@
 
 The DHL shipment portal, built with Svelte 5 and SvelteKit (NFR16), in DHL's own colours.
 
-There is no backend connection yet: the page uses sample data (`src/lib/sampleData.ts`). Routes, statuses, weights and dimensions follow the dhl-service. Two things are not in the dhl-service:
+The orders come from the [dhl-service](../../backend/dhl-service), through the API gateway (`GET /dhl/orders`). The page only shows the orders DHL still has: received, being processed or shipped, not delivered or cancelled. When the dhl-service can't be reached, the page still opens, empty, and says so.
 
 - **International** is worked out from the route: only "Hong Kong - warehouse" crosses a border.
-- **Fragile** is only in the sample data for now; the dhl-service needs a field for it before the frontend can be connected.
+- **Fragile** is the order's `fragile` field in the dhl-service.
 
 ## Run it
+
+Start the backend first, so there are orders to show:
+
+```bash
+cd code/backend
+docker compose up -d   # the API gateway on http://localhost:3000, with the dhl-service behind it
+```
+
+Then the frontend:
 
 ```bash
 cd code/frontend/dhl
 npm install
 npm run dev      # http://localhost:5176
-npm test         # smoke tests: the page renders, the tags and filters are right
+npm test         # smoke tests: the page renders, the tags and filters are right, loading from the backend works
 npm run check    # type check
 npm run build    # production build into build/
 ```
+
+The frontend calls the gateway at `http://localhost:3000`. To use another address, set `VITE_API_URL`, e.g. `VITE_API_URL=http://localhost:3001 npm run dev`.
 
 ## Page
 
@@ -28,9 +39,11 @@ npm run build    # production build into build/
 
 ```text
 src/
-  routes/            +page.svelte is the orders page; +layout.svelte is the DHL header
+  routes/            +page.ts loads the orders from the backend, +page.svelte is the orders page;
+                     +layout.svelte is the DHL header
   lib/components/    Pill (status and tag label) and FilterChips
-  lib/sampleData.ts  the sample orders, and the filter and format functions
+  lib/api.ts         the request to the dhl-service, through the API gateway
+  lib/dhl.ts         the DhlOrder type, and the filter and format functions
   app.css            the styles in DHL's colours
   smoke.test.ts      the smoke tests
 ```

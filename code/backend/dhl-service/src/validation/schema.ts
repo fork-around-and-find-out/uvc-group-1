@@ -22,6 +22,8 @@ export const createOrderInputSchema = z.object({
   heightMillimeters: z.number().int("Height must be a whole number of millimeters").min(1, "Setting the height is mandatory"),
   widthMillimeters: z.number().int("Width must be a whole number of millimeters").min(1, "Setting the width is mandatory"),
   depthMillimeters: z.number().int("Depth must be a whole number of millimeters").min(1, "Setting the depth is mandatory"),
+  // Optional, so callers that don't know about it (e.g. the warehouse) keep working; not fragile by default
+  fragile: z.boolean({ invalid_type_error: "Fragile must be true or false" }).optional(),
 });
 
 // Body of POST /orders/:id/status
@@ -36,6 +38,7 @@ export const updateOrderInputSchema = z.object({
   heightMillimeters: z.number().int().min(1).optional(),
   widthMillimeters: z.number().int().min(1).optional(),
   depthMillimeters: z.number().int().min(1).optional(),
+  fragile: z.boolean().optional(),
 });
 
 export const createStatusInputSchema = z.object({
