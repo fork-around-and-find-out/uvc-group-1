@@ -5,7 +5,8 @@ HZ 2026/2027 UVC Team One's project for GIFTS-4-U: a supply chain platform that 
 ## Getting started
 
 1. Read [ISSUES_CREATION.md](ISSUES_CREATION.md) before opening issues.
-2. To run the backend, see [code/backend/README.md](code/backend/README.md).
+2. To run everything (the backends in Docker and every frontend) with one command, start Docker Desktop and run `npm run dev` in `code/frontend`. See [code/frontend/README.md](code/frontend/README.md).
+3. To run only the backend, see [code/backend/README.md](code/backend/README.md).
 
 ## Folders
 
@@ -42,4 +43,4 @@ See [products/products.md](products/products.md) for the list of analysis/design
 ## Code
 
 - [code/backend/](code/backend/) — the microservice backend: one service per organisation (control tower, webshop, warehouse, Hong Kong, PRINTZ, DHL), an auth service, and an API gateway that is the single entry point for every client. See [code/backend/README.md](code/backend/README.md) for how to run it.
-- [code/frontend/](code/frontend/) — empty; add your frontend here.
+- [code/frontend/](code/frontend/) — one Svelte frontend per organisation. `npm run dev` there starts the backends and every frontend at once. See [code/frontend/README.md](code/frontend/README.md).
