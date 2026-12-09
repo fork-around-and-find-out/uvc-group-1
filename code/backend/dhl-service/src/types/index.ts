@@ -7,11 +7,9 @@ export interface Order {
   heightMillimeters: number;
   widthMillimeters: number;
   depthMillimeters: number;
-  printzOrderId: number | null;
+  pickupDate: Date | null;
+  // Not stored: calculated on every read (src/lib/expectedDelivery.ts)
   expectedDeliveryDate: Date | null;
-  reportedDelayDays: number;
-  delayReason: string | null;
-  deliveredAt: Date | null;
 }
 
 export interface Status {

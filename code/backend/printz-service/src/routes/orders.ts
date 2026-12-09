@@ -20,7 +20,7 @@ ordersRouter.get('/', asyncHandler(async (req, res) => {
 
 ordersRouter.get('/:id', asyncHandler(async (req, res) => {
   const id = idSchema('Order id').parse(req.params.id);
-  sendData(req, res, await orderService.getOrderWithIncomingShipments(id));
+  sendData(req, res, await orderService.getOrderById(id));
 }));
 
 ordersRouter.post('/', asyncHandler(async (req, res) => {

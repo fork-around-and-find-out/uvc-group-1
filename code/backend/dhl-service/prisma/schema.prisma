@@ -19,15 +19,8 @@ model Order {
   heightMillimeters      Int @map("height_millimeters")
   widthMillimeters       Int @map("width_millimeters")
   depthMillimeters       Int @map("depth_millimeters")
-  // Production order id in the PRINTZ service, for blank items shipped to PRINTZ: a reference across services, not a database relation
-  printzOrderId          Int?     @map("printz_order_id")
-  // When DHL expects to deliver; every reported delay pushes it back
-  expectedDeliveryDate   DateTime? @map("expected_delivery_date")
-  // Sum of all delays DHL has reported for this order, and the reason given for the latest one
-  reportedDelayDays      Int      @default(0) @map("reported_delay_days")
-  delayReason            String?  @map("delay_reason")
-  // When the receiver confirmed the delivery (e.g. PRINTZ confirming reception of blank items); null until then
-  deliveredAt            DateTime? @map("delivered_at")
+  // When DHL picked up the order; the expected delivery date is calculated from it (src/lib/expectedDelivery.ts)
+  pickupDate             DateTime? @map("pickup_date")
   orderStatus            Status  @relation(fields: [statusId], references: [id])
 
   @@map("orders")

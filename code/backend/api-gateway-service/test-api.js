@@ -51,6 +51,13 @@ const dhlOrder = {
   depthMillimeters: 100,
 };
 
+// US-039: a PRINTZ production order and the DHL shipment of its blank items share the GFU order id
+let productionOrder;
+const blankItemsFor = (gfuOrderId) =>
+  request('GET', `/dhl/orders?route=${encodeURIComponent('warehouse - PRINTZ')}&gfuOrderId=${gfuOrderId}`);
+const delayedStatusId = async () =>
+  (await request('GET', '/dhl/statuses')).data?.data?.find((status) => status.label === 'delayed')?.id;
+
 const tests = [
   { name: 'Health check', expect: 200, fn: () => request('GET', '/health') },
   ...services.map(({ name, prefix }) => ({
@@ -70,18 +77,42 @@ const tests = [
   },
   { name: 'Path that only starts with a prefix is not forwarded', expect: 404, fn: () => request('GET', '/dhlx') },
   {
-    name: 'GET /printz/incoming-shipments -> printz-service, which reads DHL', expect: 200,
-    fn: () => request('GET', '/printz/incoming-shipments'),
-    check: (res) => Array.isArray(res.data?.data),
+    name: 'US-039: a production order shows its blank-item shipment with DHL status and expected delivery date', expect: 200,
+    fn: async () => {
+      productionOrder = (await request('GET', '/printz/orders?limit=1')).data?.data?.[0];
+      await request('POST', '/dhl/orders', { body: { ...dhlOrder, gfuOrderId: productionOrder?.gfuOrderId, pickupDate: '2026-12-20' } });
+      return blankItemsFor(productionOrder?.gfuOrderId);
+    },
+    check: (res) => res.data?.data?.some((shipment) => shipment.gfuOrderId === productionOrder.gfuOrderId
+      && typeof shipment.orderStatus?.label === 'string'
+      && shipment.expectedDeliveryDate === '2026-12-21T00:00:00.000Z'),
   },
   {
-    name: 'POST /printz/incoming-shipments/:id/reception -> printz-service, which confirms the delivery at DHL', expect: 200,
+    name: 'US-039: a delay from DHL moves the expected delivery date of the production order', expect: 200,
     fn: async () => {
-      const shipment = { ...dhlOrder, route: 'warehouse - PRINTZ', printzOrderId: 1, expectedDeliveryDate: '2026-12-20' };
-      const created = await request('POST', '/dhl/orders', { body: shipment });
-      return request('POST', `/printz/incoming-shipments/${created.data?.data?.id}/reception`);
+      const shipment = (await blankItemsFor(productionOrder?.gfuOrderId)).data?.data
+        ?.find((order) => order.pickupDate === '2026-12-20T00:00:00.000Z');
+      await request('POST', `/dhl/orders/${shipment?.id}/status`, { body: { statusId: await delayedStatusId() } });
+      return blankItemsFor(productionOrder?.gfuOrderId);
     },
-    check: (res) => res.data?.data?.received === true && res.data.data.dhlStatus?.label === 'delivered',
+    check: (res) => res.data?.data?.some((shipment) => shipment.orderStatus?.label === 'delayed'
+      && shipment.expectedDeliveryDate === '2026-12-23T00:00:00.000Z'),
+  },
+  {
+    name: 'A DHL status change is sent to the Control Tower with DHL as the author', expect: 200,
+    fn: async () => {
+      // The DHL order uses the id of a Control Tower order as its GFU order id
+      const controlTowerOrder = (await request('GET', '/control-tower/orders?limit=1')).data?.data?.[0];
+      const shipment = (await request('POST', '/dhl/orders', { body: { ...dhlOrder, gfuOrderId: controlTowerOrder?.id } })).data?.data;
+      await request('POST', `/dhl/orders/${shipment?.id}/status`, { body: { statusId: await delayedStatusId() } });
+      const dhl = (await request('GET', '/control-tower/organizations')).data?.data?.find((org) => org.name === 'DHL');
+      const res = await request('GET', '/control-tower/status-changes');
+      return { ...res, expected: { orderId: controlTowerOrder?.id, author: dhl?.id, lastStatus: shipment?.orderStatus?.label } };
+    },
+    check: (res) => res.data?.data?.some((change) => change.orderId === res.expected.orderId
+      && change.author === res.expected.author
+      && change.lastStatus === res.expected.lastStatus
+      && change.newStatus === 'delayed'),
   },
   {
     name: 'POST /auth/register -> auth-service (body is forwarded)', expect: 201,

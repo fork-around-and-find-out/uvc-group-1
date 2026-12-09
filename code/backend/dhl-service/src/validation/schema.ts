@@ -13,10 +13,10 @@ export const paginationQuerySchema = z.object({
   offset: z.coerce.number().int().min(0, 'Offset cannot be negative').default(0),
 });
 
-// GET /orders filters, e.g. ?route=warehouse - PRINTZ&printzOrderId=3 for the blank items of one production order
+// GET /orders filters, e.g. ?route=warehouse - PRINTZ&gfuOrderId=3 for the blank items on their way to PRINTZ for GFU order 3
 export const orderFilterQuerySchema = z.object({
   route: z.string().trim().min(1, 'Route cannot be empty').optional(),
-  printzOrderId: idSchema('PRINTZ order id').optional(),
+  gfuOrderId: idSchema('GFU order id').optional(),
 });
 
 // Order validation schemas
@@ -28,16 +28,8 @@ export const createOrderInputSchema = z.object({
   heightMillimeters: z.number().int("Height must be a whole number of millimeters").min(1, "Setting the height is mandatory"),
   widthMillimeters: z.number().int("Width must be a whole number of millimeters").min(1, "Setting the width is mandatory"),
   depthMillimeters: z.number().int("Depth must be a whole number of millimeters").min(1, "Setting the depth is mandatory"),
-  // Only for blank items going to PRINTZ: the production order they are for
-  printzOrderId: z.number().int("PRINTZ order id must be a whole number").min(1, "PRINTZ order id must be a positive whole number").optional(),
-  // ISO date, e.g. "2026-12-20"
-  expectedDeliveryDate: z.coerce.date({ invalid_type_error: "Expected delivery date must be a valid date" }).optional(),
-});
-
-// Body of POST /orders/:id/delay: DHL reports that the delivery will be this many days later
-export const reportDelayInputSchema = z.object({
-  delayDays: z.number({ required_error: "Setting the delay is mandatory" }).int("Delay must be a whole number of days").min(1, "Delay must be at least 1 day"),
-  reason: z.string().trim().min(1, "Reason cannot be empty").optional(),
+  // Only when DHL already picked the order up; otherwise it is set on the first move to 'shipped'. ISO date, e.g. "2026-12-20"
+  pickupDate: z.coerce.date({ invalid_type_error: "Pickup date must be a valid date" }).optional(),
 });
 
 // Body of POST /orders/:id/status
@@ -74,4 +66,3 @@ export type UpdateStatusInput = z.infer<typeof updateStatusInputSchema>;
 export type ChangeOrderStatusInput = z.infer<typeof changeOrderStatusInputSchema>;
 export type PaginationQuery = z.infer<typeof paginationQuerySchema>;
 export type OrderFilterQuery = z.infer<typeof orderFilterQuerySchema>;
-export type ReportDelayInput = z.infer<typeof reportDelayInputSchema>;
