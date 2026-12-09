@@ -1,18 +1,20 @@
 // Smoke tests: every page renders without crashing and shows its main parts.
 import { createRawSnippet } from 'svelte';
 import { render } from 'svelte/server';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // The pages use SvelteKit's `page` (current URL) and `goto` (navigation); in the tests we fake them
 const page = vi.hoisted(() => ({ url: new URL('http://localhost/'), status: 404, error: { message: 'Not found' } }));
 vi.mock('$app/state', () => ({ page }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 
+import { API_URL, STOCK_TIMEOUT_MS } from '#lib/api.ts';
 import { addToCart, cart, cartTotalCents, emptyCart, removeFromCart } from '#lib/cart.svelte.ts';
-import { MAX_QUANTITY, orders, paymentMethods, products } from '#lib/sampleData.ts';
+import { MAX_QUANTITY, orders, paymentMethods, type Product } from '#lib/sampleData.ts';
 import Layout from './routes/+layout.svelte';
 import ErrorPage from './routes/+error.svelte';
 import Shop from './routes/+page.svelte';
+import { load as loadShop } from './routes/+page.ts';
 import ProductPage from './routes/products/[sku]/+page.svelte';
 import { load as loadProduct } from './routes/products/[sku]/+page.ts';
 import Cart from './routes/cart/+page.svelte';
@@ -25,22 +27,38 @@ import OrderPage from './routes/orders/[id]/+page.svelte';
 import ReturnPage from './routes/orders/[id]/return/+page.svelte';
 import ReturnConfirmation from './routes/orders/[id]/return/confirmation/+page.svelte';
 
-const mug = products.find((p) => p.sku === '02-L-W-00')!;
+// Products as the webshop-service returns them (from its seed): a blank to personalise and two ready-made designs
+const mug: Product = { sku: '02-L-W-00', title: 'Mug · Large · White', summary: 'A 330 ml ceramic mug printed with your own text, colours and image.', priceCents: 1800, customizable: true };
+const teddyBear: Product = { sku: '01-S-P-01', title: '"Best Friends Forever" teddy bear', summary: 'A pink teddy bear in a ready-made "Best Friends Forever" shirt.', priceCents: 1700, customizable: false };
+const bossMug: Product = { sku: '02-L-W-01', title: '"Best Boss" mug', summary: 'A white 330 ml mug with a ready-made "Best Boss" print.', priceCents: 1600, customizable: false };
+const products = [mug, teddyBear, bossMug];
+
 const delayedOrder = orders.find((o) => o.id === 'ORD-1842')!;
 const deliveredOrder = orders.find((o) => o.id === 'ORD-5530')!;
 
 beforeEach(() => emptyCart());
 
 describe('Webshop pages', () => {
-	it('renders the shop with all products', () => {
-		const html = render(Shop).body;
+	it('renders the shop with all products and their stock', () => {
+		const quantities = { ...Object.fromEntries(products.map((p) => [p.sku, 0])), '02-L-W-00': 40000, '01-S-P-01': null };
+		const html = render(Shop, { props: { data: { products, quantities, loadFailed: false } } }).body;
 		expect(html).toContain('Shop');
 		for (const product of products) expect(html).toContain(product.sku);
+		expect(html).toContain('40,000 in stock');
+		expect(html).toContain('Out of stock');
+		expect(html).not.toMatch(/>0 in stock</);
+		expect(html).toContain('Stock unknown');
 	});
 
-	it('renders a product page with the personalisation form', () => {
-		const html = render(ProductPage, { props: { data: { product: mug } } }).body;
+	it('tells the customer when the products could not be loaded', () => {
+		const html = render(Shop, { props: { data: { products: [], quantities: {}, loadFailed: true } } }).body;
+		expect(html).toContain('We couldn’t load the products');
+	});
+
+	it('renders a product page with its stock and the personalisation form', () => {
+		const html = render(ProductPage, { props: { data: { product: mug, quantity: 40000 } } }).body;
 		expect(html).toContain('Mug · Large · White');
+		expect(html).toContain('40,000 in stock');
 		expect(html).toContain('Your text');
 		expect(html).toContain('Add to cart');
 	});
@@ -57,7 +75,7 @@ describe('Webshop pages', () => {
 	});
 
 	it('lets businesses order large quantities', () => {
-		const html = render(ProductPage, { props: { data: { product: mug } } }).body;
+		const html = render(ProductPage, { props: { data: { product: mug, quantity: 0 } } }).body;
 		expect(MAX_QUANTITY).toBeGreaterThanOrEqual(10000);
 		expect(html).toContain(`max="${MAX_QUANTITY}"`);
 	});
@@ -127,13 +145,145 @@ describe('Webshop pages', () => {
 	});
 });
 
-describe('Unknown products and orders', () => {
-	it('gives a 404 for a product that does not exist', () => {
-		expect(() => loadProduct({ params: { sku: 'NOPE' } } as Parameters<typeof loadProduct>[0])).toThrow(
-			expect.objectContaining({ status: 404 })
-		);
+// A fake fetch that stands in for the API gateway: each path (e.g. '/warehouse/stock') gets its own answer,
+// any other path a 404, like the services give for something they don't have
+function fakeGateway(answers: Record<string, (init?: RequestInit) => Response | Promise<Response>>) {
+	return vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+		const answer = answers[String(input).slice(API_URL.length)];
+		return answer ? answer(init) : Response.json({ error: { code: 'NOT_FOUND' } }, { status: 404 });
+	});
+}
+const answerWith = (data: unknown) => () => Response.json({ meta: {}, data });
+const answerStatus = (status: number) => () => Response.json({ error: { message: 'Failed' } }, { status });
+const unreachable = () => {
+	throw new TypeError('Failed to fetch');
+};
+// Never answers; like a real fetch it gives up when the request is cancelled (e.g. by its time limit)
+const noAnswer = (init?: RequestInit) =>
+	new Promise<Response>((_, reject) => init?.signal?.addEventListener('abort', () => reject(init.signal?.reason)));
+
+// Stands in for the warehouse requests' time limit (AbortSignal.timeout), so a test can make it run out
+// straight away instead of waiting for it; fake timers don't reach AbortSignal.timeout
+function fakeStockTimeLimit() {
+	const controller = new AbortController();
+	const timeLimit = { ms: 0, runOut: () => controller.abort(new DOMException('The operation timed out', 'TimeoutError')) };
+	vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+		timeLimit.ms = ms;
+		return controller.signal;
+	});
+	return timeLimit;
+}
+
+// What the warehouse has: only the mug of all the webshop's products, and an item the webshop doesn't sell
+const warehouseStock = [
+	{ sku: '02-L-W-00', quantity: 40000, threshold: 10000 },
+	{ sku: 'WH-ITEM-001', quantity: 25, threshold: 10 }
+];
+
+const loadShopWith = (fetch: typeof globalThis.fetch) => loadShop({ fetch } as unknown as Parameters<typeof loadShop>[0]);
+// Runs the product page's load for /products/<sku>
+const loadSku = (sku: string, fetch: typeof globalThis.fetch) =>
+	loadProduct({ params: { sku }, fetch } as unknown as Parameters<typeof loadProduct>[0]);
+
+describe('Loading from the backend', () => {
+	// The loads log what went wrong; keep that out of the test output
+	beforeEach(() => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+	});
+	afterEach(() => vi.restoreAllMocks());
+
+	describe('the shop', () => {
+		it('gets the products from the webshop-service and their stock from the warehouse', async () => {
+			const fetch = fakeGateway({ '/webshop/products': answerWith(products), '/warehouse/stock': answerWith(warehouseStock) });
+			const data = await loadShopWith(fetch);
+			expect(fetch).toHaveBeenCalledWith(`${API_URL}/webshop/products`);
+			expect(fetch).toHaveBeenCalledWith(`${API_URL}/warehouse/stock`, { signal: expect.any(AbortSignal) });
+			expect(data.products).toEqual(products);
+			expect(data.loadFailed).toBe(false);
+			expect(data.quantities['02-L-W-00']).toBe(40000);
+		});
+
+		it('gives a product the warehouse does not list a quantity of 0', async () => {
+			const fetch = fakeGateway({ '/webshop/products': answerWith(products), '/warehouse/stock': answerWith(warehouseStock) });
+			const { quantities } = await loadShopWith(fetch);
+			expect(quantities['01-S-P-01']).toBe(0);
+			expect(Object.keys(quantities)).toHaveLength(products.length);
+		});
+
+		it('shows the stock as unknown when the warehouse cannot be reached', async () => {
+			for (const warehouse of [answerStatus(502), unreachable]) {
+				const fetch = fakeGateway({ '/webshop/products': answerWith(products), '/warehouse/stock': warehouse });
+				const data = await loadShopWith(fetch);
+				expect(data.products).toEqual(products);
+				expect(Object.values(data.quantities).every((quantity) => quantity === null)).toBe(true);
+			}
+		});
+
+		it('shows the stock as unknown when the warehouse does not answer in time', async () => {
+			const timeLimit = fakeStockTimeLimit();
+			const fetch = fakeGateway({ '/webshop/products': answerWith(products), '/warehouse/stock': noAnswer });
+			const loading = loadShopWith(fetch);
+			timeLimit.runOut();
+			const data = await loading;
+			expect(timeLimit.ms).toBe(STOCK_TIMEOUT_MS);
+			expect(data.products).toEqual(products);
+			expect(Object.values(data.quantities).every((quantity) => quantity === null)).toBe(true);
+		});
+
+		it('still opens when the products cannot be loaded', async () => {
+			for (const webshop of [answerStatus(502), unreachable]) {
+				const fetch = fakeGateway({ '/webshop/products': webshop, '/warehouse/stock': answerWith(warehouseStock) });
+				expect(await loadShopWith(fetch)).toEqual({ products: [], quantities: {}, loadFailed: true });
+			}
+		});
 	});
 
+	describe('a product page', () => {
+		it('gets the product from the webshop-service and its stock from the warehouse', async () => {
+			const fetch = fakeGateway({
+				'/webshop/products/02-L-W-00': answerWith(mug),
+				'/warehouse/stock/02-L-W-00': answerWith(warehouseStock[0])
+			});
+			expect(await loadSku('02-L-W-00', fetch)).toEqual({ product: mug, quantity: 40000 });
+		});
+
+		it('gives a product the warehouse does not list a quantity of 0', async () => {
+			const fetch = fakeGateway({ '/webshop/products/02-L-W-00': answerWith(mug) });
+			expect(await loadSku('02-L-W-00', fetch)).toEqual({ product: mug, quantity: 0 });
+		});
+
+		it('shows the stock as unknown when the warehouse cannot be reached', async () => {
+			for (const warehouse of [answerStatus(502), unreachable]) {
+				const fetch = fakeGateway({ '/webshop/products/02-L-W-00': answerWith(mug), '/warehouse/stock/02-L-W-00': warehouse });
+				expect(await loadSku('02-L-W-00', fetch)).toEqual({ product: mug, quantity: null });
+			}
+		});
+
+		it('shows the stock as unknown when the warehouse does not answer in time', async () => {
+			const timeLimit = fakeStockTimeLimit();
+			const fetch = fakeGateway({ '/webshop/products/02-L-W-00': answerWith(mug), '/warehouse/stock/02-L-W-00': noAnswer });
+			const loading = loadSku('02-L-W-00', fetch);
+			timeLimit.runOut();
+			expect(await loading).toEqual({ product: mug, quantity: null });
+			expect(timeLimit.ms).toBe(STOCK_TIMEOUT_MS);
+		});
+
+		it('shows the error page when the product cannot be loaded', async () => {
+			for (const webshop of [answerStatus(502), unreachable]) {
+				const fetch = fakeGateway({ '/webshop/products/02-L-W-00': webshop, '/warehouse/stock/02-L-W-00': answerWith(warehouseStock[0]) });
+				await expect(loadSku('02-L-W-00', fetch)).rejects.toMatchObject({ status: 503 });
+			}
+		});
+
+		it('gives a 404 for a product that does not exist or a SKU that is not valid', async () => {
+			// The webshop-service answers 404 for 99-X-X-99 (fakeGateway's default) and 400 for NOPE
+			await expect(loadSku('99-X-X-99', fakeGateway({}))).rejects.toMatchObject({ status: 404 });
+			await expect(loadSku('NOPE', fakeGateway({ '/webshop/products/NOPE': answerStatus(400) }))).rejects.toMatchObject({ status: 404 });
+		});
+	});
+});
+
+describe('Unknown orders', () => {
 	it('gives a 404 for an order that does not exist', () => {
 		expect(() => loadOrder({ params: { id: 'ORD-0000' } } as Parameters<typeof loadOrder>[0])).toThrow(
 			expect.objectContaining({ status: 404 })
@@ -144,7 +294,7 @@ describe('Unknown products and orders', () => {
 describe('Cart', () => {
 	it('adds, totals and removes items', () => {
 		addToCart({ product: mug, quantity: 2, text: 'Hi', textColour: 'Black' });
-		addToCart({ product: products.find((p) => p.sku === '02-L-W-01')!, quantity: 1, text: '', textColour: 'Black' });
+		addToCart({ product: bossMug, quantity: 1, text: '', textColour: 'Black' });
 		expect(cart.length).toBe(2);
 		expect(cartTotalCents()).toBe(2 * 1800 + 1600);
 

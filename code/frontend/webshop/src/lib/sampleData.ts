@@ -1,6 +1,5 @@
-// Sample data for the webshop. The products match the webshop-service seed (code/backend/webshop-service),
-// the orders come from the high-fidelity prototype (products/prototype).
-// There is no backend connection yet: every page reads its data from this file.
+// Sample data for the webshop: the orders come from the high-fidelity prototype (products/prototype).
+// The shop and product pages get their products from the backend (src/lib/api.ts); the order pages still read this file.
 
 export interface Product {
 	sku: string;
@@ -44,21 +43,6 @@ export const paymentMethods = [
 	{ value: 'bank-transfer', label: 'Bank transfer' },
 	{ value: 'credit-card', label: 'Credit card' },
 	{ value: 'wero', label: 'Wero' }
-];
-
-export const products: Product[] = [
-	{ sku: '01-S-P-00', title: 'Teddy bear · Small · Pink', summary: 'A soft teddy bear in a shirt printed with your own text and colours.', priceCents: 1500, customizable: true },
-	{ sku: '02-L-W-00', title: 'Mug · Large · White', summary: 'A 330 ml ceramic mug printed with your own text, colours and image.', priceCents: 1800, customizable: true },
-	{ sku: '02-L-B-00', title: 'Mug · Large · Black', summary: 'A 330 ml ceramic mug printed with your own text, colours and image.', priceCents: 1800, customizable: true },
-	{ sku: '03-M-W-00', title: 'Shirt · Medium · White', summary: 'A cotton shirt printed with your own text, colours and image.', priceCents: 2200, customizable: true },
-	{ sku: '03-L-W-00', title: 'Shirt · Large · White', summary: 'A cotton shirt printed with your own text, colours and image.', priceCents: 2200, customizable: true },
-	{ sku: '03-M-B-00', title: 'Shirt · Medium · Black', summary: 'A cotton shirt printed with your own text, colours and image.', priceCents: 2200, customizable: true },
-	{ sku: '03-M-P-00', title: 'Shirt · Medium · Pink', summary: 'A cotton shirt printed with your own text, colours and image.', priceCents: 2200, customizable: true },
-	{ sku: '06-M-W-00', title: 'Cushion · Medium · White', summary: 'A soft cushion printed with your own text, colours and image.', priceCents: 2500, customizable: true },
-	{ sku: '06-M-B-00', title: 'Cushion · Medium · Blue', summary: 'A soft cushion printed with your own text, colours and image.', priceCents: 2500, customizable: true },
-	{ sku: '01-S-P-01', title: '"Best Friends Forever" teddy bear', summary: 'A pink teddy bear in a ready-made "Best Friends Forever" shirt.', priceCents: 1700, customizable: false },
-	{ sku: '02-L-W-01', title: '"Best Boss" mug', summary: 'A white 330 ml mug with a ready-made "Best Boss" print.', priceCents: 1600, customizable: false },
-	{ sku: '03-M-B-01', title: '"Give Me Chocolate" shirt', summary: 'A black shirt with a ready-made "Give Me Chocolate" print.', priceCents: 2000, customizable: false }
 ];
 
 export const orders: Order[] = [

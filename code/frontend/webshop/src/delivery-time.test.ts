@@ -9,13 +9,14 @@ vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 import { API_URL, STOCK_TIMEOUT_MS } from '#lib/api.ts';
 import { addToCart, cart, cartQuantityOf, changeQuantity, emptyCart } from '#lib/cart.svelte.ts';
 import { RESTOCK_DAYS, STANDARD_WORKING_DAYS, estimateDelivery, formatDeliveryDate } from '#lib/delivery.ts';
-import { MAX_QUANTITY, products } from '#lib/sampleData.ts';
+import { MAX_QUANTITY, type Product } from '#lib/sampleData.ts';
 import Checkout from './routes/checkout/+page.svelte';
 import { load as loadCheckout } from './routes/checkout/+page.ts';
 import ProductPage from './routes/products/[sku]/+page.svelte';
 
-const mug = products.find((p) => p.sku === '02-L-W-00')!;
-const teddyBear = products.find((p) => p.sku === '01-S-P-01')!;
+// Products as the webshop-service returns them (from its seed)
+const mug: Product = { sku: '02-L-W-00', title: 'Mug · Large · White', summary: 'A 330 ml ceramic mug printed with your own text, colours and image.', priceCents: 1800, customizable: true };
+const teddyBear: Product = { sku: '01-S-P-01', title: '"Best Friends Forever" teddy bear', summary: 'A pink teddy bear in a ready-made "Best Friends Forever" shirt.', priceCents: 1700, customizable: false };
 
 // Wednesday 9 December 2026, noon in CET
 const WEDNESDAY = new Date('2026-12-09T12:00:00+01:00');
@@ -225,8 +226,9 @@ describe('The checkout page', () => {
 });
 
 describe('The product page', () => {
-	it('does not show a delivery time', () => {
-		const html = render(ProductPage, { props: { data: { product: mug } } }).body;
+	it('does not show a delivery time, only the stock', () => {
+		const html = render(ProductPage, { props: { data: { product: mug, quantity: 40 } } }).body;
+		expect(html).toContain('40 in stock');
 		expect(html).not.toMatch(/deliver/i);
 	});
 });

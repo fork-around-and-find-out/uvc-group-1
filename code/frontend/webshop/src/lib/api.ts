@@ -1,6 +1,7 @@
 // Talks to the backend. Every request goes through the API gateway (code/backend/api-gateway-service),
-// which sends each prefix on to its service: GET /warehouse/stock → warehouse-service GET /stock.
-// The same helpers as on feature/135-webshop-stock-level, so the two branches fit together.
+// which sends each prefix on to its service: GET /webshop/products → webshop-service GET /products,
+// GET /warehouse/stock → warehouse-service GET /stock.
+import type { Product } from './sampleData.ts';
 
 // Set VITE_API_URL (e.g. in a .env file) to use a gateway somewhere else
 export const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
@@ -10,6 +11,21 @@ async function readData<T>(response: Response): Promise<T> {
 	if (!response.ok) throw new Error(`The API gateway answered ${response.status}`);
 	const body: { data: T } = await response.json();
 	return body.data;
+}
+
+// The products table of the webshop-service.
+// Each product also carries its stock level and delivery time; the webshop doesn't use those: it reads the stock
+// from the warehouse, and the checkout estimates the delivery time itself (src/lib/delivery.ts).
+export async function getProducts(fetchFn: typeof fetch = fetch): Promise<Product[]> {
+	return readData(await fetchFn(`${API_URL}/webshop/products`));
+}
+
+// One product, or null when the webshop-service has no product with this SKU
+export async function getProduct(sku: string, fetchFn: typeof fetch = fetch): Promise<Product | null> {
+	const response = await fetchFn(`${API_URL}/webshop/products/${encodeURIComponent(sku)}`);
+	// 404: no such product; 400: not even a valid SKU (e.g. /products/abc)
+	if (response.status === 404 || response.status === 400) return null;
+	return readData(response);
 }
 
 // A warehouse that hasn't answered after this long counts as not answering, so the pages don't wait for it.
@@ -32,6 +48,14 @@ export async function getStockQuantities(fetchFn: typeof fetch = fetch): Promise
 	const levels: StockLevel[] = await readData(await askWarehouse(fetchFn, '/stock'));
 	const quantities = new Map(levels.map((level) => [level.sku, level.quantity]));
 	return (sku) => quantities.get(sku) ?? 0;
+}
+
+// How many of one SKU the warehouse has; 0 when the warehouse doesn't list it
+export async function getStockQuantity(sku: string, fetchFn: typeof fetch = fetch): Promise<number> {
+	const response = await askWarehouse(fetchFn, `/stock/${encodeURIComponent(sku)}`);
+	if (response.status === 404) return 0;
+	const level: StockLevel = await readData(response);
+	return level.quantity;
 }
 
 // When the warehouse doesn't answer (it can't be reached, gives an error or takes too long) the stock is
