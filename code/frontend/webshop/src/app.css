@@ -69,6 +69,7 @@ h1 { margin: 0 0 8px; font-size: 28px; }
 .product-card:hover { text-decoration: none; border-color: var(--accent); }
 .product-card h3 { margin: 0; font-size: 16px; }
 .product-card .muted { flex: 1; }
+.product-card .options { color: var(--muted); font-size: 13px; }
 .price { font-weight: 600; }
 .preview {
   display: grid;
@@ -120,6 +121,13 @@ textarea { min-height: 96px; }
 .radio:has(input:checked) { background: var(--accent-soft); }
 .choice { display: flex; gap: 16px; margin: 0; padding: 0; border: none; }
 .fields { display: flex; flex-direction: column; gap: 16px; }
+.field { display: flex; flex-direction: column; gap: 6px; }
+.letter-count { color: var(--muted); font-size: 13px; font-weight: 400; }
+
+/* Fields still to fill in, highlighted after trying to add the product to the cart */
+.field.missing input, .field.missing select { border-color: var(--danger); background: var(--danger-soft); }
+.field-error, .form-error { color: var(--danger); font-size: 14px; font-weight: 500; }
+.form-error { margin: 0; }
 .narrow { max-width: 440px; }
 .actions { display: flex; gap: 16px; align-items: center; }
 
