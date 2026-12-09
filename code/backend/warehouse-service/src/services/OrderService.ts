@@ -150,9 +150,9 @@ export class OrderService {
       include: { status: true },
     });
 
-    await this.sendStatusChange(updated.gfuOrderId, order.status.label, updated.status.label);
+    await this.sendStatusChange(updated.id, order.status.label, updated.status.label);
     if (delayDays > 0) {
-      await this.addDelay(updated.gfuOrderId, delayDays);
+      await this.addDelay(updated.id, delayDays);
     }
     return updated;
   }
@@ -188,45 +188,35 @@ export class OrderService {
     }
   }
 
-  // Only logs a warning when it fails, so the warehouse keeps working without the Control Tower
-  private async sendStatusChange(gfuOrderId: number, lastStatus: string, newStatus: string) {
-    try {
-      const res = await fetch(`${CONTROL_TOWER_SERVICE_URL}/status-changes`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ orderId: gfuOrderId, author: WAREHOUSE_ORGANIZATION, lastStatus, newStatus }),
-      });
-      if (!res.ok) {
-        console.warn(`Control Tower rejected the status change of order ${gfuOrderId} (${res.status})`);
-      }
-    } catch {
-      console.warn(`Could not reach the Control Tower at ${CONTROL_TOWER_SERVICE_URL}`);
+  private async sendStatusChange(orderId: number, lastStatus: string, newStatus: string) {
+    const res = await fetch(`${CONTROL_TOWER_SERVICE_URL}/status-changes`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ orderId, author: WAREHOUSE_ORGANIZATION, lastStatus, newStatus }),
+    });
+    if (!res.ok) {
+      throw new Error(`Control Tower rejected the status change of order ${orderId} (${res.status})`);
     }
   }
 
   // Adds the delay to the order's expected delivery date in the Control Tower
-  private async addDelay(gfuOrderId: number, delayDays: number) {
-    try {
-      const orderRes = await fetch(`${CONTROL_TOWER_SERVICE_URL}/orders/${gfuOrderId}`);
-      if (!orderRes.ok) {
-        console.warn(`Control Tower could not find order ${gfuOrderId} to add the delay to (${orderRes.status})`);
-        return;
-      }
+  private async addDelay(orderId: number, delayDays: number) {
+    const orderRes = await fetch(`${CONTROL_TOWER_SERVICE_URL}/orders/${orderId}`);
+    if (!orderRes.ok) {
+      throw new Error(`Control Tower could not find order ${orderId} to add the delay to (${orderRes.status})`);
+    }
 
-      const body = await orderRes.json() as { data: { estimatedDeliveryTime: string } };
-      const deliveryDate = new Date(body.data.estimatedDeliveryTime);
-      deliveryDate.setDate(deliveryDate.getDate() + delayDays);
+    const body = await orderRes.json() as { data: { estimatedDeliveryTime: string } };
+    const deliveryDate = new Date(body.data.estimatedDeliveryTime);
+    deliveryDate.setDate(deliveryDate.getDate() + delayDays);
 
-      const res = await fetch(`${CONTROL_TOWER_SERVICE_URL}/orders/${gfuOrderId}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ estimatedDeliveryTime: deliveryDate.toISOString() }),
-      });
-      if (!res.ok) {
-        console.warn(`Control Tower rejected the delay of order ${gfuOrderId} (${res.status})`);
-      }
-    } catch {
-      console.warn(`Could not reach the Control Tower at ${CONTROL_TOWER_SERVICE_URL}`);
+    const res = await fetch(`${CONTROL_TOWER_SERVICE_URL}/orders/${orderId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ estimatedDeliveryTime: deliveryDate.toISOString() }),
+    });
+    if (!res.ok) {
+      throw new Error(`Control Tower rejected the delay of order ${orderId} (${res.status})`);
     }
   }
 }
