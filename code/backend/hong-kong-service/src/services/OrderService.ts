@@ -4,7 +4,6 @@ import { CreateOrderInput, OrderFilterQuery, PaginationQuery } from '../validati
 
 export class OrderService {
   // Get all orders, each with its status
-  // ?gfuOrderId= gives only the order for that GIFTS-4-U order
   async getAll(pagination: PaginationQuery, filter: OrderFilterQuery = {}) {
     return prisma.order.findMany({
       where: { gfuOrderId: filter.gfuOrderId },

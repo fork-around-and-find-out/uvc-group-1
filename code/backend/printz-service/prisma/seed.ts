@@ -26,8 +26,6 @@ async function main() {
     ],
   });
 
-  // One production order per product of a customer order. GFU orders 1-3 and their SKUs match the webshop seed,
-  // so each production order links to a real customer order and product (US-012)
   await prisma.printzOrder.createMany({
     data: [
       { gfuOrderId: 1, sku: '02-L-W-00', statusId: 1 },

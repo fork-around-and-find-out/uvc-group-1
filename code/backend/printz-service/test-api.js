@@ -71,7 +71,6 @@ const tests = [
   },
   { name: 'Create order without gfuOrderId returns 400', expect: 400, fn: () => request('POST', '/orders', { body: { sku: '02-L-W-00' } }) },
   { name: 'Create order without SKU returns 400', expect: 400, fn: () => request('POST', '/orders', { body: { gfuOrderId: 42 } }) },
-  // US-012, criterion 1: a production order shows its GFU order number and SKU, with a link to the customer order
   {
     name: 'Production order shows its GFU order, SKU and a link to the customer order', expect: 200,
     fn: async () => request('GET', `/orders/${await firstOrderId()}`),

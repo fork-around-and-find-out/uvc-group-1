@@ -26,7 +26,6 @@ export const updateStatusInputSchema = z.object({
   delay: z.number().int().min(0, 'Delay cannot be negative').optional(),
 });
 
-// GET /orders?gfuOrderId=… lists the production orders of one customer order
 export const orderFilterQuerySchema = z.object({
   gfuOrderId: idSchema('GFU order id').optional(),
 });

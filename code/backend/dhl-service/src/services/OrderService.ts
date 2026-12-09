@@ -8,7 +8,6 @@ const withStatus = { orderStatus: true } as const;
 export class OrderService {
   // --- Orders ---
 
-  // ?gfuOrderId= gives only the DHL orders for that GIFTS-4-U order
   async getAllOrders({ limit, offset }: PaginationQuery = { offset: 0 }, { gfuOrderId }: OrderFilterQuery = {}) {
     return prisma.order.findMany({ where: { gfuOrderId }, include: withStatus, orderBy: { id: 'asc' }, skip: offset, take: limit });
   }

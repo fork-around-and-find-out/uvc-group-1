@@ -1,6 +1,3 @@
--- US-012 (#145): every production order records the SKU it prints, so it can be traced to its customer order and product.
--- Existing rows get a placeholder SKU, so the migration also runs on a database that already has orders.
-
 -- RedefineTables
 PRAGMA defer_foreign_keys=ON;
 PRAGMA foreign_keys=OFF;

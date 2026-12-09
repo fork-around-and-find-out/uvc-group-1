@@ -5,8 +5,6 @@ import type { CreateOrderInput, OrderFilterQuery, PaginationQuery } from '../val
 // Every order is returned with its full status, not just the statusId
 const withStatus = { status: true } as const;
 
-// US-012: every production order links to its customer order in the webshop (through the API gateway),
-// so it can be traced from the customer to PRINTZ and back
 const withCustomerOrderLink = <T extends { gfuOrderId: number }>(order: T) => ({
   ...order,
   customerOrderUrl: `/webshop/orders/${order.gfuOrderId}`,
@@ -15,7 +13,6 @@ const withCustomerOrderLink = <T extends { gfuOrderId: number }>(order: T) => ({
 export class OrderService {
   // --- Orders ---
 
-  // ?gfuOrderId= gives only the production orders of that customer order
   async getAllOrders({ limit, offset }: PaginationQuery = { offset: 0 }, { gfuOrderId }: OrderFilterQuery = {}) {
     const orders = await prisma.printzOrder.findMany({
       where: { gfuOrderId },

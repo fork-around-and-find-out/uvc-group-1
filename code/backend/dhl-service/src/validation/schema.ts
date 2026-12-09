@@ -13,11 +13,9 @@ export const paginationQuerySchema = z.object({
   offset: z.coerce.number().int().min(0, 'Offset cannot be negative').default(0),
 });
 
-// GET /orders?gfuOrderId=… gives only the orders for one GIFTS-4-U order (US-012: every partner carries the GFU order id)
 export const orderFilterQuerySchema = z.object({
   gfuOrderId: idSchema('GFU order id').optional(),
 });
-
 
 // Order validation schemas
 // New orders always start at the initial status, so no status is given

@@ -43,9 +43,6 @@ export class OrderService {
     return order;
   }
 
-  // US-012: the order with all of its production orders at PRINTZ, each with its SKU and current PRINTZ status.
-  // They are read live, so a status update at PRINTZ shows on the right customer order straight away.
-  // productionOrders is null when PRINTZ can't be reached; the order itself is still shown.
   async getWithProductionOrders(id: number) {
     const order = await this.getById(id);
     return { ...order, productionOrders: await printzService.getProductionOrders(order.id) };
