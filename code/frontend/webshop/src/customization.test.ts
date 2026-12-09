@@ -11,8 +11,9 @@ import {
 	contrastRatio,
 	customizableIdOf,
 	customizableProducts,
-	letterColoursOn,
+	isLowContrast,
 	missingFields,
+	readableLetterColoursOn,
 	sizesOf,
 	stockOverview,
 	variantFor,
@@ -50,17 +51,28 @@ describe('Customizable products', () => {
 		expect(sizesOf(productCalled('teddy-bear'))).toEqual(['Small']);
 	});
 
-	it('only offers letter colours that can be read on the product', () => {
-		expect(letterColoursOn('White')).toEqual(['Black', 'Blue', 'Pink']);
-		// Light blue instead of blue on a black mug or shirt
-		expect(letterColoursOn('Black')).toEqual(['White', 'Light blue']);
-		expect(letterColoursOn('Pink')).toEqual(['White']);
-		expect(letterColoursOn('Blue')).toEqual(['White']);
-		// Before a colour is chosen, every letter colour can be picked
-		expect(letterColoursOn('')).toEqual(LETTER_COLOURS);
+	it('knows which letter colours may be hard to read on the product', () => {
+		// Blue on a black mug or shirt; light blue can be read well
+		expect(isLowContrast('Black', 'Blue')).toBe(true);
+		expect(isLowContrast('Black', 'Light blue')).toBe(false);
+		expect(isLowContrast('White', 'Light blue')).toBe(true);
+		expect(isLowContrast('Pink', 'Black')).toBe(true);
+		// The same colour as the product can't be seen at all
+		expect(isLowContrast('White', 'White')).toBe(true);
+		// Nothing to warn about while a colour isn't chosen yet, or for a colour without a known shade
+		expect(isLowContrast('', 'Blue')).toBe(false);
+		expect(isLowContrast('Black', '')).toBe(false);
+		expect(isLowContrast('Gold', 'Blue')).toBe(false);
 	});
 
-	it('measures contrast like WCAG, and every combination it offers has enough of it', () => {
+	it('suggests the letter colours that can be read well on the product', () => {
+		expect(readableLetterColoursOn('White')).toEqual(['Black', 'Blue', 'Pink']);
+		expect(readableLetterColoursOn('Black')).toEqual(['White', 'Light blue']);
+		expect(readableLetterColoursOn('Pink')).toEqual(['White']);
+		expect(readableLetterColoursOn('Blue')).toEqual(['White']);
+	});
+
+	it('measures contrast like WCAG, and warns below 4.5 : 1', () => {
 		expect(contrastRatio('#000000', '#FFFFFF')).toBeCloseTo(21);
 		expect(contrastRatio('#FFFFFF', '#000000')).toBeCloseTo(21);
 		expect(contrastRatio('#1565C0', '#1565C0')).toBe(1);
@@ -68,8 +80,9 @@ describe('Customizable products', () => {
 		expect(contrastRatio(COLOUR_SHADES.Blue, COLOUR_SHADES.Black)).toBeLessThan(MIN_CONTRAST);
 
 		for (const colour of customizable.flatMap((p) => coloursOf(p))) {
-			for (const letters of letterColoursOn(colour)) {
-				expect(contrastRatio(COLOUR_SHADES[letters], COLOUR_SHADES[colour])).toBeGreaterThanOrEqual(MIN_CONTRAST);
+			for (const letters of LETTER_COLOURS) {
+				const enough = contrastRatio(COLOUR_SHADES[letters], COLOUR_SHADES[colour]) >= MIN_CONTRAST;
+				expect(isLowContrast(colour, letters), `${letters} on ${colour}`).toBe(!enough);
 			}
 		}
 	});
@@ -93,9 +106,11 @@ describe('Customizable products', () => {
 
 		// Something the product doesn't offer counts as missing too
 		expect(missingFields(shirt, { ...complete, size: 'Small' })).toEqual(['size', 'colour']);
-		// No large shirt in black, and pink letters can't be read on black
-		expect(missingFields(shirt, { ...complete, colour: 'Black' })).toEqual(['colour', 'textColour']);
-		expect(missingFields(shirt, { ...complete, size: 'Medium', colour: 'Black', textColour: 'Blue' })).toEqual(['textColour']);
+		// No large shirt in black
+		expect(missingFields(shirt, { ...complete, colour: 'Black' })).toEqual(['colour']);
+		// Letters that may be hard to read only get a warning: they can still be ordered
+		expect(missingFields(shirt, { ...complete, size: 'Medium', colour: 'Black', textColour: 'Blue' })).toEqual([]);
+		expect(missingFields(shirt, { ...complete, textColour: 'White' })).toEqual([]);
 		expect(missingFields(shirt, { ...complete, textColour: 'Gold' })).toEqual(['textColour']);
 		// Only spaces, or more letters than fit
 		expect(missingFields(shirt, { ...complete, text: '   ' })).toEqual(['text']);

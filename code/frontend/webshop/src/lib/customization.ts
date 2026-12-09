@@ -7,10 +7,11 @@ import { MAX_QUANTITY, type Product } from './sampleData.ts';
 // The most letters that can be printed on a product (US-077); the same for every product for now
 export const MAX_LETTERS = 30;
 
-// The colours the letters can be printed in. Not every one is offered on every product: see letterColoursOn.
+// The colours the letters can be printed in. Every one can be chosen on every product; the page warns when they
+// may be hard to read on it (see isLowContrast).
 export const LETTER_COLOURS = ['Black', 'White', 'Blue', 'Light blue', 'Pink'];
 
-// The shade of each colour, of the blanks and of the letters, to check that the letters can be read.
+// The shade of each colour, of the blanks and of the letters, to check whether the letters can be read well.
 // Our own estimates until PRINTZ and the supplier give the exact colours.
 export const COLOUR_SHADES: Record<string, string> = {
 	White: '#FFFFFF',
@@ -20,8 +21,8 @@ export const COLOUR_SHADES: Record<string, string> = {
 	Pink: '#D81B60'
 };
 
-// The least contrast between the letters and the product: WCAG's 4.5 : 1 for text. The 3 : 1 for large text
-// would still allow blue letters on a black mug, which are hard to read.
+// Below this contrast between the letters and the product the page warns that they may be hard to read: WCAG's
+// 4.5 : 1 for text. The 3 : 1 for large text wouldn't warn about blue letters on a black mug, which are hard to read.
 export const MIN_CONTRAST = 4.5;
 
 // How light a colour looks, from 0 (black) to 1 (white): WCAG's relative luminance
@@ -38,12 +39,19 @@ export function contrastRatio(a: string, b: string) {
 	return (lighter + 0.05) / (darker + 0.05);
 }
 
-// The letter colours that can be read on a product of this colour, e.g. Light blue but not Blue on a black mug.
-// Every letter colour while no product colour is chosen yet, or for a colour without a known shade.
-export function letterColoursOn(productColour: string): string[] {
+// Whether letters of this colour may be hard to read on a product of that colour, e.g. Blue on a black mug.
+// It's only a warning: the customer can still order it. False while either colour isn't chosen yet, or for a
+// colour without a known shade.
+export function isLowContrast(productColour: string, textColour: string) {
 	const background = COLOUR_SHADES[productColour];
-	if (!background) return LETTER_COLOURS;
-	return LETTER_COLOURS.filter((letters) => contrastRatio(COLOUR_SHADES[letters], background) >= MIN_CONTRAST);
+	const letters = COLOUR_SHADES[textColour];
+	return Boolean(background && letters) && contrastRatio(letters, background) < MIN_CONTRAST;
+}
+
+// The letter colours that can be read well on a product of this colour, to suggest with the warning,
+// e.g. White and Light blue on a black mug
+export function readableLetterColoursOn(productColour: string): string[] {
+	return LETTER_COLOURS.filter((letters) => !isLowContrast(productColour, letters));
 }
 
 // Sizes are listed in this order; any other size comes after them
@@ -141,7 +149,8 @@ export function missingFields(product: CustomizableProduct, choice: Customizatio
 	if (!sizesOf(product).includes(choice.size)) missing.push('size');
 	if (!coloursOf(product, choice.size).includes(choice.colour)) missing.push('colour');
 	if (choice.text.trim() === '' || choice.text.length > MAX_LETTERS) missing.push('text');
-	if (!letterColoursOn(choice.colour).includes(choice.textColour)) missing.push('textColour');
+	// Any letter colour on any product colour, also one that may be hard to read
+	if (!LETTER_COLOURS.includes(choice.textColour)) missing.push('textColour');
 	const { quantity } = choice;
 	if (!Number.isInteger(quantity) || quantity! < 1 || quantity! > MAX_QUANTITY) missing.push('quantity');
 	return missing;

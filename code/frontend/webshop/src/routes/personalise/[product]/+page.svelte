@@ -3,7 +3,17 @@
 	import ProductPreview from '#lib/components/ProductPreview.svelte';
 	import StockLevel from '#lib/components/StockLevel.svelte';
 	import { addToCart } from '#lib/cart.svelte.ts';
-	import { MAX_LETTERS, coloursOf, letterColoursOn, missingFields, sizesOf, variantFor, type Field } from '#lib/customization.ts';
+	import {
+		LETTER_COLOURS,
+		MAX_LETTERS,
+		coloursOf,
+		isLowContrast,
+		missingFields,
+		readableLetterColoursOn,
+		sizesOf,
+		variantFor,
+		type Field
+	} from '#lib/customization.ts';
 	import { MAX_QUANTITY, formatPrice } from '#lib/sampleData.ts';
 
 	let { data } = $props();
@@ -19,9 +29,14 @@
 	let sizes = $derived(sizesOf(product));
 	// Only the colours the product comes in, in the chosen size
 	let colours = $derived(coloursOf(product, size));
-	// Only the letter colours that can be read on the chosen colour
-	let textColours = $derived(letterColoursOn(colour));
 	let variant = $derived(variantFor(product, size, colour));
+
+	// Every text colour can be chosen; one that may be hard to read on the chosen colour gets a warning,
+	// with the colours that would stand out more: "white or light blue"
+	let lowContrast = $derived(isLowContrast(colour, textColour));
+	let betterTextColours = $derived(
+		new Intl.ListFormat('en-GB', { type: 'disjunction' }).format(readableLetterColoursOn(colour).map((c) => c.toLowerCase()))
+	);
 
 	// Once the customer has tried to add the product to the cart, the fields still missing are highlighted,
 	// each until it is filled in. What they already filled in is kept (US-080).
@@ -38,13 +53,7 @@
 	// A colour the new size doesn't come in is cleared, so only a combination the catalog offers can be chosen
 	function chooseSize(newSize: string) {
 		size = newSize;
-		if (!coloursOf(product, newSize).includes(colour)) chooseColour('');
-	}
-
-	// A letter colour that can't be read on the new colour is cleared, e.g. Blue when the mug becomes black
-	function chooseColour(newColour: string) {
-		colour = newColour;
-		if (!letterColoursOn(newColour).includes(textColour)) textColour = '';
+		if (!coloursOf(product, newSize).includes(colour)) colour = '';
 	}
 
 	function onsubmit(event: SubmitEvent) {
@@ -95,7 +104,7 @@
 
 			<div class="field" class:missing={highlighted('colour')}>
 				<label for="colour">Colour</label>
-				<select id="colour" bind:value={() => colour, chooseColour} required {...problem('colour')}>
+				<select id="colour" bind:value={colour} required {...problem('colour')}>
 					<option value="" disabled>Choose a colour</option>
 					{#each colours as option (option)}
 						<option>{option}</option>
@@ -120,12 +129,20 @@
 
 			<div class="field" class:missing={highlighted('textColour')}>
 				<label for="textColour">Text colour</label>
-				<select id="textColour" bind:value={textColour} required {...problem('textColour')}>
+				<select id="textColour" bind:value={textColour} required {...problem('textColour', lowContrast ? 'contrast-warning' : undefined)}>
 					<option value="" disabled>Choose a text colour</option>
-					{#each textColours as option (option)}
+					{#each LETTER_COLOURS as option (option)}
 						<option>{option}</option>
 					{/each}
 				</select>
+				{#if lowContrast}
+					<!-- Only a warning: the customer can still add it to the cart -->
+					<p id="contrast-warning" class="field-warning" role="status">
+						{textColour} letters may be hard to read on a {colour.toLowerCase()} {product.name.toLowerCase()}.
+						{#if betterTextColours}{betterTextColours[0].toUpperCase() + betterTextColours.slice(1)} would stand out more.{/if}
+						You can still order it like this.
+					</p>
+				{/if}
 				{@render error('textColour', 'Choose a text colour')}
 			</div>
 

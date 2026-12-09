@@ -134,6 +134,8 @@ textarea { min-height: 96px; }
 .field.missing input, .field.missing select { border-color: var(--danger); background: var(--danger-soft); }
 .field-error, .form-error { color: var(--danger); font-size: 14px; font-weight: 500; }
 .form-error { margin: 0; }
+/* A text colour that may be hard to read on the product: a warning only, it can still be ordered */
+.field-warning { margin: 0; padding: 8px 12px; border-radius: 8px; color: var(--warning); background: var(--warning-soft); font-size: 14px; }
 .narrow { max-width: 440px; }
 .actions { display: flex; gap: 16px; align-items: center; }
 

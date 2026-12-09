@@ -64,31 +64,51 @@ describe('The personalise page', () => {
 		expect(field('Colour').value).toBe('White');
 	});
 
-	it('offers only the text colours that can be read on the chosen colour', async () => {
+	it('offers every text colour on every colour of the product', async () => {
 		const { user, field, optionsOf } = openPage(productCalled('mug'), {});
 		await user.selectOptions(field('Size'), 'Large');
-		await user.selectOptions(field('Colour'), 'Black');
-		expect(optionsOf(field('Text colour'))).toEqual(['White', 'Light blue']);
-		await user.selectOptions(field('Colour'), 'White');
-		expect(optionsOf(field('Text colour'))).toEqual(['Black', 'Blue', 'Pink']);
+		for (const colour of ['Black', 'White']) {
+			await user.selectOptions(field('Colour'), colour);
+			expect(optionsOf(field('Text colour'))).toEqual(LETTER_COLOURS);
+		}
 	});
 
-	it('clears a text colour that cannot be read on the newly chosen colour', async () => {
+	it('warns when the letters may be hard to read on the chosen colour, and keeps the text colour', async () => {
 		const { user, field } = openPage();
+		const warning = () => screen.queryByRole('status');
 		await user.selectOptions(field('Size'), 'Medium');
 		await user.selectOptions(field('Colour'), 'White');
 		await user.selectOptions(field('Text colour'), 'Blue');
-		await user.selectOptions(field('Colour'), 'Black');
-		expect(field('Text colour').value).toBe('');
-		// It stays cleared, also when going back to white
-		await user.selectOptions(field('Colour'), 'White');
-		expect(field('Text colour').value).toBe('');
+		expect(warning()).toBeNull();
 
-		// White letters can be read on black and on pink, so they stay chosen
+		// Blue letters on a black shirt: the text colour stays chosen, with a warning that suggests better ones
 		await user.selectOptions(field('Colour'), 'Black');
-		await user.selectOptions(field('Text colour'), 'White');
-		await user.selectOptions(field('Colour'), 'Pink');
-		expect(field('Text colour').value).toBe('White');
+		expect(field('Text colour').value).toBe('Blue');
+		expect(warning()!.textContent!.replace(/\s+/g, ' ').trim()).toBe(
+			'Blue letters may be hard to read on a black shirt. White or light blue would stand out more. You can still order it like this.'
+		);
+		expect(field('Text colour').getAttribute('aria-describedby')).toBe('contrast-warning');
+		// A warning, not a missing field
+		expect(field('Text colour').getAttribute('aria-invalid')).toBe('false');
+
+		await user.selectOptions(field('Text colour'), 'Light blue');
+		expect(warning()).toBeNull();
+		expect(field('Text colour').getAttribute('aria-describedby')).toBeNull();
+	});
+
+	it('still adds letters that may be hard to read to the cart', async () => {
+		const { user, field, addToCart } = openPage();
+		await user.selectOptions(field('Size'), 'Medium');
+		await user.selectOptions(field('Colour'), 'Black');
+		await user.type(field('Your text'), 'Best mum');
+		await user.selectOptions(field('Text colour'), 'Blue');
+		expect(screen.getByRole('status')).toBeTruthy();
+		await addToCart();
+
+		expect(cart).toHaveLength(1);
+		expect(cart[0]).toMatchObject({ product: { sku: '03-M-B-00' }, text: 'Best mum', textColour: 'Blue' });
+		expect(goto).toHaveBeenCalledWith('/cart');
+		expect(screen.queryByRole('alert')).toBeNull();
 	});
 
 	it('shows the maximum number of letters while typing, and no more can be entered', async () => {
