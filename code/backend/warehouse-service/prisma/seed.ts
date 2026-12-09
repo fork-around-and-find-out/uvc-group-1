@@ -24,14 +24,14 @@ async function main() {
   }
 
   const orders = [
-    { id: 100001, statusId: 1 },
-    { id: 100002, statusId: 2 },
-    { id: 100003, statusId: 3 },
+    { id: 100001, sku: 'WH-ITEM-001', quantity: 5, statusId: 1 },
+    { id: 100002, sku: 'WH-ITEM-002', quantity: 3, statusId: 2 },
+    { id: 100003, sku: 'WH-ITEM-001', quantity: 8, statusId: 3 },
   ];
   for (const order of orders) {
     await prisma.order.upsert({
       where: { id: order.id },
-      update: { statusId: order.statusId },
+      update: { sku: order.sku, quantity: order.quantity, statusId: order.statusId },
       create: order,
     });
   }

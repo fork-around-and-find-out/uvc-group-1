@@ -35,7 +35,7 @@ List routes accept `?limit=` (at most 100) and `?offset=`.
 | GET | `/health` | Service health check |
 | GET | `/orders` | All orders with their status |
 | GET | `/orders/:id` | One order with its status |
-| POST | `/orders` | Create an order: `{ "gfuOrderId": 100004, "statusId": 1 }` |
+| POST | `/orders` | Create an order: `{ "gfuOrderId": 100004, "sku": "HK-ITEM-001", "quantity": 3, "statusId": 1 }` (the SKU must exist in stock) |
 | POST | `/orders/:id/status` | Change an order's status: `{ "statusId": 3 }` |
 | GET | `/statuses` | All order statuses |
 | GET | `/stock` | All stock items |
