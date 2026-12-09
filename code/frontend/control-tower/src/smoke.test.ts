@@ -7,6 +7,8 @@ import { describe, expect, it, vi } from 'vitest';
 const page = vi.hoisted(() => ({ url: new URL('http://localhost/') }));
 vi.mock('$app/state', () => ({ page }));
 
+import { formatParcel, orders } from '#lib/sampleData.ts';
+import { resolveTask, tasks } from '#lib/tasks.svelte.ts';
 import Layout from './routes/+layout.svelte';
 import Dashboard from './routes/+page.svelte';
 import Orders from './routes/orders/+page.svelte';
@@ -33,7 +35,7 @@ const pages: [string, Component, string[]][] = [
 		['/tasks', Tasks, ['Tasks &amp; exceptions', 'Open tasks (B2B first)', 'Check stock']],
 		['/stock', Stock, ['Blank product inventory', '02 L W', 'Out of stock']],
 		['/stock/inbound', Inbound, ['Purchase orders on the way', 'PO-101', 'HKN-58209']],
-		['/organisations/hong-kong', HongKong, ['Stock availability', 'Problems', 'Hong Kong operations']],
+		['/organisations/hong-kong', HongKong, ['Inbound shipments', 'PO-102', 'Problems', 'Hong Kong operations']],
 		['/organisations/printz', Printz, ['Production orders', 'PRZ-001847', 'Printer fault']],
 		['/organisations/dhl', Dhl, ['Active shipments', 'DHL-INT-880', 'DHL Netherlands']]
 ];
@@ -54,6 +56,49 @@ describe('Control Tower pages', () => {
 	it('lists B2B tasks before B2C tasks', () => {
 		const html = renderAt('/tasks', Tasks);
 		expect(html.indexOf('B2B')).toBeLessThan(html.indexOf('B2C'));
+	});
+});
+
+describe('Review feedback', () => {
+	it('shows the SKU, the current owner and the delay on the orders page', () => {
+		const html = renderAt('/orders', Orders);
+		expect(html).toContain('SKU');
+		expect(html).toContain('03 M W');
+		expect(html).toContain('Current owner');
+		expect(html).not.toContain('Partner');
+		const delayed = orders.find((order) => order.id === 'ORD-1845')!;
+		expect(html).toContain(`+${delayed.delayDays} days delay`);
+	});
+
+	it('shows DHL parcels with their dimensions instead of a box size', () => {
+		const html = renderAt('/organisations/dhl', Dhl);
+		expect(html).toContain('60 × 40 × 40 cm · 24 kg');
+		expect(html).not.toContain('Box');
+		expect(renderAt('/stock/inbound', Inbound)).toContain('Dimensions');
+		expect(formatParcel({ heightMm: 150, widthMm: 150, depthMm: 150, weightGrams: 450 })).toBe('15 × 15 × 15 cm · 0.45 kg');
+	});
+
+	it('shows inbound shipments on the Hong Kong page, not stock', () => {
+		const html = renderAt('/organisations/hong-kong', HongKong);
+		expect(html).toContain('Inbound shipments');
+		expect(html).not.toContain('Stock availability');
+		expect(html).toContain('+5 days delay');
+	});
+
+	it('removes a resolved task from the Tasks page, the Dashboard and the Problems box', () => {
+		const task = tasks.find((t) => t.id === 1)!;
+		const before = tasks.length;
+		expect(renderAt('/tasks', Tasks)).toContain('Resolve');
+
+		resolveTask(task.id);
+		expect(tasks).toHaveLength(before - 1);
+		expect(renderAt('/tasks', Tasks)).not.toContain(task.description);
+		expect(renderAt('/tasks', Tasks)).toContain(`All · ${before - 1}`);
+		expect(renderAt('/', Dashboard)).toContain(`View all ${before - 1} →`);
+		expect(renderAt('/organisations/hong-kong', HongKong)).not.toContain(task.description);
+
+		// Put the task back, so the other tests see the full list
+		tasks.unshift(task);
 	});
 });
 

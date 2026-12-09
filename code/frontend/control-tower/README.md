@@ -20,13 +20,13 @@ npm run build    # production build into build/
 | URL | Page |
 | --- | --- |
 | `/` | Dashboard, with the alert popup |
-| `/orders` | All orders with filters; the search box in the header opens `/orders?q=...` |
-| `/tasks` | Tasks & exceptions, business (B2B) orders first |
+| `/orders` | All orders with SKU, current owner and any delay, with filters; the search box in the header opens `/orders?q=...` |
+| `/tasks` | Tasks & exceptions, business (B2B) orders first, each with a Resolve button |
 | `/stock` | Blank product inventory |
 | `/stock/inbound` | Purchase orders on their way from Hong Kong |
-| `/organisations/hong-kong` | Hong Kong Novelty Goods Inc. |
+| `/organisations/hong-kong` | Hong Kong Novelty Goods Inc.: the inbound shipments (purchase orders on their way) |
 | `/organisations/printz` | PRINTZ |
-| `/organisations/dhl` | DHL, with DHL International and DHL Netherlands shown separately |
+| `/organisations/dhl` | DHL, with DHL International and DHL Netherlands shown separately and the dimensions of each parcel |
 
 Each organisation page shows that organisation's name and colours in the header, so it is always clear whose page you are on.
 
@@ -37,6 +37,7 @@ src/
   routes/            one folder per page (+page.svelte); +layout.svelte is the header around every page
   lib/components/    small reusable parts: Card, Pill, StatCard, FilterChips, AlertPopup, ...
   lib/sampleData.ts  the sample data from the prototype
+  lib/tasks.svelte.ts the open tasks; resolving one removes it on every page (in memory only)
   app.css            the styles from the prototype
   smoke.test.ts      the smoke tests
 ```
