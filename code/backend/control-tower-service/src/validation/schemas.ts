@@ -61,6 +61,7 @@ export const createStatusChangeInputSchema = z.object({
   author: z.number().int().min(1, "Selecting an author organization is mandatory"),
   lastStatus: z.string().trim().min(1, "Last status is mandatory"),
   newStatus: z.string().trim().min(1, "New status is mandatory"),
+  delayDays: z.number().int().min(1, "Delay must be at least 1 day").optional(),
 });
 
 export const updateStatusChangeInputSchema = z.object({
