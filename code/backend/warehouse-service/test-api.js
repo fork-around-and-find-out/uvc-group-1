@@ -41,6 +41,17 @@ async function main() {
     throw new Error(`Unknown status was accepted: ${JSON.stringify(unknown.body)}`);
   }
 
+  // Delays
+  const delayed = await request('POST', '/orders/100001/status', { statusId: statuses[0].id, delayDays: 2 });
+  if (delayed.status !== 200) {
+    throw new Error(`Status change with a delay failed: ${JSON.stringify(delayed.body)}`);
+  }
+
+  const negative = await request('POST', '/orders/100001/status', { statusId: statuses[0].id, delayDays: -1 });
+  if (negative.status !== 400) {
+    throw new Error(`Negative delay was accepted: ${JSON.stringify(negative.body)}`);
+  }
+
   console.log('Warehouse service API checks passed.');
 }
 

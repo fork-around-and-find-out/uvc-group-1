@@ -38,8 +38,8 @@ export class OrderService {
     });
   }
 
-  // Change the status of an order and let the Control Tower know
-  async changeStatus(id: number, statusId: number) {
+  // Change the status of an order and let the Control Tower know, with any delay
+  async changeStatus(id: number, statusId: number, delayDays = 0) {
     const order = await this.getById(id);
     await this.checkStatusExists(statusId);
 
@@ -50,6 +50,9 @@ export class OrderService {
     });
 
     await controlTowerService.sendStatusChange(updated.gfuOrderId, order.status.label, updated.status.label);
+    if (delayDays > 0) {
+      await controlTowerService.addDelay(updated.gfuOrderId, delayDays);
+    }
     return updated;
   }
 

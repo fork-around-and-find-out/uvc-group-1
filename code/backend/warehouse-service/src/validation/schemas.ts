@@ -22,6 +22,7 @@ export const createOrderInputSchema = z.object({
 // The status is the only thing that can change on an order, POST /orders/:id/status
 export const updateOrderInputSchema = z.object({
   statusId: z.number().int().min(1, 'Selecting a status is mandatory'),
+  delayDays: z.number().int().min(0, 'Delay cannot be negative').default(0),
 });
 
 // Order status validation schemas
