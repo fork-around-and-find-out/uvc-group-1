@@ -285,6 +285,19 @@ const tests = [
       && dataOf(res).orderParts[0]?.orderPartText !== undefined
       && typeof dataOf(res).orderParts[0].product?.title === 'string',
   },
+  // US-012, criteria 2 and 3: a customer order shows all of its production orders, with their current PRINTZ status.
+  // productionOrders is null when PRINTZ isn't running; then the order itself must still be shown.
+  {
+    name: 'An order shows its production orders at PRINTZ', expect: 200,
+    fn: () => request('GET', '/orders/1'),
+    check: (res) => {
+      const order = res.data?.data;
+      if (!order || !('productionOrders' in order)) return false;
+      if (order.productionOrders === null) return true;
+      return order.productionOrders.length > 0
+        && order.productionOrders.every((p) => p.gfuOrderId === order.id && typeof p.sku === 'string' && p.status?.label);
+    },
+  },
   {
     name: 'Unknown order', expect: 404,
     fn: () => request('GET', '/orders/999999'),

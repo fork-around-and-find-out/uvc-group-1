@@ -7,6 +7,7 @@ import { deliveryService } from './DeliveryService.js';
 import { notificationService } from './NotificationService.js';
 import { ORDER_DEFECT, orderDefectService } from './OrderDefectService.js';
 import { ORDER_STATUS, hasLabel, orderStatusService } from './OrderStatusService.js';
+import { printzService } from './PrintzService.js';
 
 // Everything the order page shows: the customer, the status, and each part with its product, customization and reports
 const orderDetails = {
@@ -40,6 +41,14 @@ export class OrderService {
     const order = await prisma.order.findUnique({ where: { id }, include: orderDetails });
     if (!order) throw new HttpError(404, 'Order not found');
     return order;
+  }
+
+  // US-012: the order with all of its production orders at PRINTZ, each with its SKU and current PRINTZ status.
+  // They are read live, so a status update at PRINTZ shows on the right customer order straight away.
+  // productionOrders is null when PRINTZ can't be reached; the order itself is still shown.
+  async getWithProductionOrders(id: number) {
+    const order = await this.getById(id);
+    return { ...order, productionOrders: await printzService.getProductionOrders(order.id) };
   }
 
   // Without an estimated delivery the order gets the standard one;
