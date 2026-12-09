@@ -4,7 +4,7 @@
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Pill from '#lib/components/Pill.svelte';
 	import Problems from '#lib/components/Problems.svelte';
-	import { formatDate, partners, shipments } from '#lib/sampleData.ts';
+	import { formatDate, formatParcel, partners, shipments } from '#lib/sampleData.ts';
 
 	// DHL International (overseas) and DHL Netherlands (domestic) are shown separately (demo feedback)
 	let network = $state('International');
@@ -28,7 +28,7 @@
 				<tr>
 					<th>Shipment</th>
 					<th>Order</th>
-					<th>Service · Box</th>
+					<th>Service · Dimensions</th>
 					<th>Delivery</th>
 					<th>Status</th>
 				</tr>
@@ -38,7 +38,10 @@
 					<tr>
 						<td>{shipment.id}</td>
 						<td>{shipment.orderId}</td>
-						<td>{shipment.service} · {shipment.box}</td>
+						<td>
+							{shipment.service}
+							<span class="sub">{formatParcel(shipment.parcel)}</span>
+						</td>
 						<td>{formatDate(shipment.delivery)}</td>
 						<td><Pill text={shipment.status} /></td>
 					</tr>
