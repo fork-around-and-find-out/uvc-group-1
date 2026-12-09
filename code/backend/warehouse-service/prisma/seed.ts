@@ -36,10 +36,20 @@ async function main() {
     });
   }
 
+  // Every product the webshop sells. Four are below their reorder threshold: two are low on stock, two are out of stock.
   const stockItems = [
     { sku: '01-S-P-00', quantity: 25000, threshold: 10000 },
+    { sku: '01-S-P-01', quantity: 86, threshold: 8359 }, // low on stock
+    { sku: '02-L-B-00', quantity: 241, threshold: 159 },
     { sku: '02-L-W-00', quantity: 40000, threshold: 10000 },
-    { sku: '03-M-B-00', quantity: 50000, threshold: 10000 }
+    { sku: '02-L-W-01', quantity: 0, threshold: 8216 }, // out of stock
+    { sku: '03-L-W-00', quantity: 5393, threshold: 2618 },
+    { sku: '03-M-B-00', quantity: 50000, threshold: 10000 },
+    { sku: '03-M-B-01', quantity: 62, threshold: 3340 }, // low on stock
+    { sku: '03-M-P-00', quantity: 436, threshold: 157 },
+    { sku: '03-M-W-00', quantity: 134, threshold: 109 },
+    { sku: '06-M-B-00', quantity: 376, threshold: 186 },
+    { sku: '06-M-W-00', quantity: 0, threshold: 7140 }, // out of stock
   ];
   for (const item of stockItems) {
     await prisma.stock.upsert({
