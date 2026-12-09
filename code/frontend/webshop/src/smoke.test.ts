@@ -83,10 +83,10 @@ describe('Webshop pages', () => {
 	});
 
 	it('asks for the address and payment method at checkout before the order can be placed', () => {
-		expect(render(Checkout).body).toContain('Your cart is empty');
+		expect(render(Checkout, { props: { data: { stockOf: null } } }).body).toContain('Your cart is empty');
 
 		addToCart({ product: mug, quantity: 2, text: 'Best mum', textColour: 'Pink' });
-		const html = render(Checkout).body;
+		const html = render(Checkout, { props: { data: { stockOf: null } } }).body;
 		for (const field of ['Full name', 'Street and house number', 'Postcode', 'City', 'Country']) expect(html).toContain(field);
 		for (const method of paymentMethods) expect(html).toContain(method.label);
 		expect(html).toContain('Place order');
@@ -149,8 +149,8 @@ describe('Webshop pages', () => {
 
 describe('Ordering more than the warehouse has', () => {
 	// The note on a product page, for what the warehouse has and the quantity the customer chose
-	const noteFor = (inStock: number | null, ordered: number | null) =>
-		render(RestockNote, { props: { inStock, ordered } }).body.replace(/<!--.*?-->/g, '').replace(/\s+/g, ' ').trim();
+	const noteFor = (inStock: number | null, ordered: number | null, inCart = 0) =>
+		render(RestockNote, { props: { inStock, ordered, inCart } }).body.replace(/<!--.*?-->/g, '').replace(/\s+/g, ' ').trim();
 
 	it('knows when the warehouse has too few for the quantity ordered', () => {
 		expect(shortageOf(0, 1)).toBe('out of stock');
@@ -165,6 +165,14 @@ describe('Ordering more than the warehouse has', () => {
 		expect(shortageOf(null, 10)).toBeNull();
 	});
 
+	it('counts what is already in the cart, as the checkout does', () => {
+		// 62 in stock, 50 already in the cart
+		expect(shortageOf(62, 20, 50)).toBe('too few');
+		expect(shortageOf(62, 12, 50)).toBeNull();
+		// The cart alone is already more than the warehouse has, also while the quantity field is empty
+		expect(shortageOf(62, null, 70)).toBe('too few');
+	});
+
 	it('reassures the customer that an out-of-stock product can still be ordered', () => {
 		expect(noteFor(0, 1)).toContain(
 			'Out of stock right now, but you can still order it. We’ll restock it for you, so it will take a little longer to arrive.'
@@ -176,6 +184,19 @@ describe('Ordering more than the warehouse has', () => {
 			'We have 5 in stock, so we’ll restock the rest for you. Your order will take a little longer to arrive.'
 		);
 		expect(noteFor(1200, 6000)).toContain('We have 1,200 in stock');
+	});
+
+	it('mentions what is already in the cart when that makes it too many', () => {
+		expect(noteFor(62, 20, 50)).toContain(
+			'We have 62 in stock and there are already 50 in your cart, so we’ll restock the rest for you. Your order will take a little longer to arrive.'
+		);
+		expect(noteFor(62, 12, 50)).toBe('');
+	});
+
+	it('points to the checkout for the delivery date', () => {
+		for (const note of [noteFor(0, 1), noteFor(5, 10), noteFor(62, 20, 50)]) {
+			expect(note).toMatch(/You’ll see the delivery date at checkout\.<\/p>$/);
+		}
 	});
 
 	it('says nothing when the warehouse has enough, or its stock is unknown', () => {
@@ -196,6 +217,18 @@ describe('Ordering more than the warehouse has', () => {
 			const html = render(ProductPage, { props: { data: { product: bossMug, quantity } } }).body;
 			expect(html).not.toContain('restock-note');
 		}
+	});
+
+	it('counts the ones already in the cart on the product page', () => {
+		addToCart({ product: bossMug, quantity: 62, text: '', textColour: 'Black' });
+		// One more than the warehouse's 62
+		const html = render(ProductPage, { props: { data: { product: bossMug, quantity: 62 } } }).body;
+		expect(html).toContain('there are already 62 in your cart');
+		expect(html).toMatch(/aria-describedby="restock-note"/);
+		// Another product in the cart doesn't count
+		emptyCart();
+		addToCart({ product: mug, quantity: 500, text: 'Best mum', textColour: 'Pink' });
+		expect(render(ProductPage, { props: { data: { product: bossMug, quantity: 62 } } }).body).not.toContain('restock-note');
 	});
 });
 

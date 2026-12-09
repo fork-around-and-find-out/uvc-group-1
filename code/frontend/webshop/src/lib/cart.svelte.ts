@@ -1,5 +1,5 @@
 // The shopping cart, shared by every page. It lives in memory only, so a page reload empties it.
-import type { Product } from './sampleData.ts';
+import { MAX_QUANTITY, type Product } from './sampleData.ts';
 
 export interface CartItem {
 	product: Product;
@@ -21,6 +21,18 @@ export function removeFromCart(index: number) {
 
 export function emptyCart() {
 	cart.length = 0;
+}
+
+// Changes how many of an item are ordered. Anything but a whole number from 1 to MAX_QUANTITY
+// (e.g. a quantity field that is being cleared to type a new number) is ignored, so the cart always stays valid.
+export function changeQuantity(index: number, quantity: number) {
+	if (Number.isInteger(quantity) && quantity >= 1 && quantity <= MAX_QUANTITY) cart[index].quantity = quantity;
+}
+
+// How many of one product the whole cart orders: items of the same product (e.g. two mugs with
+// different texts) come out of the same warehouse stock
+export function cartQuantityOf(sku: string) {
+	return cart.reduce((sum, item) => (item.product.sku === sku ? sum + item.quantity : sum), 0);
 }
 
 export function cartTotalCents() {

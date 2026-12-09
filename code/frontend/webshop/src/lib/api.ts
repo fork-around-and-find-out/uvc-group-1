@@ -14,7 +14,8 @@ async function readData<T>(response: Response): Promise<T> {
 }
 
 // The products table of the webshop-service.
-// Each product also carries its stock level and delivery time; the webshop doesn't show those yet.
+// Each product also carries its stock level and delivery time; the webshop doesn't use those: it reads the stock
+// from the warehouse, and the checkout estimates the delivery time itself (src/lib/delivery.ts).
 export async function getProducts(fetchFn: typeof fetch = fetch): Promise<Product[]> {
 	return readData(await fetchFn(`${API_URL}/webshop/products`));
 }
