@@ -68,10 +68,12 @@ afterAll(async () => {
 });
 
 describe('creating a warehouse order', () => {
-  describe('when the stock covers the order and the threshold', () => {
+  const stockOf = async (sku: string) => (await prisma.stock.findUniqueOrThrow({ where: { sku } })).quantity;
+
+  describe('when the stock covers the order', () => {
     it('sends the order to DHL and not to Hong Kong', async () => {
-      // 25 in stock covers 15 ordered + 10 threshold exactly
-      await orderService.create({ id: 100001, sku: 'WITH-THRESHOLD', quantity: 15 });
+      // 25 in stock covers 20 ordered, even though only 5 are left, below the threshold of 10
+      await orderService.create({ id: 100001, sku: 'WITH-THRESHOLD', quantity: 20 });
 
       expect(hongKongOrders()).toHaveLength(0);
       expect(dhlOrders()).toHaveLength(1);
@@ -85,32 +87,48 @@ describe('creating a warehouse order', () => {
       }
     });
 
-    it('treats a missing threshold as 0', async () => {
+    it('subtracts the ordered quantity from the stock', async () => {
+      await orderService.create({ id: 100001, sku: 'WITH-THRESHOLD', quantity: 20 });
+
+      expect(await stockOf('WITH-THRESHOLD')).toBe(5);
+    });
+
+    it('ships an order that takes exactly all of the stock', async () => {
       await orderService.create({ id: 100002, sku: 'NO-THRESHOLD', quantity: 12 });
 
       expect(dhlOrders()).toHaveLength(1);
       expect(hongKongOrders()).toHaveLength(0);
+      expect(await stockOf('NO-THRESHOLD')).toBe(0);
+    });
+
+    it('checks each order against the stock left by the orders before it', async () => {
+      await orderService.create({ id: 100010, sku: 'WITH-THRESHOLD', quantity: 20 });
+      await orderService.create({ id: 100011, sku: 'WITH-THRESHOLD', quantity: 20 });
+
+      expect(dhlOrders().map((c) => c.body?.gfuOrderId)).toEqual([100010]);
+      expect(hongKongOrders().map((c) => c.body?.gfuOrderId)).toEqual([100011]);
+      expect(await stockOf('WITH-THRESHOLD')).toBe(5);
     });
   });
 
-  describe('when the stock does not cover the order and the threshold', () => {
-    it('orders the shortfall of the same SKU from Hong Kong and not from DHL', async () => {
-      // 25 in stock, 16 ordered + 10 threshold = 26 needed, so 1 short
-      await orderService.create({ id: 100003, sku: 'WITH-THRESHOLD', quantity: 16 });
+  describe('when the stock does not cover the order', () => {
+    it('orders the full quantity of the same SKU from Hong Kong and not from DHL', async () => {
+      // 25 in stock, 26 ordered
+      await orderService.create({ id: 100003, sku: 'WITH-THRESHOLD', quantity: 26 });
 
       expect(dhlOrders()).toHaveLength(0);
       expect(hongKongOrders()).toHaveLength(1);
       expect(hongKongOrders()[0]).toMatchObject({
         method: 'POST',
-        body: { gfuOrderId: 100003, statusId: HONG_KONG_RECEIVED_ID, sku: 'WITH-THRESHOLD', quantity: 1 },
+        body: { gfuOrderId: 100003, statusId: HONG_KONG_RECEIVED_ID, sku: 'WITH-THRESHOLD', quantity: 26 },
       });
     });
 
-    it('orders enough to cover the whole order when there is no threshold', async () => {
-      // 12 in stock, 20 ordered, so 8 short
+    it('leaves the stock unchanged', async () => {
       await orderService.create({ id: 100004, sku: 'NO-THRESHOLD', quantity: 20 });
 
-      expect(hongKongOrders()[0].body).toMatchObject({ sku: 'NO-THRESHOLD', quantity: 8 });
+      expect(hongKongOrders()[0].body).toMatchObject({ sku: 'NO-THRESHOLD', quantity: 20 });
+      expect(await stockOf('NO-THRESHOLD')).toBe(12);
     });
   });
 

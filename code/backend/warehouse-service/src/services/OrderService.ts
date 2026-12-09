@@ -39,7 +39,7 @@ export class OrderService {
     return order;
   }
 
-  // Create a new order, then either restock it from Hong Kong or ship it with DHL
+  // Create a new order, then either ship it from stock with DHL or order it from Hong Kong
   async create(input: CreateOrderInput) {
     const existingOrder = await prisma.order.findUnique({
       where: { id: input.id },
@@ -49,7 +49,8 @@ export class OrderService {
       throw new HttpError(409, 'An order with this GFU order id already exists');
     }
 
-    const stock = await stockService.getBySku(input.sku);
+    // Throws a 404 error if the SKU is unknown
+    await stockService.getBySku(input.sku);
     const receivedStatus = await this.getStatusByLabel(RECEIVED_STATUS_LABEL);
 
     const order = await prisma.order.create({
@@ -57,15 +58,20 @@ export class OrderService {
       include: { status: true },
     });
 
-    // The stock must cover the order and still leave the threshold in the warehouse
-    const needed = input.quantity + (stock.threshold ?? 0);
+    // Take the order out of stock only if the stock covers it; checking and subtracting
+    // in one update stops two orders at the same time from both taking the same stock
+    const taken = await prisma.stock.updateMany({
+      where: { sku: input.sku, quantity: { gte: input.quantity } },
+      data: { quantity: { decrement: input.quantity } },
+    });
+    const inStock = taken.count === 1;
 
     // The order stays in the warehouse even if the other service cannot be reached
     try {
-      if (stock.quantity >= needed) {
+      if (inStock) {
         await this.sendToDhl(order.id);
       } else {
-        await this.sendToHongKong(order.id, input.sku, needed - stock.quantity);
+        await this.sendToHongKong(order.id, input.sku, input.quantity);
       }
     } catch (error) {
       console.error(`Order ${order.id} was created, but could not be passed on:`, error);
@@ -86,7 +92,7 @@ export class OrderService {
     });
   }
 
-  // Order enough of the SKU from Hong Kong to cover the order and the threshold
+  // Order the full quantity of the order from Hong Kong
   async sendToHongKong(gfuOrderId: number, sku: string, quantity: number) {
     const statuses = await this.getJson<{ id: number; label: string }[]>(`${HONG_KONG_SERVICE_URL}/statuses`);
     const received = statuses.find((status) => status.label === RECEIVED_STATUS_LABEL);
