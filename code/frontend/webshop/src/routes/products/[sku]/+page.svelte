@@ -2,7 +2,7 @@
 	import { goto } from '$app/navigation';
 	import ProductPreview from '#lib/components/ProductPreview.svelte';
 	import { addToCart } from '#lib/cart.svelte.ts';
-	import { formatPrice } from '#lib/sampleData.ts';
+	import { MAX_QUANTITY, formatPrice } from '#lib/sampleData.ts';
 
 	let { data } = $props();
 	let product = $derived(data.product);
@@ -52,7 +52,7 @@
 			{/if}
 			<label>
 				Quantity
-				<input type="number" bind:value={quantity} min="1" max="100" required />
+				<input type="number" bind:value={quantity} min="1" max={MAX_QUANTITY} required />
 			</label>
 			<button class="btn-primary" type="submit">Add to cart</button>
 		</form>

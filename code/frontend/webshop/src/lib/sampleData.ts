@@ -36,6 +36,16 @@ export interface Order {
 export const DELIVERY_CENTS = 495;
 export const CARE_EMAIL = 'hello@gifts-4-u.com';
 
+// Businesses (B2B) can order large quantities, e.g. a mug for every employee
+export const MAX_QUANTITY = 10000;
+
+// The payment methods the webshop-service accepts (value) and how they are shown (label)
+export const paymentMethods = [
+	{ value: 'bank-transfer', label: 'Bank transfer' },
+	{ value: 'credit-card', label: 'Credit card' },
+	{ value: 'wero', label: 'Wero' }
+];
+
 export const products: Product[] = [
 	{ sku: '01-S-P-00', title: 'Teddy bear · Small · Pink', summary: 'A soft teddy bear in a shirt printed with your own text and colours.', priceCents: 1500, customizable: true },
 	{ sku: '02-L-W-00', title: 'Mug · Large · White', summary: 'A 330 ml ceramic mug printed with your own text, colours and image.', priceCents: 1800, customizable: true },
