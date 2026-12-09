@@ -26,15 +26,14 @@ async function main() {
     ],
   });
 
-  // Fixed ids, because the DHL seed links its blank-item shipments to production orders 1-4
   await prisma.printzOrder.createMany({
     data: [
-      { id: 1, gfuOrderId: 1, statusId: 1 },
-      { id: 2, gfuOrderId: 2, statusId: 2 },
-      { id: 3, gfuOrderId: 3, statusId: 3 },
-      { id: 4, gfuOrderId: 4, statusId: 4 },
-      { id: 5, gfuOrderId: 5, statusId: 5 },
-      { id: 6, gfuOrderId: 6, statusId: 6 },
+      { gfuOrderId: 1, statusId: 1 },
+      { gfuOrderId: 2, statusId: 2 },
+      { gfuOrderId: 3, statusId: 3 },
+      { gfuOrderId: 4, statusId: 4 },
+      { gfuOrderId: 5, statusId: 5 },
+      { gfuOrderId: 6, statusId: 6 },
     ],
   });
 

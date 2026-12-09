@@ -8,7 +8,6 @@ import {
   orderFilterQuerySchema,
   createOrderInputSchema,
   changeOrderStatusInputSchema,
-  reportDelayInputSchema,
 } from '../validation/schema.js';
 
 export const ordersRouter = Router();
@@ -35,11 +34,4 @@ ordersRouter.post('/:id/status', asyncHandler(async (req, res) => {
   const id = idSchema('Order id').parse(req.params.id);
   const { statusId } = changeOrderStatusInputSchema.parse(req.body);
   sendData(req, res, await orderService.changeOrderStatus(id, statusId));
-}));
-
-// DHL reports a delay: the expected delivery date moves back by delayDays
-ordersRouter.post('/:id/delay', asyncHandler(async (req, res) => {
-  const id = idSchema('Order id').parse(req.params.id);
-  const input = reportDelayInputSchema.parse(req.body);
-  sendData(req, res, await orderService.reportDelay(id, input));
 }));

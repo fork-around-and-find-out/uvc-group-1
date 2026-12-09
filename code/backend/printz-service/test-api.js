@@ -12,11 +12,9 @@
 import 'dotenv/config';
 
 const BASE = process.env.BASE_URL || `http://localhost:${process.env.PORT || 4005}`;
-// The US-039 tests create a shipment and report a delay at DHL, so the DHL service must be running too
-const DHL = process.env.DHL_SERVICE_URL || 'http://localhost:4004';
 
-async function request(method, path, { body, base = BASE } = {}) {
-  const res = await fetch(`${base}${path}`, {
+async function request(method, path, { body } = {}) {
+  const res = await fetch(`${BASE}${path}`, {
     method,
     headers: body ? { 'Content-Type': 'application/json' } : {},
     body: body ? JSON.stringify(body) : undefined,
@@ -31,22 +29,6 @@ const firstOrderId = async () => {
   orderId ??= (await request('GET', '/orders?limit=1')).data?.data?.[0]?.id;
   return orderId;
 };
-
-// US-039: blank items on their way to a production order
-const blankItemShipment = (printzOrderId) => ({
-  gfuOrderId: 42,
-  route: 'warehouse - PRINTZ',
-  weightGrams: 1500,
-  heightMillimeters: 200,
-  widthMillimeters: 300,
-  depthMillimeters: 100,
-  printzOrderId,
-  expectedDeliveryDate: '2026-12-20',
-});
-let shipmentId;
-let unknownOrderShipmentId;
-const incoming = () => request('GET', '/incoming-shipments');
-const findShipment = (list, id) => list?.find((shipment) => shipment.dhlOrderId === id);
 
 const tests = [
   { name: 'Health check', expect: 200, fn: () => request('GET', '/health') },
@@ -102,76 +84,6 @@ const tests = [
     fn: () => request('POST', '/orders/99999/status', { body: { statusId: 1 } }),
   },
   { name: 'Change status without statusId returns 400', expect: 400, fn: async () => request('POST', `/orders/${await firstOrderId()}/status`, { body: {} }) },
-
-  // US-039, criterion 1: each incoming shipment shows its production order, latest DHL status and expected delivery date
-  {
-    name: 'Set up: DHL ships blank items for a production order', expect: 201,
-    fn: async () => request('POST', '/orders', { base: DHL, body: blankItemShipment(await firstOrderId()) }),
-    after: (res) => { shipmentId = res.data?.data?.id; },
-  },
-  {
-    name: 'Incoming shipments show production order, DHL status and expected delivery date', expect: 200,
-    fn: incoming,
-    check: (res) => {
-      const shipment = findShipment(res.data?.data, shipmentId);
-      return res.data.data.every((item) => typeof item.dhlStatus?.label === 'string' && 'expectedDeliveryDate' in item)
-        && shipment?.productionOrder?.id === orderId
-        && typeof shipment.productionOrder.status?.label === 'string'
-        && shipment.dhlStatus.id === 1
-        && shipment.expectedDeliveryDate === '2026-12-20T00:00:00.000Z'
-        && shipment.delayed === false;
-    },
-  },
-  {
-    name: 'Incoming shipments show the latest DHL status', expect: 200,
-    fn: async () => {
-      await request('POST', `/orders/${shipmentId}/status`, { base: DHL, body: { statusId: 3 } });
-      return incoming();
-    },
-    check: (res) => findShipment(res.data?.data, shipmentId)?.dhlStatus?.label === 'shipped',
-  },
-  {
-    name: 'Shipment for a production order PRINTZ does not know has no production order', expect: 200,
-    fn: async () => {
-      const created = await request('POST', '/orders', { base: DHL, body: blankItemShipment(99999) });
-      unknownOrderShipmentId = created.data?.data?.id;
-      return incoming();
-    },
-    check: (res) => {
-      const shipment = findShipment(res.data?.data, unknownOrderShipmentId);
-      return shipment?.printzOrderId === 99999 && shipment.productionOrder === null;
-    },
-  },
-  {
-    name: 'Production order lists the shipments on their way to it', expect: 200,
-    fn: async () => request('GET', `/orders/${await firstOrderId()}`),
-    check: (res) => Array.isArray(res.data?.data?.incomingShipments)
-      && res.data.data.incomingShipments.every((shipment) => shipment.printzOrderId === orderId)
-      && findShipment(res.data.data.incomingShipments, shipmentId)?.expectedDeliveryDate === '2026-12-20T00:00:00.000Z',
-  },
-
-  // US-039, criterion 2: a delay from DHL updates the expected delivery date and shows on the production order
-  {
-    name: 'Set up: DHL reports a 3-day delay', expect: 200,
-    fn: () => request('POST', `/orders/${shipmentId}/delay`, { base: DHL, body: { delayDays: 3, reason: 'Storm at the hub' } }),
-  },
-  {
-    name: 'Delay shows on the production order with the new expected delivery date', expect: 200,
-    fn: async () => request('GET', `/orders/${await firstOrderId()}`),
-    check: (res) => {
-      const shipment = findShipment(res.data?.data?.incomingShipments, shipmentId);
-      return shipment?.expectedDeliveryDate === '2026-12-23T00:00:00.000Z'
-        && shipment.delayed === true && shipment.reportedDelayDays === 3 && shipment.delayReason === 'Storm at the hub';
-    },
-  },
-  {
-    name: 'Delay shows in the incoming shipments too', expect: 200,
-    fn: incoming,
-    check: (res) => {
-      const shipment = findShipment(res.data?.data, shipmentId);
-      return shipment?.expectedDeliveryDate === '2026-12-23T00:00:00.000Z' && shipment.delayed === true;
-    },
-  },
 ];
 
 async function runTests() {
@@ -186,7 +98,6 @@ async function runTests() {
       if (!ok) failed++;
       console.log(`${ok ? 'OK  ' : 'FAIL'} ${test.name} (got ${result.status}, expected ${test.expect})`);
       if (!ok) console.log(`     ${JSON.stringify(result.data)}`);
-      test.after?.(result);
     } catch (error) {
       console.log(`\nConnection error: ${error.cause?.code || error.message}`);
       console.log(`Make sure the server is running at ${BASE} (npm run dev)\n`);

@@ -39,13 +39,15 @@ const newOrder = {
   depthMillimeters: 100,
 };
 
-// US-039: blank items from the warehouse to PRINTZ, linked to a production order
-const blankItemShipment = {
-  ...newOrder,
-  printzOrderId: 1,
-  expectedDeliveryDate: '2026-12-20',
-};
+// US-039: blank items from the warehouse to PRINTZ, already picked up. Linked to PRINTZ by the GFU order id.
+// The expected delivery date is calculated: pickup date + 1 day on this route, + 2 days while delayed
+const blankItemShipment = { ...newOrder, pickupDate: '2026-12-20' };
 let shipmentId;
+
+// Status ids by label, from GET /statuses
+const statusId = async (label) =>
+  (await request('GET', '/statuses')).data?.data?.find((status) => status.label === label)?.id;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 const tests = [
   {
@@ -114,51 +116,55 @@ const tests = [
 
   // US-039: blank items on their way to PRINTZ
   {
-    name: 'Create blank-item shipment linked to a production order', expect: 201,
+    name: 'Create blank-item shipment with a pickup date: expected delivery is calculated', expect: 201,
     fn: () => request('POST', '/orders', { body: blankItemShipment }),
-    check: (res) => res.data?.data?.printzOrderId === 1
-      && res.data.data.expectedDeliveryDate === '2026-12-20T00:00:00.000Z'
-      && res.data.data.reportedDelayDays === 0 && res.data.data.delayReason === null,
+    check: (res) => res.data?.data?.pickupDate === '2026-12-20T00:00:00.000Z'
+      && res.data.data.expectedDeliveryDate === '2026-12-21T00:00:00.000Z',
     after: (res) => { shipmentId = res.data?.data?.id; },
   },
   {
-    name: 'Create order with an invalid expected delivery date returns 400', expect: 400,
-    fn: () => request('POST', '/orders', { body: { ...blankItemShipment, expectedDeliveryDate: 'not a date' } }),
+    name: 'Create order with an invalid pickup date returns 400', expect: 400,
+    fn: () => request('POST', '/orders', { body: { ...blankItemShipment, pickupDate: 'not a date' } }),
   },
   {
-    name: 'Filter orders by route and production order', expect: 200,
-    fn: () => request('GET', `/orders?route=${encodeURIComponent('warehouse - PRINTZ')}&printzOrderId=1`),
+    name: 'Filter orders by route and GFU order id', expect: 200,
+    fn: () => request('GET', `/orders?route=${encodeURIComponent('warehouse - PRINTZ')}&gfuOrderId=${newOrder.gfuOrderId}`),
     check: (res) => res.data?.data?.some((order) => order.id === shipmentId)
-      && res.data.data.every((order) => order.route === 'warehouse - PRINTZ' && order.printzOrderId === 1),
+      && res.data.data.every((order) => order.route === 'warehouse - PRINTZ' && order.gfuOrderId === newOrder.gfuOrderId),
   },
-  { name: 'Invalid printzOrderId filter returns 400', expect: 400, fn: () => request('GET', '/orders?printzOrderId=abc') },
+  { name: 'Invalid gfuOrderId filter returns 400', expect: 400, fn: () => request('GET', '/orders?gfuOrderId=abc') },
   {
-    name: 'Delay moves the expected delivery date back', expect: 200,
-    fn: () => request('POST', `/orders/${shipmentId}/delay`, { body: { delayDays: 3, reason: 'Storm at the hub' } }),
-    check: (res) => res.data?.data?.expectedDeliveryDate === '2026-12-23T00:00:00.000Z'
-      && res.data.data.reportedDelayDays === 3 && res.data.data.delayReason === 'Storm at the hub',
-  },
-  {
-    name: 'A second delay adds to the new date and the total delay', expect: 200,
-    fn: () => request('POST', `/orders/${shipmentId}/delay`, { body: { delayDays: 2 } }),
-    check: (res) => res.data?.data?.expectedDeliveryDate === '2026-12-25T00:00:00.000Z'
-      && res.data.data.reportedDelayDays === 5 && res.data.data.delayReason === null,
+    name: 'A delay is a status change: the expected delivery date moves back by the delayed status days', expect: 200,
+    fn: async () => request('POST', `/orders/${shipmentId}/status`, { body: { statusId: await statusId('delayed') } }),
+    check: (res) => res.data?.data?.orderStatus?.label === 'delayed'
+      && res.data.data.expectedDeliveryDate === '2026-12-23T00:00:00.000Z',
   },
   {
-    name: 'Delay of 0 days returns 400', expect: 400,
-    fn: () => request('POST', `/orders/${shipmentId}/delay`, { body: { delayDays: 0 } }),
+    name: 'Back to shipped: the delay is gone and the pickup date stays the same', expect: 200,
+    fn: async () => request('POST', `/orders/${shipmentId}/status`, { body: { statusId: await statusId('shipped') } }),
+    check: (res) => res.data?.data?.pickupDate === '2026-12-20T00:00:00.000Z'
+      && res.data.data.expectedDeliveryDate === '2026-12-21T00:00:00.000Z',
   },
   {
-    name: 'Delay without delayDays returns 400', expect: 400,
-    fn: () => request('POST', `/orders/${shipmentId}/delay`, { body: {} }),
+    name: 'Not picked up yet: no expected delivery date', expect: 201,
+    fn: () => request('POST', '/orders', { body: newOrder }),
+    check: (res) => res.data?.data?.pickupDate === null && res.data.data.expectedDeliveryDate === null,
   },
-  { name: 'Delay of unknown order returns 404', expect: 404, fn: () => request('POST', '/orders/99999/delay', { body: { delayDays: 1 } }) },
   {
-    name: 'Delay of an order without expected delivery date returns 409', expect: 409,
+    name: 'First move to shipped sets the pickup date to now, and expected delivery to a day later', expect: 200,
     fn: async () => {
       const created = await request('POST', '/orders', { body: newOrder });
-      return request('POST', `/orders/${created.data?.data?.id}/delay`, { body: { delayDays: 1 } });
+      return request('POST', `/orders/${created.data?.data?.id}/status`, { body: { statusId: await statusId('shipped') } });
     },
+    check: (res) => {
+      const pickup = Date.parse(res.data?.data?.pickupDate);
+      return Math.abs(Date.now() - pickup) < 60_000
+        && Date.parse(res.data.data.expectedDeliveryDate) - pickup === DAY_MS;
+    },
+  },
+  {
+    name: 'There is no separate delay route', expect: 404,
+    fn: async () => request('POST', `/orders/${shipmentId}/delay`, { body: { delayDays: 1 } }),
   },
 ];
 

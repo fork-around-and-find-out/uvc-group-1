@@ -1,67 +1,54 @@
 import { prisma } from '../lib/prisma.js';
 import { HttpError } from '../middleware/errorHandling.js';
-import type { CreateOrderInput, OrderFilterQuery, PaginationQuery, ReportDelayInput } from '../validation/schema.js';
+import { PICKED_UP_STATUS_LABEL, withExpectedDelivery } from '../lib/expectedDelivery.js';
+import type { CreateOrderInput, OrderFilterQuery, PaginationQuery } from '../validation/schema.js';
 
 // Every order is returned with its full status (orderStatus), not just the status id
 const withStatus = { orderStatus: true } as const;
 
-// Calendar days in UTC, so the time of day stays the same
-const addDays = (date: Date, days: number) => {
-  const result = new Date(date);
-  result.setUTCDate(result.getUTCDate() + days);
-  return result;
-};
-
 export class OrderService {
   // --- Orders ---
 
-  async getAllOrders({ limit, offset }: PaginationQuery = { offset: 0 }, { route, printzOrderId }: OrderFilterQuery = {}) {
-    return prisma.order.findMany({
-      where: { route, printzOrderId },
+  // Every order also gets its expectedDeliveryDate, calculated from the pickup date
+  async getAllOrders({ limit, offset }: PaginationQuery = { offset: 0 }, { route, gfuOrderId }: OrderFilterQuery = {}) {
+    const orders = await prisma.order.findMany({
+      where: { route, gfuOrderId },
       include: withStatus,
       orderBy: { id: 'asc' },
       skip: offset,
       take: limit,
     });
+    return orders.map(withExpectedDelivery);
   }
 
   async getOrderById(id: number) {
     const order = await prisma.order.findUnique({ where: { id }, include: withStatus });
     if (!order) throw new HttpError(404, 'Order not found');
-    return order;
+    return withExpectedDelivery(order);
   }
 
   // New orders start at the initial status: the one with the lowest id ('received' in the seed)
   async createOrder(input: CreateOrderInput) {
     const initialStatus = await prisma.status.findFirst({ orderBy: { id: 'asc' } });
     if (!initialStatus) throw new HttpError(409, 'No statuses exist yet, so the order cannot be created');
-    return prisma.order.create({
+    const order = await prisma.order.create({
       data: { ...input, statusId: initialStatus.id },
       include: withStatus,
     });
+    return withExpectedDelivery(order);
   }
 
-  // A delay pushes the expected delivery date back by the reported days (new date = previous date + delay)
-  async reportDelay(id: number, { delayDays, reason }: ReportDelayInput) {
+  // A delay is a status change too (to 'delayed'). The first move to 'shipped' sets the pickup date.
+  async changeOrderStatus(id: number, statusId: number) {
     const order = await this.getOrderById(id);
-    if (!order.expectedDeliveryDate) {
-      throw new HttpError(409, 'The order has no expected delivery date yet, so a delay cannot be added to it');
-    }
-    return prisma.order.update({
+    const status = await this.getStatusById(statusId);
+    const pickedUpNow = status.label === PICKED_UP_STATUS_LABEL && !order.pickupDate;
+    const updated = await prisma.order.update({
       where: { id },
-      data: {
-        expectedDeliveryDate: addDays(order.expectedDeliveryDate, delayDays),
-        reportedDelayDays: { increment: delayDays },
-        delayReason: reason ?? null,
-      },
+      data: { statusId, ...(pickedUpNow && { pickupDate: new Date() }) },
       include: withStatus,
     });
-  }
-
-  async changeOrderStatus(id: number, statusId: number) {
-    await this.getOrderById(id);
-    await this.getStatusById(statusId);
-    return prisma.order.update({ where: { id }, data: { statusId }, include: withStatus });
+    return withExpectedDelivery(updated);
   }
 
   // --- Statuses ---

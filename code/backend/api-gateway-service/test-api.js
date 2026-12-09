@@ -51,6 +51,13 @@ const dhlOrder = {
   depthMillimeters: 100,
 };
 
+// US-039: a PRINTZ production order and the DHL shipment of its blank items share the GFU order id
+let productionOrder;
+const blankItemsFor = (gfuOrderId) =>
+  request('GET', `/dhl/orders?route=${encodeURIComponent('warehouse - PRINTZ')}&gfuOrderId=${gfuOrderId}`);
+const delayedStatusId = async () =>
+  (await request('GET', '/dhl/statuses')).data?.data?.find((status) => status.label === 'delayed')?.id;
+
 const tests = [
   { name: 'Health check', expect: 200, fn: () => request('GET', '/health') },
   ...services.map(({ name, prefix }) => ({
@@ -70,9 +77,26 @@ const tests = [
   },
   { name: 'Path that only starts with a prefix is not forwarded', expect: 404, fn: () => request('GET', '/dhlx') },
   {
-    name: 'GET /printz/incoming-shipments -> printz-service, which reads DHL', expect: 200,
-    fn: () => request('GET', '/printz/incoming-shipments'),
-    check: (res) => Array.isArray(res.data?.data),
+    name: 'US-039: a production order shows its blank-item shipment with DHL status and expected delivery date', expect: 200,
+    fn: async () => {
+      productionOrder = (await request('GET', '/printz/orders?limit=1')).data?.data?.[0];
+      await request('POST', '/dhl/orders', { body: { ...dhlOrder, gfuOrderId: productionOrder?.gfuOrderId, pickupDate: '2026-12-20' } });
+      return blankItemsFor(productionOrder?.gfuOrderId);
+    },
+    check: (res) => res.data?.data?.some((shipment) => shipment.gfuOrderId === productionOrder.gfuOrderId
+      && typeof shipment.orderStatus?.label === 'string'
+      && shipment.expectedDeliveryDate === '2026-12-21T00:00:00.000Z'),
+  },
+  {
+    name: 'US-039: a delay from DHL moves the expected delivery date of the production order', expect: 200,
+    fn: async () => {
+      const shipment = (await blankItemsFor(productionOrder?.gfuOrderId)).data?.data
+        ?.find((order) => order.pickupDate === '2026-12-20T00:00:00.000Z');
+      await request('POST', `/dhl/orders/${shipment?.id}/status`, { body: { statusId: await delayedStatusId() } });
+      return blankItemsFor(productionOrder?.gfuOrderId);
+    },
+    check: (res) => res.data?.data?.some((shipment) => shipment.orderStatus?.label === 'delayed'
+      && shipment.expectedDeliveryDate === '2026-12-23T00:00:00.000Z'),
   },
   {
     name: 'POST /auth/register -> auth-service (body is forwarded)', expect: 201,

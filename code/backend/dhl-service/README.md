@@ -72,10 +72,7 @@ erDiagram
         int    height_millimeters
         int    width_millimeters
         int    depth_millimeters
-        int    printz_order_id
-        date   expected_delivery_date
-        int    reported_delay_days
-        string delay_reason
+        date   pickup_date
     }
     STATUS {
         int    id PK
@@ -87,7 +84,7 @@ erDiagram
 
 | Table | Purpose |
 | --- | --- |
-| `orders` | A shipment for a GFU order, travelling along a route leg (e.g. `Hong Kong - warehouse`). Blank items on the `warehouse - PRINTZ` leg carry `printz_order_id`, the production order in the PRINTZ service (a reference across services, not a database relation). `expected_delivery_date` already includes every reported delay; `reported_delay_days` is their sum and `delay_reason` the reason for the latest one |
+| `orders` | A shipment for a GFU order, travelling along a route leg (e.g. `Hong Kong - warehouse`). Blank items on the `warehouse - PRINTZ` leg have the same GFU order id as their production order in the PRINTZ service. `pickup_date` is when DHL picked the order up |
 | `statuses` | The lifecycle steps an order goes through; `delayDays` is the simulated time (in days) before the next step |
 
 ---
@@ -168,15 +165,16 @@ GET /health
 
 ### Orders and statuses
 
-Every order is returned with its full status in `orderStatus`.
+Every order is returned with its full status in `orderStatus` and an `expectedDeliveryDate`. That date is not stored but calculated on every read (`src/lib/expectedDelivery.ts`): pickup date + transit days of the route (`Hong Kong - warehouse` 30, `warehouse - PRINTZ` 1, `PRINTZ - customer` 2) + the status's `delayDays` while the order is `delayed`. It is `null` before pickup or for an unknown route.
+
+A delay is a status change: move the order to `delayed` with `POST /orders/:id/status`. The first move to `shipped` sets `pickupDate` to now.
 
 | Method | Route | Description |
 | --- | --- | --- |
-| GET | `/orders` | All orders, *paged*. Filter with `?route=warehouse - PRINTZ` and/or `?printzOrderId=3` |
+| GET | `/orders` | All orders, *paged*. Filter with `?route=warehouse - PRINTZ` and/or `?gfuOrderId=3`, e.g. the blank items on their way to PRINTZ for a GFU order |
 | GET | `/orders/:id` | One order |
 | POST | `/orders` | Create an order; it starts at the initial status (the one with the lowest id): `{ "gfuOrderId": 42, "route": "warehouse - PRINTZ", "weightGrams": 1500, "heightMillimeters": 200, "widthMillimeters": 300, "depthMillimeters": 100 }` |
 | POST | `/orders/:id/status` | Move an order to another status: `{ "statusId": 2 }` |
-| POST | `/orders/:id/delay` | DHL reports a delay: `{ "delayDays": 3, "reason": "Storm at the hub" }` (`reason` optional). The expected delivery date moves back by `delayDays` and `reportedDelayDays` goes up by the same amount. 409 if the order has no expected delivery date |
 | GET | `/statuses` | All statuses |
 
 ### Validation rules
@@ -185,9 +183,8 @@ The request bodies are defined in `src/validation/schema.ts`:
 
 | Schema | Fields |
 | --- | --- |
-| `createOrderInputSchema` | `gfuOrderId`, `route`, `weightGrams`, `heightMillimeters`, `widthMillimeters`, `depthMillimeters` (all required, whole numbers); optional `printzOrderId` and `expectedDeliveryDate` (ISO date, e.g. `"2026-12-20"`) |
-| `orderFilterQuerySchema` | `?route=` and `?printzOrderId=` on `GET /orders`, both optional |
-| `reportDelayInputSchema` | `delayDays` (required, at least 1), `reason` (optional) |
+| `createOrderInputSchema` | `gfuOrderId`, `route`, `weightGrams`, `heightMillimeters`, `widthMillimeters`, `depthMillimeters` (all required, whole numbers); optional `pickupDate` (ISO date, e.g. `"2026-12-20"`) |
+| `orderFilterQuerySchema` | `?route=` and `?gfuOrderId=` on `GET /orders`, both optional |
 | `changeOrderStatusInputSchema` | `statusId` (required) |
 | `updateOrderInputSchema` | same as create minus `gfuOrderId`, plus `statusId`, all optional (no route uses it yet) |
 | `createStatusInputSchema` | `label`, `description`, `delayDays` (all required; no route uses it yet) |
@@ -309,9 +306,9 @@ In Docker, `SEED_DATABASE=true` additionally seeds the database on start (see [D
 
 The seed script creates:
 
-- **5 statuses**: `received`, `processing`, `shipped`, `delivered`, `cancelled`, with fixed ids 1–5
-- **25 orders** with GFU order ids `100001`–`100025`, each on a random route leg (`Hong Kong - warehouse`, `warehouse - PRINTZ`, `PRINTZ - customer`), a random status, random dimensions and an expected delivery date 1–14 days from today
-- **4 blank-item shipments** on `warehouse - PRINTZ` (GFU order ids `200001`–`200004`), linked to PRINTZ production orders 1–4; the one for production order 3 already has a 2-day delay
+- **6 statuses**: `received`, `processing`, `shipped`, `delivered`, `cancelled`, `delayed` (2 days), with fixed ids 1–6
+- **25 orders** with GFU order ids `100001`–`100025`, each on a random route leg (`Hong Kong - warehouse`, `warehouse - PRINTZ`, `PRINTZ - customer`), a random status and random dimensions; orders that are shipped, delivered or delayed were picked up 0–10 days ago
+- **4 blank-item shipments** on `warehouse - PRINTZ` for GFU orders 1–4, the same GFU order ids as the PRINTZ seed orders: 1 not picked up yet, 2 shipped today, 3 delayed, 4 delivered
 
 ---
 
