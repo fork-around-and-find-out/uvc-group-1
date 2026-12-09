@@ -4,7 +4,7 @@ import { CreateOrderInput, PaginationQuery } from '../validation/schemas.js';
 
 // The Control Tower keeps the history of every order, the warehouse sends it its status changes
 const CONTROL_TOWER_SERVICE_URL = process.env.CONTROL_TOWER_SERVICE_URL || 'http://localhost:4000';
-const WAREHOUSE_ORGANIZATION_ID = 2;
+const WAREHOUSE_ORGANIZATION = 'Warehouse';
 
 export class OrderService {
   // Get all orders, each with its status
@@ -83,7 +83,7 @@ export class OrderService {
       const res = await fetch(`${CONTROL_TOWER_SERVICE_URL}/status-changes`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ orderId: gfuOrderId, author: WAREHOUSE_ORGANIZATION_ID, lastStatus, newStatus }),
+        body: JSON.stringify({ orderId: gfuOrderId, author: WAREHOUSE_ORGANIZATION, lastStatus, newStatus }),
       });
       if (!res.ok) {
         console.warn(`Control Tower rejected the status change of order ${gfuOrderId} (${res.status})`);
