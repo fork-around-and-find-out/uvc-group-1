@@ -3,7 +3,7 @@
 import { createRawSnippet } from 'svelte';
 import { render } from 'svelte/server';
 import { describe, expect, it, vi } from 'vitest';
-import { API_URL, changeStatus, reportDelay } from '#lib/api.ts';
+import { API_URL, changeStatus, reportDelay, reportException } from '#lib/api.ts';
 import { formatExpectedArrival, gfuNumber, hongKongNumber, ordersWithStatus, type HongKongData } from '#lib/hongKong.ts';
 import Layout from './routes/+layout.svelte';
 import Orders from './routes/+page.svelte';
@@ -118,6 +118,9 @@ describe('Hong Kong orders page', () => {
 		expect(html).toContain('8,216');
 		expect(html).toContain('25 Dec 2026 · 13:00 CET');
 		expect(html).toContain('Report delay');
+		expect(html).toContain('Report exception');
+		// The exception form only opens after clicking Report exception
+		expect(html).not.toContain('Report an exception on');
 		expect(html).not.toContain('could not be reached');
 	});
 
@@ -159,7 +162,7 @@ describe('Order numbers, dates and filters', () => {
 });
 
 describe('Changing an order', () => {
-	it('sends a status change and a delay to the gateway', async () => {
+	it('sends a status change, a delay and an exception to the gateway', async () => {
 		const sent: { url: string; body: string }[] = [];
 		vi.stubGlobal('fetch', async (url: string, options: RequestInit) => {
 			sent.push({ url: url, body: String(options.body) });
@@ -167,10 +170,15 @@ describe('Changing an order', () => {
 		});
 		await changeStatus(1, 2);
 		await reportDelay(1, 3);
+		await reportException(1, { type: 'Incident', description: 'Fire in the factory', delayDays: 5 });
 		vi.unstubAllGlobals();
 		expect(sent).toEqual([
 			{ url: `${API_URL}/hong-kong/orders/1/status`, body: '{"statusId":2}' },
-			{ url: `${API_URL}/hong-kong/orders/1/delay`, body: '{"days":3}' }
+			{ url: `${API_URL}/hong-kong/orders/1/delay`, body: '{"days":3}' },
+			{
+				url: `${API_URL}/hong-kong/orders/1/exceptions`,
+				body: '{"type":"Incident","description":"Fire in the factory","delayDays":5}'
+			}
 		]);
 	});
 });

@@ -66,3 +66,8 @@ export async function changeStatus(orderId: number, statusId: number) {
 export async function reportDelay(orderId: number, days: number) {
 	await post(`/hong-kong/orders/${orderId}/delay`, { days: days });
 }
+
+// POST /hong-kong/orders/:id/exceptions; the delay is added to the order's expected arrival
+export async function reportException(orderId: number, exception: { type: string; description: string; delayDays: number }) {
+	await post(`/hong-kong/orders/${orderId}/exceptions`, exception);
+}
