@@ -1,4 +1,5 @@
 import { prisma } from '../lib/prisma.js';
+import { calculateExpectedArrival } from '../lib/dates.js';
 import { HttpError } from '../middleware/errorHandling.js';
 import { CreateOrderInput, OrderFilterQuery, PaginationQuery } from '../validation/schemas.js';
 import { statusUpdateService } from './StatusUpdateService.js';
@@ -49,12 +50,13 @@ export class OrderService {
       throw new HttpError(404, 'SKU not found');
     }
 
+    const requestedDate = new Date(input.requestedDate);
     const order = await prisma.order.create({
-      data: { ...input, requestedDate: new Date(input.requestedDate) },
+      data: { ...input, requestedDate: requestedDate, expectedArrival: calculateExpectedArrival(requestedDate, 0) },
       include: { status: true },
     });
     // Not awaited, so Hong Kong answers straight away and the status is sent in the background
-    statusUpdateService.report(order.gfuOrderId, order.status.label);
+    statusUpdateService.report(order.gfuOrderId, order.status.label, order.expectedArrival);
     return order;
   }
 
@@ -69,7 +71,22 @@ export class OrderService {
       include: { status: true },
     });
     // Not awaited, so Hong Kong answers straight away and the status is sent in the background
-    statusUpdateService.report(order.gfuOrderId, order.status.label);
+    statusUpdateService.report(order.gfuOrderId, order.status.label, order.expectedArrival);
+    return order;
+  }
+
+  // Hong Kong reports a delay: add the days and work out the expected arrival again
+  async reportDelay(id: number, days: number) {
+    const existingOrder = await this.getById(id);
+    const delayDays = existingOrder.delayDays + days;
+
+    const order = await prisma.order.update({
+      where: { id: id },
+      data: { delayDays: delayDays, expectedArrival: calculateExpectedArrival(existingOrder.requestedDate, delayDays) },
+      include: { status: true },
+    });
+    // Not awaited, so Hong Kong answers straight away and the new date is sent in the background
+    statusUpdateService.report(order.gfuOrderId, order.status.label, order.expectedArrival);
     return order;
   }
 

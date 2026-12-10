@@ -33,6 +33,11 @@ export const updateOrderInputSchema = z.object({
   statusId: z.number().int().min(1, "Selecting a status is mandatory"),
 });
 
+// Hong Kong reports a delay on an order, POST /orders/:id/delay
+export const orderDelayInputSchema = z.object({
+  days: z.number().int().min(1, "Delay must be at least 1 day"),
+});
+
 // Order status validation schemas
 export const createOrderStatusInputSchema = z.object({
   label: z.string().trim().min(1, "Label is mandatory"),
