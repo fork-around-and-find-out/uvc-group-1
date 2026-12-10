@@ -54,7 +54,10 @@ the fields that are sent.
 | GET | `/staff/:id` | One staff member |
 | POST | `/staff` | Create a staff member: `{ "username": "jdoe", "password": "password123", "role": "operator" }` |
 | PATCH | `/staff/:id` | Update a staff member's `username`, `password` or `role` |
+| GET | `/purchase-orders` | All purchase orders, with `sent: false` for the ones Hong Kong hasn't received |
+| POST | `/purchase-orders` | Start the Reorder stock flow: `{ "sku": "02-L-W-01", "quantity": 100 }`. The purchase order gets a restock order number and requested date, and is sent to the Hong Kong service (`HONG_KONG_SERVICE_URL`, default `http://localhost:4002`); if that fails it stays `sent: false` |
+| POST | `/purchase-orders/:id/resend` | Send a purchase order that wasn't sent again; `409` if it was already sent |
 
 Errors: `400` for invalid input, `404` for an unknown order, organization, task, status
-change or staff member (also when a body refers to one), and `409` when a staff username
-is already taken.
+change, staff member or purchase order (also when a body refers to one), and `409` when a staff username
+is already taken or a purchase order was already sent.

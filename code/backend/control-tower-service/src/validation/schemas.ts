@@ -80,6 +80,12 @@ export const updateOrganizationInputSchema = z.object({
   name: z.string().trim().min(1).optional(),
 });
 
+// Purchase order validation schema
+export const createPurchaseOrderInputSchema = z.object({
+  sku: z.string().trim().min(1, "SKU is mandatory"),
+  quantity: z.number().int().min(1, "Quantity must be at least 1"),
+});
+
 
 // export
 export type CreateControlTowerStaffInput = z.infer<typeof createControlTowerStaffInputSchema>;
@@ -93,3 +99,4 @@ export type UpdateStatusChangeInput = z.infer<typeof updateStatusChangeInputSche
 export type CreateOrganizationInput = z.infer<typeof createOrganizationInputSchema>;
 export type UpdateOrganizationInput = z.infer<typeof updateOrganizationInputSchema>;
 export type PaginationQuery = z.infer<typeof paginationQuerySchema>;
+export type CreatePurchaseOrderInput = z.infer<typeof createPurchaseOrderInputSchema>;
