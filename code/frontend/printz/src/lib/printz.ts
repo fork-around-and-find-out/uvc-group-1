@@ -1,13 +1,17 @@
 // What the PRINTZ page shows, made from the orders of the printz-service and the webshop orders they belong to
 // (src/lib/api.ts), and the filter function.
-import type { ApiPrintzOrder, WebshopOrderPart } from './api.ts';
+import { API_URL, type ApiPrintzOrder, type WebshopOrderPart } from './api.ts';
 
 export interface Customisation {
 	text: string;
 	textColour: string;
-	// The file name of the image to print, if there is one
-	image?: string;
+	textSize: string;
+	// The image to print, if there is one: its file name and where to open it
+	image?: { name: string; url: string };
 }
+
+// A full URL is used as it is; a path is a file of the webshop-service, reached through the API gateway
+const imageUrl = (path: string) => (/^https?:\/\//.test(path) ? path : `${API_URL}/webshop/${path.replace(/^\//, '')}`);
 
 // One row per product: a PRINTZ order prints every product of its webshop (GFU) order
 export interface PrintzRow {
@@ -29,12 +33,17 @@ export const PICKED_UP = 'Picked up';
 // "white" → "White"
 const capitalise = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
+// The webshop stores a text size as S, M or L and names sizes Small, Medium and Large; any other size is shown as it is
+const SIZE_NAMES: Record<string, string> = { S: 'Small', M: 'Medium', L: 'Large' };
+const sizeName = (size: string) => SIZE_NAMES[size.trim().toUpperCase()] ?? size;
+
 function customisationOf(part: WebshopOrderPart): Customisation | null {
 	if (!part.orderPartText) return null;
 	return {
 		text: part.orderPartText.text,
 		textColour: capitalise(part.orderPartText.color),
-		image: part.image?.path.split('/').pop()
+		textSize: sizeName(part.orderPartText.size),
+		image: part.image ? { name: part.image.path.split('/').pop() ?? part.image.path, url: imageUrl(part.image.path) } : undefined
 	};
 }
 

@@ -32,7 +32,7 @@ The frontend calls the gateway at `http://localhost:3000`. To use another addres
 
 | URL | Page |
 | --- | --- |
-| `/` | Dashboard: open, late and delivered orders, orders by status, open tasks and the latest status changes, with the alert popup |
+| `/` | Dashboard: open, late and delivered orders, orders by status (click a status to see its orders and their current owner; updates every 5 seconds), open tasks and the latest status changes, with the alert popup |
 | `/orders` | All orders with their customer (and email and phone links), SKU, product, current owner, status and expected delivery (and how many days late), with filters (B2B, B2C, needs attention, each status); the search box in the header opens `/orders?q=...` |
 | `/tasks` | Tasks & exceptions, business (B2B) customers first, then late orders,, each with a Resolve button |
 | `/stock` | Blank product inventory |

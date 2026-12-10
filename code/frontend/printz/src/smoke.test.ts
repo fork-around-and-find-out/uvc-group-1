@@ -61,7 +61,8 @@ describe('PRINTZ orders page', () => {
 		for (const sku of ['02-L-W-00', '03-M-B-01', '01-S-P-00']) expect(html).toContain(sku);
 		expect(html).toContain('20000');
 		expect(html).toContain('“Best Boss”');
-		expect(html).toContain('White text · image: 02lw00.jpg');
+		expect(html).toContain('White text · Text size: Large');
+		expect(html).toContain(`<a href="${API_URL}/webshop/images/02lw00.jpg" target="_blank" rel="noopener noreferrer">02lw00.jpg</a>`);
 	});
 
 	it('shows ready-made products too, without customisation', async () => {
