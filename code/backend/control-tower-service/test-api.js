@@ -200,6 +200,14 @@ async function main() {
   const delayedOrder = await get(`/orders/${orderId}`);
   check('Delay moves the delivery time', delayedOrder.body.data.estimatedDeliveryTime === expectedDelivery.toISOString(), delayedOrder);
 
+  const tasksAfterDelay = await get('/tasks');
+  const delayTask = tasksAfterDelay.body.data.find((item) => item.orderId === orderId && item.action === 'CONTACT');
+  check('Delay creates a task', delayTask !== undefined, tasksAfterDelay);
+
+  // Deletes the task the delay made, so the seeded data stays the same
+  const deletedDelayTask = await del(`/tasks/${delayTask.id}`);
+  check('Delete the delay task', deletedDelayTask.status === 200, deletedDelayTask);
+
   // Sends the original delivery time back, so the seeded data stays the same
   const restoredOrder = await patch(`/orders/${orderId}`, { estimatedDeliveryTime: order.body.data.estimatedDeliveryTime });
   check('Restore delivery time', restoredOrder.status === 200, restoredOrder);
