@@ -67,7 +67,8 @@
 						{#if row.customisation}
 							“{row.customisation.text}”
 							<span class="sub">
-								{row.customisation.textColour} text{row.customisation.image ? ` · image: ${row.customisation.image}` : ''}
+								{row.customisation.textColour} text · Text size: {row.customisation.textSize}{#if row.customisation.image}
+									· image: <a href={row.customisation.image.url} target="_blank" rel="noopener noreferrer">{row.customisation.image.name}</a>{/if}
 							</span>
 						{:else if row.sku}
 							<span class="sub">No customisation (ready-made)</span>

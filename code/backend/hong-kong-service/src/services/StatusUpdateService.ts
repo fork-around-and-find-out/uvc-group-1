@@ -1,16 +1,14 @@
 import { cetTimestamp } from '../lib/dates.js';
 
 const CONTROL_TOWER_SERVICE_URL = process.env.CONTROL_TOWER_SERVICE_URL || 'http://localhost:4000';
-const DHL_SERVICE_URL = process.env.DHL_SERVICE_URL || 'http://localhost:4004';
 const TIMEOUT_MS = 2000;
 
 export class StatusUpdateService {
-  // Sends a purchase order's status to the Control Tower and to DHL, with the same CET time.
+  // Sends a purchase order's status to the Control Tower, with the time in CET.
   // A service that can't be reached only gets a warning in the log; the status change itself still counts.
   async report(gfuOrderId: number, status: string, expectedArrival: string | null) {
     const changedAt = cetTimestamp();
     await this.post(`${CONTROL_TOWER_SERVICE_URL}/purchase-orders/${gfuOrderId}/status`, { status, changedAt, expectedArrival });
-    await this.post(`${DHL_SERVICE_URL}/purchase-order-updates`, { gfuOrderId, status, changedAt, expectedArrival });
   }
 
   private async post(url: string, body: object) {

@@ -47,4 +47,4 @@ when an order with the same `gfuOrderId` already exists.
 
 Every order has an `expectedArrival` in CET: the requested date + 14 days shipping + 1 day turnaround + the reported `delayDays`.
 
-Every time an order is created, its status changes or a delay is reported, Hong Kong sends the status and the expected arrival with the time in CET to the Control Tower (`CONTROL_TOWER_SERVICE_URL`, default `http://localhost:4000`) and to DHL (`DHL_SERVICE_URL`, default `http://localhost:4004`).
+Every time an order is created, its status changes or a delay is reported, Hong Kong sends the status and the expected arrival with the time in CET to the Control Tower (`CONTROL_TOWER_SERVICE_URL`, default `http://localhost:4000`).

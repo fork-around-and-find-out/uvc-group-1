@@ -123,22 +123,6 @@ const tests = [
     name: 'Change status without statusId returns 400', expect: 400,
     fn: async () => request('POST', `/orders/${await firstOrderId()}/status`, { body: {} }),
   },
-
-  // Purchase order updates from Hong Kong
-  {
-    name: 'Record a purchase order update', expect: 201,
-    fn: () => request('POST', '/purchase-order-updates', { body: { gfuOrderId: 1, status: 'Preparing', changedAt: '2026-12-10T13:20:00+01:00', expectedArrival: '2026-12-25T13:00:00+01:00' } }),
-    check: (res) => res.data?.data?.status === 'Preparing' && res.data.data.expectedArrival === '2026-12-25T13:00:00+01:00',
-  },
-  {
-    name: 'Unknown purchase order status returns 400', expect: 400,
-    fn: () => request('POST', '/purchase-order-updates', { body: { gfuOrderId: 1, status: 'Shipped', changedAt: '2026-12-10T13:20:00+01:00', expectedArrival: '2026-12-25T13:00:00+01:00' } }),
-  },
-  {
-    name: 'List purchase order updates', expect: 200,
-    fn: () => request('GET', '/purchase-order-updates'),
-    check: (res) => Array.isArray(res.data?.data) && res.data.data.length > 0,
-  },
 ];
 
 async function runTests() {
