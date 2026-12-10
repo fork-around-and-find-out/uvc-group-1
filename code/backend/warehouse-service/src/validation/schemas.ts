@@ -15,10 +15,14 @@ export const paginationQuerySchema = z.object({
 
 // Order validation schemas
 // The id is the GFU order id; new orders always start at the 'Received' status, so no status is given
+// Every product in the webshop order is a part, with the webshop's order part id
 export const createOrderInputSchema = z.object({
   id: z.number().int().min(1, 'The GFU order id is mandatory'),
-  sku: z.string().trim().min(1, 'SKU is mandatory'),
-  quantity: z.number().int().min(1, 'Quantity must be at least 1'),
+  parts: z.array(z.object({
+    id: z.number().int().min(1, 'The order part id is mandatory'),
+    sku: z.string().trim().min(1, 'SKU is mandatory'),
+    quantity: z.number().int().min(1, 'Quantity must be at least 1'),
+  })).min(1, 'An order needs at least one part'),
 });
 
 // The status is the only thing that can change on an order, POST /orders/:id/status

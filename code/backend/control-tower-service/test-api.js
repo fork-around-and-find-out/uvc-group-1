@@ -10,6 +10,7 @@
  *
  * The checks leave the seeded data unchanged: PATCH requests send back the values a
  * record already has, and POST requests only send invalid bodies, which are rejected.
+ * The one exception is a new purchase order, which isn't part of the seed.
  */
 
 import 'dotenv/config';
@@ -111,6 +112,22 @@ async function main() {
   });
   check('Invalid delivery time returns 400', invalidOrder.status === 400, invalidOrder);
 
+  const takenId = await post('/orders', {
+    id: orderId,
+    customer: 1,
+    status: 'CREATED',
+    estimatedDeliveryTime: '2027-01-15T10:30:00Z',
+  });
+  check('Order id that already exists returns 409', takenId.status === 409, takenId);
+
+  const invalidId = await post('/orders', {
+    id: 0,
+    customer: 1,
+    status: 'CREATED',
+    estimatedDeliveryTime: '2027-01-15T10:30:00Z',
+  });
+  check('Invalid order id in the body returns 400', invalidId.status === 400, invalidId);
+
   // --- Tasks ---
   const tasks = await get('/tasks');
   check('List tasks', tasks.status === 200 && Array.isArray(tasks.body.data), tasks);
@@ -151,8 +168,17 @@ async function main() {
   const updatedStatusChange = await patch(`/status-changes/${statusChangeId}`, { newStatus: statusChange.body.data.newStatus });
   check('Update status change', updatedStatusChange.status === 200, updatedStatusChange);
 
-  const unknownAuthor = await post('/status-changes', { orderId: orderId, author: 'Unknown organization', lastStatus: 'CREATED', newStatus: 'PICKING' });
+  const unknownAuthor = await post('/status-changes', { orderId: orderId, author: 'No Such Organization', lastStatus: 'CREATED', newStatus: 'PICKING' });
   check('Status change by unknown author returns 404', unknownAuthor.status === 404, unknownAuthor);
+
+  const missingAuthor = await post('/status-changes', { orderId: orderId, lastStatus: 'CREATED', newStatus: 'PICKING' });
+  check('Status change without author returns 400', missingAuthor.status === 400, missingAuthor);
+
+  const blankAuthor = await post('/status-changes', { orderId: orderId, author: '   ', lastStatus: 'CREATED', newStatus: 'PICKING' });
+  check('Status change with blank author returns 400', blankAuthor.status === 400, blankAuthor);
+
+  const numericAuthor = await post('/status-changes', { orderId: orderId, author: orgId, lastStatus: 'CREATED', newStatus: 'PICKING' });
+  check('Status change with an id as author returns 400', numericAuthor.status === 400, numericAuthor);
 
   const invalidStatusChange = await post('/status-changes', { orderId: orderId, author: orgName, lastStatus: 'CREATED', newStatus: '' });
   check('Empty new status returns 400', invalidStatusChange.status === 400, invalidStatusChange);
@@ -175,7 +201,12 @@ async function main() {
   check('Delay moves the delivery time', delayedOrder.body.data.estimatedDeliveryTime === expectedDelivery.toISOString(), delayedOrder);
 
   const tasksAfterDelay = await get('/tasks');
-  check('Delay creates a task', tasksAfterDelay.body.data.some((item) => item.orderId === orderId && item.action === 'CONTACT'), tasksAfterDelay);
+  const delayTask = tasksAfterDelay.body.data.find((item) => item.orderId === orderId && item.action === 'CONTACT');
+  check('Delay creates a task', delayTask !== undefined, tasksAfterDelay);
+
+  // Deletes the task the delay made, so the seeded data stays the same
+  const deletedDelayTask = await del(`/tasks/${delayTask.id}`);
+  check('Delete the delay task', deletedDelayTask.status === 200, deletedDelayTask);
 
   // Sends the original delivery time back, so the seeded data stays the same
   const restoredOrder = await patch(`/orders/${orderId}`, { estimatedDeliveryTime: order.body.data.estimatedDeliveryTime });
@@ -202,6 +233,24 @@ async function main() {
 
   const shortPassword = await post('/staff', { username: 'new-user', password: 'short', role: 'viewer' });
   check('Short password returns 400', shortPassword.status === 400, shortPassword);
+
+  // --- Purchase orders ---
+  const purchaseOrders = await get('/purchase-orders');
+  check('List purchase orders', purchaseOrders.status === 200 && Array.isArray(purchaseOrders.body.data), purchaseOrders);
+
+  // Adds one purchase order (there are none in the seed); it's sent when Hong Kong is running, otherwise it stays "not sent"
+  const purchaseOrder = await post('/purchase-orders', { sku: '02-L-W-01', quantity: 100 });
+  check('Create purchase order', purchaseOrder.status === 201 && purchaseOrder.body.data.id
+    && purchaseOrder.body.data.requestedDate && typeof purchaseOrder.body.data.sent === 'boolean', purchaseOrder);
+
+  const resent = await post(`/purchase-orders/${purchaseOrder.body.data.id}/resend`);
+  check('Resend purchase order', resent.status === (purchaseOrder.body.data.sent ? 409 : 200), resent);
+
+  const invalidPurchaseOrder = await post('/purchase-orders', { sku: '', quantity: 0 });
+  check('Invalid purchase order returns 400', invalidPurchaseOrder.status === 400, invalidPurchaseOrder);
+
+  const unknownResend = await post('/purchase-orders/999999/resend');
+  check('Resending an unknown purchase order returns 404', unknownResend.status === 404, unknownResend);
 
   console.log('Control tower service API checks passed.');
 }
