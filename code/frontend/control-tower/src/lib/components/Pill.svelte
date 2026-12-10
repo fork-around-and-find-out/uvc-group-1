@@ -22,7 +22,11 @@
 		Shipped: 'info',
 		'In transit': 'info',
 		Scheduled: 'info',
-		B2B: 'info'
+		B2B: 'info',
+		// Order statuses from the control-tower-service
+		Late: 'danger',
+		Picking: 'info',
+		Printing: 'info'
 	};
 </script>
 

@@ -1,9 +1,12 @@
 // What the warehouse pages show, made from the rows of the warehouse-service (src/lib/api.ts),
 // and the filter functions.
 
+// One row per order part, so an order with several products has several rows
 export interface Order {
 	// The GFU (webshop) order id
 	id: number;
+	// The webshop's order part id
+	partId: number;
 	sku: string;
 	// From the webshop; null when the webshop doesn't know the SKU or can't be reached
 	product: string | null;

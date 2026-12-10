@@ -33,3 +33,8 @@ tasksRouter.patch('/:id', asyncHandler(async (req, res) => {
   const input = updateTaskInputSchema.parse(req.body);
   sendData(req, res, await taskService.update(id, input));
 }));
+
+tasksRouter.delete('/:id', asyncHandler(async (req, res) => {
+  const id = idSchema('Task id').parse(req.params.id);
+  sendData(req, res, await taskService.delete(id));
+}));

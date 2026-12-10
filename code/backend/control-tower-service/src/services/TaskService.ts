@@ -24,6 +24,12 @@ export class TaskService {
     return prisma.task.update({ where: { id }, data: input });
   }
 
+  // Resolving a task in the Control Tower removes it; the deleted task is sent back
+  async delete(id: number) {
+    await this.getById(id);
+    return prisma.task.delete({ where: { id } });
+  }
+
   private async ensureOrderExists(orderId: number) {
     const order = await prisma.order.findUnique({ where: { id: orderId }, select: { id: true } });
     if (!order) throw new HttpError(404, 'Order not found');

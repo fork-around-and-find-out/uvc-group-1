@@ -35,6 +35,7 @@ async function request(method, path, body) {
 const get = (path) => request('GET', path);
 const post = (path, body) => request('POST', path, body);
 const patch = (path, body) => request('PATCH', path, body);
+const del = (path) => request('DELETE', path);
 
 // Stops the test with an error if the check is false
 function check(name, passed, response) {
@@ -132,6 +133,10 @@ async function main() {
   const invalidTask = await post('/tasks', { orderId: orderId, description: '', action: 'TEST' });
   check('Empty task description returns 400', invalidTask.status === 400, invalidTask);
 
+  // Only deletes a task that doesn't exist, so the seeded tasks stay
+  const deleteUnknownTask = await del('/tasks/999999');
+  check('Deleting an unknown task returns 404', deleteUnknownTask.status === 404, deleteUnknownTask);
+
   // --- Status changes ---
   const statusChanges = await get('/status-changes');
   check('List status changes', statusChanges.status === 200 && Array.isArray(statusChanges.body.data), statusChanges);
@@ -147,8 +152,17 @@ async function main() {
   const updatedStatusChange = await patch(`/status-changes/${statusChangeId}`, { newStatus: statusChange.body.data.newStatus });
   check('Update status change', updatedStatusChange.status === 200, updatedStatusChange);
 
-  const unknownAuthor = await post('/status-changes', { orderId: orderId, author: 'Unknown organization', lastStatus: 'CREATED', newStatus: 'PICKING' });
+  const unknownAuthor = await post('/status-changes', { orderId: orderId, author: 'No Such Organization', lastStatus: 'CREATED', newStatus: 'PICKING' });
   check('Status change by unknown author returns 404', unknownAuthor.status === 404, unknownAuthor);
+
+  const missingAuthor = await post('/status-changes', { orderId: orderId, lastStatus: 'CREATED', newStatus: 'PICKING' });
+  check('Status change without author returns 400', missingAuthor.status === 400, missingAuthor);
+
+  const blankAuthor = await post('/status-changes', { orderId: orderId, author: '   ', lastStatus: 'CREATED', newStatus: 'PICKING' });
+  check('Status change with blank author returns 400', blankAuthor.status === 400, blankAuthor);
+
+  const numericAuthor = await post('/status-changes', { orderId: orderId, author: orgId, lastStatus: 'CREATED', newStatus: 'PICKING' });
+  check('Status change with an id as author returns 400', numericAuthor.status === 400, numericAuthor);
 
   const invalidStatusChange = await post('/status-changes', { orderId: orderId, author: orgName, lastStatus: 'CREATED', newStatus: '' });
   check('Empty new status returns 400', invalidStatusChange.status === 400, invalidStatusChange);
