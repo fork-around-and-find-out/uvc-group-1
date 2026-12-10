@@ -44,6 +44,7 @@ async function main() {
     heightMillimeters: randomInt(10, 1000), // 1 – 100 cm
     widthMillimeters: randomInt(10, 1000),
     depthMillimeters: randomInt(10, 1000),
+    fragile: Math.random() < 0.3, // about one in three orders
   }));
 
   await prisma.order.createMany({ data: orders });

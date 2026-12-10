@@ -46,6 +46,7 @@ the fields that are sent.
 | GET | `/tasks/:id` | One task |
 | POST | `/tasks` | Create a task: `{ "orderId": 1, "description": "Pack items into box", "action": "PACK" }` |
 | PATCH | `/tasks/:id` | Update a task's `orderId`, `description` or `action` |
+| DELETE | `/tasks/:id` | Delete a task (the Control Tower's Resolve button); sends back the deleted task |
 | GET | `/status-changes` | All status changes |
 | GET | `/status-changes/:id` | One status change |
 | POST | `/status-changes` | Record a status change: `{ "orderId": 1, "author": "Warehouse", "lastStatus": "CREATED", "newStatus": "PICKING" }`. `author` is the sending organization's `name`, matched exactly (case included); the status change stores that organization's id. If it is not the order's `currentOwner`, the order's owner becomes `author` |

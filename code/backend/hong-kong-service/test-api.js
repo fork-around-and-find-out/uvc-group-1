@@ -36,6 +36,13 @@ async function main() {
   const orders = await get('/orders');
   check('List orders', orders.status === 200 && Array.isArray(orders.body.data), orders);
 
+  const gfuOrderId = orders.body.data[0].gfuOrderId;
+  const filtered = await get('/orders?gfuOrderId=' + gfuOrderId);
+  check('Filter on a GFU order', filtered.status === 200 && filtered.body.data.length === 1 && filtered.body.data[0].gfuOrderId === gfuOrderId, filtered);
+
+  const badFilter = await get('/orders?gfuOrderId=abc');
+  check('Invalid GFU order filter returns 400', badFilter.status === 400, badFilter);
+
   const order = await get('/orders/1');
   check('Get order 1', order.status === 200 && order.body.data.status, order);
 
@@ -56,8 +63,8 @@ async function main() {
   const stock = await get('/stock');
   check('List stock', stock.status === 200 && Array.isArray(stock.body.data), stock);
 
-  const item = await get('/stock/HK-ITEM-001');
-  check('Get stock item by SKU', item.status === 200 && item.body.data.sku === 'HK-ITEM-001', item);
+  const item = await get('/stock/02-L-W-00');
+  check('Get stock item by SKU', item.status === 200 && item.body.data.sku === '02-L-W-00', item);
 
   console.log('Hong Kong service API checks passed.');
 }

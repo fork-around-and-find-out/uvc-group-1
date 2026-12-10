@@ -1,14 +1,14 @@
 <script lang="ts">
 	import Card from './Card.svelte';
 	import Pill from './Pill.svelte';
+	import { controlTower, resolveTask } from '#lib/controlTower.svelte.ts';
 	import { partners, type PartnerId } from '#lib/sampleData.ts';
-	import { resolveTask, tasks } from '#lib/tasks.svelte.ts';
 
-	// The open problems of one organisation, with who to contact about them
+	// The open tasks of the orders this organisation has, with who to contact about them
 	let { partnerId }: { partnerId: PartnerId } = $props();
 
 	let partner = $derived(partners[partnerId]);
-	let problems = $derived(tasks.filter((task) => task.owner === partnerId));
+	let problems = $derived(controlTower.tasks.filter((task) => task.partner === partnerId));
 </script>
 
 <Card title="Problems" meta="{problems.length} open">
@@ -16,10 +16,12 @@
 		{#each problems as task (task.id)}
 			<div class="problem">
 				<div class="problem-head">
-					<span>{task.title}</span>
-					<Pill text={task.urgency} />
+					<span>{task.action}</span>
+					{#if task.orderLate}
+						<Pill text="Late" />
+					{/if}
 				</div>
-				<span class="sub">{task.orderId} · {task.customer.name}</span>
+				<span class="sub">Order #{task.orderId}{task.customer ? ` · ${task.customer.name}` : ''}</span>
 				<p>{task.description}</p>
 				<div class="problem-actions">
 					<a href="/tasks">View task →</a>

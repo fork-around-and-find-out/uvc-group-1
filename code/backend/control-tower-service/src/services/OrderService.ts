@@ -54,20 +54,23 @@ export class OrderService {
     return statusChange;
   }
 
-  // The organization that reports a status change is the one handling the order now,
-  // so it becomes the order's current owner if it was not already
-  async createStatusChange(input: CreateStatusChangeInput) {
+  async createStatusChange({ delayDays, author, ...input }: CreateStatusChangeInput) {
     const order = await this.getOrderById(input.orderId);
-    const { id: author } = await this.getOrganizationByName(input.author);
-    const data = { ...input, author };
-    if (order.currentOwner === author) {
-      return prisma.statusChange.create({ data });
-    }
-    const [statusChange] = await prisma.$transaction([
+    const organization = await this.getOrganizationByName(author);
+  
+     const [statusChange] = await prisma.$transaction([
       prisma.statusChange.create({ data }),
-      prisma.order.update({ where: { id: input.orderId }, data: { currentOwner: author } }),
+      prisma.order.update({ where: { id: input.orderId }, data: { currentOwner: organization } }),
     ]);
-    return statusChange;
+
+    if (delayDays) {
+      // New expected delivery = previous expected delivery + the delay
+      const estimatedDeliveryTime = new Date(order.estimatedDeliveryTime);
+      estimatedDeliveryTime.setDate(estimatedDeliveryTime.getDate() + delayDays);
+      await prisma.order.update({ where: { id: input.orderId }, data: { estimatedDeliveryTime } });
+    }
+
+    return prisma.statusChange.create({ data: { ...input, author: organization.id } });
   }
 
   async updateStatusChange(id: number, input: UpdateStatusChangeInput) {
@@ -88,7 +91,7 @@ export class OrderService {
     if (!organization) throw new HttpError(404, 'Organization not found');
     return organization;
   }
-
+  
   // Names are matched exactly, case included: "DHL", not "dhl"
   async getOrganizationByName(name: string) {
     const organization = await prisma.organization.findUnique({ where: { name } });

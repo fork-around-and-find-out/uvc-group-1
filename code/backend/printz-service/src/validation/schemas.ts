@@ -26,10 +26,15 @@ export const updateStatusInputSchema = z.object({
   delay: z.number().int().min(0, 'Delay cannot be negative').optional(),
 });
 
+export const orderFilterQuerySchema = z.object({
+  gfuOrderId: idSchema('GFU order id').optional(),
+});
+
 // Order validation schemas
-// New orders always start at the initial status, so only the webshop order is given
+// New orders always start at the initial status, so only the webshop order and the product are given
 export const createOrderInputSchema = z.object({
   gfuOrderId: z.number().int().min(1, 'Setting the webshop order is mandatory'),
+  sku: z.string().trim().min(1, 'Setting the SKU is mandatory'),
 });
 
 // Body of POST /orders/:id/status
@@ -48,3 +53,4 @@ export type CreateOrderInput = z.infer<typeof createOrderInputSchema>;
 export type UpdateOrderInput = z.infer<typeof updateOrderInputSchema>;
 export type ChangeOrderStatusInput = z.infer<typeof changeOrderStatusInputSchema>;
 export type PaginationQuery = z.infer<typeof paginationQuerySchema>;
+export type OrderFilterQuery = z.infer<typeof orderFilterQuerySchema>;

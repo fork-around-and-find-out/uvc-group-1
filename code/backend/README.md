@@ -40,6 +40,8 @@ In Docker Compose, only the gateway is published on your machine; the other serv
 
 ## Getting started
 
+To start the backends together with every frontend, run `npm run dev` in `code/frontend` instead (see [../frontend/README.md](../frontend/README.md)). It runs the Docker Compose stack below for you.
+
 ### With Docker Compose
 
 From this folder (`code/backend`):

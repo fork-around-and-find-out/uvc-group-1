@@ -35,11 +35,11 @@ List routes accept `?limit=` (at most 100) and `?offset=`.
 | GET | `/health` | Service health check |
 | GET | `/orders` | All orders with their status |
 | GET | `/orders/:id` | One order with its status |
-| POST | `/orders` | Create an order: `{ "gfuOrderId": 100004, "statusId": 1 }` |
+| POST | `/orders` | Create an order: `{ "gfuOrderId": 100004, "sku": "02-L-W-00", "quantity": 3, "statusId": 1 }` (the SKU must exist in stock) |
 | POST | `/orders/:id/status` | Change an order's status: `{ "statusId": 3 }` |
 | GET | `/statuses` | All order statuses |
 | GET | `/stock` | All stock items |
-| GET | `/stock/:sku` | One stock item, e.g. `/stock/HK-ITEM-001` |
+| GET | `/stock/:sku` | One stock item, e.g. `/stock/02-L-W-00` |
 
 Errors: `400` for invalid input, `404` for an unknown order, status or SKU, and `409`
 when an order with the same `gfuOrderId` already exists.
