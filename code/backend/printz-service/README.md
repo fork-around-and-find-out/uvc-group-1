@@ -194,7 +194,7 @@ NODE_ENV=development
 
 ## Sample Data
 
-The seed script creates 6 statuses with fixed ids (1 Received, 2 Printing, 3 Quality check, 4 Delayed with a delay of 2, 5 Ready for pickup, 6 Picked up) and 6 orders (webshop order ids 1–6), each in a different status and with a SKU. Orders 1–3 match the webshop seed's orders and products.
+The seed script creates 6 statuses with fixed ids (1 Received, 2 Printing, 3 Quality check, 4 Delayed with a delay of 2, 5 Ready for pickup, 6 Picked up) and 3 orders, the same as the Control Tower seed (webshop order ids 1–3, with the webshop seed's products): 1 and 3 are `Delayed` (they haven't reached PRINTZ yet: the Control Tower still has them at the warehouse and in Hong Kong; DHL delivering them sets them to `Received`), 2 is `Picked up` (the Control Tower has it with DHL on its way to the customer).
 
 ---
 

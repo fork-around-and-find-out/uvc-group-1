@@ -108,6 +108,8 @@ services:
     environment:
       DATABASE_URL: file:/data/database.sqlite
       PORT: 4003
+      # Every status change is sent to the Control Tower; without this it would try localhost inside its own container
+      CONTROL_TOWER_SERVICE_URL: http://control-tower-service:4000
       # Creates/resets the sample statuses, orders and stock on every start; other rows are kept
       SEED_DATABASE: "true"
     volumes:
@@ -123,6 +125,9 @@ services:
       PORT: 4004
       # Every status change is sent to the Control Tower, directly on the compose network
       CONTROL_TOWER_SERVICE_URL: http://control-tower-service:4000
+      # A delivered order is handed over to the next service on its route
+      WAREHOUSE_SERVICE_URL: http://warehouse-service:4003
+      PRINTZ_SERVICE_URL: http://printz-service:4005
       # Replaces all orders and statuses with the sample data on every start; set to "false" to keep your data
       SEED_DATABASE: "true"
     volumes:
