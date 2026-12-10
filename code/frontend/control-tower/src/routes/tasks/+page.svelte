@@ -35,6 +35,7 @@
 				<th>Task</th>
 				<th>Order</th>
 				<th>Owner</th>
+				<th>Status</th>
 				<th>Next action</th>
 				<th></th>
 			</tr>
@@ -64,6 +65,7 @@
 							{task.ownerName}
 						{/if}
 					</td>
+					<td>{task.status}</td>
 					<td>
 						{#if task.partner}
 							<a class="btn-outline" href="/organisations/{task.partner}">{task.action}</a>

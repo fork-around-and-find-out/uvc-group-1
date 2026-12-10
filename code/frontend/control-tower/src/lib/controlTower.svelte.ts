@@ -38,6 +38,8 @@ export interface TaskView {
 	// The organisation that has the task's order right now
 	ownerName: string;
 	partner: PartnerId | undefined;
+	// The status of the task's order right now
+	status: string;
 	orderLate: boolean;
 }
 
@@ -144,6 +146,7 @@ export function showData(data: ControlTowerData, webshop: WebshopData | null, no
 				customer: order?.customer ?? null,
 				ownerName: order?.ownerName ?? 'Unknown',
 				partner: order?.partner,
+				status: order?.status ?? 'Unknown',
 				orderLate: (order?.daysLate ?? 0) > 0
 			};
 		})
