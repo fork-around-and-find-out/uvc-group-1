@@ -17,6 +17,7 @@ async function main() {
     { id: 4, label: 'Picking', description: 'Order is being picked', delay: 0 },
     { id: 5, label: 'Packed', description: 'Order has been packed', delay: 0 },
     { id: 6, label: 'Ready for pickup', description: 'Order is now waiting for DHL pickup', delay: 0 },
+    { id: 7, label: 'Delayed', description: 'Order is delayed in the warehouse', delay: 2 }
   ];
   for (const status of statuses) {
     await prisma.orderStatus.upsert({

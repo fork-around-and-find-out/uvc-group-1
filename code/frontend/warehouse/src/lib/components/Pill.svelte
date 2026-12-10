@@ -7,6 +7,7 @@
 		Picking: 'info',
 		Packed: 'info',
 		'Ready for pickup': 'ok',
+		Delayed: 'warning',
 		OK: 'ok',
 		'Low stock': 'warning',
 		'Out of stock': 'danger'

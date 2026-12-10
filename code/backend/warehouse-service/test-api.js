@@ -24,7 +24,7 @@ async function main() {
   // Order statuses, in the order of the warehouse chain
   const statuses = (await request('GET', '/statuses')).body.data;
   const labels = statuses.map((status) => status.label).join(', ');
-  if (labels !== 'Received, Picking, Packed, Ready for pickup') {
+  if (labels !== 'Received, Picking, Packed, Ready for pickup, Delayed') {
     throw new Error(`Unexpected statuses, did you run the seed? ${labels}`);
   }
 
