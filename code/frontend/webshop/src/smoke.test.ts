@@ -62,18 +62,26 @@ describe('Webshop pages', () => {
 		// The blanks are chosen on their product's page, not shown one by one
 		expect(html).not.toContain('href="/products/02-L-W-00"');
 
-		// A customizable product sums up the stock of its sizes and colours; a ready-made design shows its own
-		expect(html).toContain('In stock'); // teddy bear and mug
-		expect(html).toContain('Some sizes or colours out of stock'); // shirt
+		// A customizable product lists the stock of each size and colour; one in a single size and colour, and a
+		// ready-made design, show their own
+		const card = (id: string) => html.slice(html.indexOf(`href="/personalise/${id}"`), html.indexOf('</a>', html.indexOf(`href="/personalise/${id}"`)));
+		const lines = (id: string) => [...card(id).matchAll(/<li><span>([^<]+)<\/span>(?:\s|<!--[^>]*-->)*<span class="pill [a-z]+">([^<]+)<\/span>/g)].map(([, variant, stock]) => `${variant}: ${stock}`);
+		expect(lines('shirt')).toEqual(['Medium · White: 50 in stock', 'Medium · Black: 50 in stock', 'Medium · Pink: 50 in stock', 'Large · White: Out of stock']);
+		expect(lines('mug')).toEqual(['Large · White: 50 in stock', 'Large · Black: 50 in stock']);
+		expect(lines('cushion')).toEqual(['Medium · White: Out of stock', 'Medium · Blue: Out of stock']);
+		expect(lines('teddy-bear')).toEqual([]);
+		expect(card('teddy-bear')).toContain('50 in stock');
 		expect(html).toContain('40,000 in stock'); // "Best Friends Forever" teddy bear
-		expect(html.match(/Out of stock/g)).toHaveLength(2); // cushion and "Best Boss" mug
+		expect(html).not.toContain('Some sizes or colours out of stock');
+		expect(html).not.toMatch(/>In stock</);
 		expect(html).not.toMatch(/>0 in stock</);
 	});
 
 	it('shows the stock as unknown on every card when the warehouse did not answer', () => {
 		const quantities = Object.fromEntries(products.map((p) => [p.sku, null]));
 		const html = render(Shop, { props: { data: { products, quantities, loadFailed: false } } }).body;
-		expect(html.match(/Stock unknown/g)).toHaveLength(customizableProducts(products).length + 3);
+		// One for each size and colour of a customizable product, and one for each ready-made design
+		expect(html.match(/Stock unknown/g)).toHaveLength(products.length);
 	});
 
 	it('tells the customer when the products could not be loaded', () => {

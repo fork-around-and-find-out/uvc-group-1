@@ -1,7 +1,7 @@
 <script lang="ts">
 	import ProductPreview from '#lib/components/ProductPreview.svelte';
 	import StockLevel from '#lib/components/StockLevel.svelte';
-	import { coloursOf, customizableProducts, sizesOf, stockOverview, type CustomizableProduct, type StockOverview } from '#lib/customization.ts';
+	import { coloursOf, customizableProducts, sizesOf, variantsInOrder, type CustomizableProduct } from '#lib/customization.ts';
 	import { formatPrice } from '#lib/sampleData.ts';
 
 	// The products come from the webshop-service and their stock from the warehouse-service (see +page.ts)
@@ -24,14 +24,6 @@
 		product.variants.every((v) => v.product.priceCents === product.priceCents)
 			? formatPrice(product.priceCents)
 			: `from ${formatPrice(product.priceCents)}`;
-
-	// A customizable product's card sums up the stock of all its sizes and colours
-	const overviewPills: Record<StockOverview, { tone: string; text: string }> = {
-		unknown: { tone: 'info', text: 'Stock unknown' },
-		'in stock': { tone: 'ok', text: 'In stock' },
-		'partly in stock': { tone: 'warning', text: 'Some sizes or colours out of stock' },
-		'out of stock': { tone: 'warning', text: 'Out of stock' }
-	};
 </script>
 
 <h1>Shop</h1>
@@ -60,16 +52,28 @@
 	<div class="products">
 		{#if filter !== 'ready'}
 			{#each customizable as product (product.id)}
-				{@const stock = overviewPills[stockOverview(product, data.quantities)]}
 				<a class="card product-card" href="/personalise/{product.id}">
 					<ProductPreview label="Your text here" text={product.name} />
 					<h3>{product.name}</h3>
 					<p class="muted">{product.summary}</p>
 					<span class="options">{sizesOf(product).join(', ')} · {coloursOf(product).join(', ')}</span>
-					<div class="row">
+					<!-- The stock of each size and colour; a product in only one of them shows it like a ready-made design -->
+					{#if product.variants.length === 1}
+						<div class="row">
+							<span class="price">{priceOf(product)}</span>
+							<StockLevel quantity={data.quantities[product.variants[0].product.sku] ?? null} />
+						</div>
+					{:else}
 						<span class="price">{priceOf(product)}</span>
-						<span class="pill {stock.tone}">{stock.text}</span>
-					</div>
+						<ul class="variant-stock">
+							{#each variantsInOrder(product) as variant (variant.product.sku)}
+								<li>
+									<span>{variant.size} · {variant.colour}</span>
+									<StockLevel quantity={data.quantities[variant.product.sku] ?? null} />
+								</li>
+							{/each}
+						</ul>
+					{/if}
 				</a>
 			{/each}
 		{/if}

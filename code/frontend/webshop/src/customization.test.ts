@@ -15,8 +15,8 @@ import {
 	missingFields,
 	readableLetterColoursOn,
 	sizesOf,
-	stockOverview,
 	variantFor,
+	variantsInOrder,
 	type Customization
 } from '#lib/customization.ts';
 import { MAX_QUANTITY } from '#lib/sampleData.ts';
@@ -122,19 +122,14 @@ describe('Customizable products', () => {
 	});
 });
 
-describe('The stock of a customizable product, for the shop', () => {
-	const shirtStock = (quantities: (number | null)[]) =>
-		stockOverview(shirt, Object.fromEntries(shirt.variants.map((v, i) => [v.product.sku, quantities[i]])));
-
-	it('says whether all, some or none of its sizes and colours are in stock', () => {
-		expect(shirtStock([5, 1, 300, 2])).toBe('in stock');
-		expect(shirtStock([5, 0, 300, 2])).toBe('partly in stock');
-		expect(shirtStock([0, 0, 0, 0])).toBe('out of stock');
-	});
-
-	it('is unknown when the warehouse did not answer', () => {
-		expect(shirtStock([null, null, null, null])).toBe('unknown');
-		expect(stockOverview(shirt, {})).toBe('unknown');
+describe('The sizes and colours of a customizable product, for the shop', () => {
+	it('lists every size and colour once, smallest size first and each size in catalog colour order', () => {
+		const label = (product: ReturnType<typeof productCalled>) => variantsInOrder(product).map((v) => `${v.size} · ${v.colour}`);
+		// The catalog has the large white shirt between the medium white and medium black ones
+		expect(label(shirt)).toEqual(['Medium · White', 'Medium · Black', 'Medium · Pink', 'Large · White']);
+		expect(label(productCalled('mug'))).toEqual(['Large · White', 'Large · Black']);
+		// The product itself keeps its own order
+		expect(shirt.variants.map((v) => v.product.sku)).toEqual(['03-M-W-00', '03-L-W-00', '03-M-B-00', '03-M-P-00']);
 	});
 });
 

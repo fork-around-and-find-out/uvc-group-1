@@ -56,6 +56,7 @@ export function readableLetterColoursOn(productColour: string): string[] {
 
 // Sizes are listed in this order; any other size comes after them
 const SIZE_ORDER = ['Small', 'Medium', 'Large'];
+const sizeRank = (size: string) => (SIZE_ORDER.includes(size) ? SIZE_ORDER.indexOf(size) : SIZE_ORDER.length);
 
 // One blank: a product in one size and colour
 export interface Variant {
@@ -101,23 +102,19 @@ export function customizableProducts(products: Product[]): CustomizableProduct[]
 	return [...byType.values()];
 }
 
-// How much of a customizable product the warehouse has over all its sizes and colours, for the shop
-// (`quantities` per SKU, null when the warehouse didn't answer). The stock of one size and colour is on the product's page.
-export type StockOverview = 'unknown' | 'in stock' | 'partly in stock' | 'out of stock';
-
-export function stockOverview(product: CustomizableProduct, quantities: Record<string, number | null>): StockOverview {
-	const counts = product.variants.map((v) => quantities[v.product.sku] ?? null);
-	if (counts.some((count) => count === null)) return 'unknown';
-	const inStock = counts.filter((count) => count! > 0).length;
-	if (inStock === counts.length) return 'in stock';
-	return inStock === 0 ? 'out of stock' : 'partly in stock';
+// The sizes and colours of a product, smallest size first and each size's colours in catalog order,
+// so the shop can list the stock of each one
+export function variantsInOrder(product: CustomizableProduct): Variant[] {
+	const colours = coloursOf(product);
+	return [...product.variants].sort(
+		(a, b) => sizeRank(a.size) - sizeRank(b.size) || a.size.localeCompare(b.size) || colours.indexOf(a.colour) - colours.indexOf(b.colour)
+	);
 }
 
 // The sizes a product comes in, smallest first
 export function sizesOf(product: CustomizableProduct): string[] {
-	const rank = (size: string) => (SIZE_ORDER.includes(size) ? SIZE_ORDER.indexOf(size) : SIZE_ORDER.length);
 	const sizes = [...new Set(product.variants.map((v) => v.size))];
-	return sizes.sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+	return sizes.sort((a, b) => sizeRank(a) - sizeRank(b) || a.localeCompare(b));
 }
 
 // The colours a product comes in, in the chosen size; every colour it comes in when no size is chosen yet

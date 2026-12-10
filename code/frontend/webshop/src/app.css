@@ -70,6 +70,9 @@ h1 { margin: 0 0 8px; font-size: 28px; }
 .product-card h3 { margin: 0; font-size: 16px; }
 .product-card .muted { flex: 1; }
 .product-card .options { color: var(--muted); font-size: 13px; }
+/* The stock of each size and colour of a customizable product */
+.variant-stock { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 13px; }
+.variant-stock li { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .price { font-weight: 600; }
 .preview {
   display: grid;
