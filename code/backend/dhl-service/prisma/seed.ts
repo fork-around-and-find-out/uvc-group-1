@@ -9,11 +9,13 @@ const prisma = new PrismaClient({ adapter });
 
 // Fixed ids so orders can reference them and re-running the seed is stable
 const statuses = [
-  { id: 1, label: "received",   description: "Order received, waiting to be processed", delayDays: 0 },
-  { id: 2, label: "processing", description: "Order is being processed",                delayDays: 5 },
-  { id: 3, label: "shipped",    description: "Order has left the warehouse",            delayDays: 30 },
-  { id: 4, label: "delivered",  description: "Order delivered to the customer",         delayDays: 60 },
-  { id: 5, label: "cancelled",  description: "Order was cancelled",                     delayDays: 0 },
+  { id: 1, label: "picked up",   description: "Order received, waiting to be processed", delayDays: 0 },
+  { id: 2, label: "processing", description: "Order is being processed",                delayDays: 0 },
+  { id: 3, label: "in transit",    description: "Order has left the warehouse",            delayDays: 0 },
+  { id: 4, label: "staff shortage",  description: "Order will be shipped when staff is available",         delayDays: 2 },
+  { id: 5, label: "road accident",  description: "Order will be shipped when another vehicle is available",         delayDays: 1 },
+  { id: 6, label: "stuck in customs",  description: "Order will be delivered when cleared from customs",         delayDays: 1 },
+  { id: 7, label: "delivered",  description: "Order delivered to the customer",         delayDays: 0 },
 ];
 
 const routes = ["Hong Kong - warehouse", "warehouse - PRINTZ", "PRINTZ - customer"];
