@@ -1,8 +1,8 @@
-// Sample data from the high-fidelity prototype (products/prototype).
-// There is no backend connection yet: every page reads its data from this file.
+// Sample data from the high-fidelity prototype (products/prototype), for what is not connected to a backend yet:
+// the stock, the inbound shipments, production orders and DHL shipments, the stock alert and the organisation details.
+// The orders, tasks and status changes come from the control-tower-service (src/lib/controlTower.svelte.ts).
 
 export type PartnerId = 'hong-kong' | 'printz' | 'dhl';
-export type Urgency = 'High' | 'Medium' | 'Low';
 
 export interface Customer {
 	name: string;
@@ -25,20 +25,6 @@ export interface Partner {
 	contacts: Contact[];
 }
 
-export interface Order {
-	id: string;
-	customer: Customer;
-	sku: string;
-	product: string;
-	// The organisation that has the order right now
-	currentOwner: PartnerId;
-	status: string;
-	expectedDelivery: string;
-	// Extra days the order is late; 0 when it is on time
-	delayDays: number;
-	needsAttention: boolean;
-}
-
 // A DHL parcel: dimensions in millimetres and weight in grams, as in the dhl-service
 export interface Parcel {
 	heightMm: number;
@@ -54,19 +40,6 @@ export interface StockItem {
 	reserved: number;
 	reorderAt: number;
 }
-
-export interface Task {
-	id: number;
-	title: string;
-	orderId: string;
-	customer: Customer;
-	owner: PartnerId;
-	urgency: Urgency;
-	nextAction: string;
-	description: string;
-}
-
-export const AS_OF = '24 Nov 2026 · 09:41 CET';
 
 export const partners: Record<PartnerId, Partner> = {
 	'hong-kong': {
@@ -95,58 +68,6 @@ export const partners: Record<PartnerId, Partner> = {
 		]
 	}
 };
-
-const northstar: Customer = { name: 'Northstar Ltd', type: 'B2B', email: 'orders@northstar.example', phone: '+31 10 000 1111' };
-const acme: Customer = { name: 'Acme Studio', type: 'B2B', email: 'hello@acme.example', phone: '+31 20 000 2222' };
-const bloom: Customer = { name: 'Bloom & Co.', type: 'B2B', email: 'info@bloom.example', phone: '+31 30 000 3333' };
-const goodCompany: Customer = { name: 'The Good Company', type: 'B2B', email: 'team@goodcompany.example', phone: '+31 40 000 4444' };
-const emma: Customer = { name: 'Emma Wilson', type: 'B2C', email: 'emma.wilson@mail.example', phone: '+31 6 0000 0001' };
-const oliver: Customer = { name: 'Oliver Martin', type: 'B2C', email: 'oliver.martin@mail.example', phone: '+31 6 0000 0002' };
-const mia: Customer = { name: 'Mia Thompson', type: 'B2C', email: 'mia.thompson@mail.example', phone: '+31 6 0000 0003' };
-const liam: Customer = { name: 'Liam Brown', type: 'B2C', email: 'liam.brown@mail.example', phone: '+31 6 0000 0004' };
-const sophie: Customer = { name: 'Sophie Taylor', type: 'B2C', email: 'sophie.taylor@mail.example', phone: '+31 6 0000 0005' };
-
-export const openOrderCount = 182;
-
-export const ordersByStatus = [
-	{ label: 'Ordered', count: 62, tone: 'primary' },
-	{ label: 'In production', count: 76, tone: 'primary-light' },
-	{ label: 'Shipped', count: 36, tone: 'primary-lighter' },
-	{ label: 'In customs', count: 2, tone: 'warning' },
-	{ label: 'Late', count: 6, tone: 'danger' }
-];
-
-export const orders: Order[] = [
-	{ id: 'ORD-1850', customer: northstar, sku: '02 L W', product: '48 × Personalised mugs', currentOwner: 'printz', status: 'In production', expectedDelivery: '2026-12-01', delayDays: 0, needsAttention: false },
-	{ id: 'ORD-1847', customer: northstar, sku: '03 M W', product: '120 × Printed T-shirts', currentOwner: 'printz', status: 'Printer fault', expectedDelivery: '2026-12-02', delayDays: 2, needsAttention: true },
-	{ id: 'ORD-1845', customer: acme, sku: '02 L W', product: '200 × Personalised mugs', currentOwner: 'hong-kong', status: 'Stock shortage', expectedDelivery: '2026-12-03', delayDays: 5, needsAttention: true },
-	{ id: 'ORD-1842', customer: emma, sku: '02 L W', product: '1 × Personalised mug', currentOwner: 'dhl', status: 'Delayed', expectedDelivery: '2026-11-30', delayDays: 2, needsAttention: true },
-	{ id: 'ORD-1839', customer: oliver, sku: '06 M W', product: '2 × Photo cushions', currentOwner: 'dhl', status: 'Shipped', expectedDelivery: '2026-11-30', delayDays: 0, needsAttention: false },
-	{ id: 'ORD-1838', customer: bloom, sku: '02 L B', product: '96 × Personalised mugs', currentOwner: 'hong-kong', status: 'In customs', expectedDelivery: '2026-12-01', delayDays: 1, needsAttention: true },
-	{ id: 'ORD-1834', customer: mia, sku: '03 L W', product: '1 × Printed T-shirt', currentOwner: 'dhl', status: 'Delivered', expectedDelivery: '2026-11-28', delayDays: 0, needsAttention: false },
-	{ id: 'ORD-1831', customer: goodCompany, sku: '06 M B', product: '80 × Photo cushions', currentOwner: 'printz', status: 'In production', expectedDelivery: '2026-12-02', delayDays: 0, needsAttention: false }
-];
-
-const allTasks: Task[] = [
-	{ id: 1, title: 'Stock shortage', orderId: 'ORD-1845', customer: acme, owner: 'hong-kong', urgency: 'High', nextAction: 'Check stock', description: 'Confirm replenishment for white mugs.' },
-	{ id: 2, title: 'Customs hold', orderId: 'ORD-1838', customer: bloom, owner: 'dhl', urgency: 'High', nextAction: 'Send documents', description: 'Commercial invoice is required.' },
-	{ id: 3, title: 'Printer fault', orderId: 'ORD-1847', customer: northstar, owner: 'printz', urgency: 'High', nextAction: 'Review capacity', description: 'Confirm backup printer capacity.' },
-	{ id: 4, title: 'Rush period', orderId: 'ORD-1850', customer: northstar, owner: 'printz', urgency: 'Medium', nextAction: 'Review schedule', description: 'Review the production schedule.' },
-	{ id: 5, title: 'Late shipment', orderId: 'ORD-1829', customer: goodCompany, owner: 'dhl', urgency: 'Medium', nextAction: 'Track shipment', description: 'Request the latest shipment scan.' },
-	{ id: 6, title: 'Stock shortage', orderId: 'ORD-1831', customer: goodCompany, owner: 'hong-kong', urgency: 'Medium', nextAction: 'Check alternatives', description: 'Check alternatives for navy cushions.' },
-	{ id: 7, title: 'Late shipment', orderId: 'ORD-1842', customer: emma, owner: 'dhl', urgency: 'Medium', nextAction: 'Track shipment', description: 'Confirm the revised delivery date.' },
-	{ id: 8, title: 'Damaged in transit', orderId: 'ORD-1826', customer: liam, owner: 'dhl', urgency: 'Medium', nextAction: 'Review damage', description: 'Review photos and replacement options.' },
-	{ id: 9, title: 'Rush period', orderId: 'ORD-1849', customer: sophie, owner: 'printz', urgency: 'Low', nextAction: 'Review schedule', description: 'Confirm the promised dispatch date.' }
-];
-
-// Business (B2B) tasks come first, then the most urgent ones.
-// The pages use the open tasks in tasks.svelte.ts, so a resolved task disappears everywhere.
-const urgencyOrder: Urgency[] = ['High', 'Medium', 'Low'];
-export const sampleTasks = [...allTasks].sort(
-	(a, b) =>
-		Number(a.customer.type === 'B2C') - Number(b.customer.type === 'B2C') ||
-		urgencyOrder.indexOf(a.urgency) - urgencyOrder.indexOf(b.urgency)
-);
 
 export const stock: StockItem[] = [
 	{ sku: '02 L W', product: 'Mug · Large · White', available: 38, reserved: 200, reorderAt: 50 },
@@ -190,13 +111,6 @@ export function formatParcel(parcel: Parcel) {
 	const cm = (mm: number) => mm / 10;
 	return `${cm(parcel.heightMm)} × ${cm(parcel.widthMm)} × ${cm(parcel.depthMm)} cm · ${parcel.weightGrams / 1000} kg`;
 }
-
-export const updates = [
-	{ time: '09:38', title: 'ORD-1850 moved to production', detail: 'PRINTZ · 48 personalised mugs' },
-	{ time: '09:24', title: 'ORD-1839 collected by DHL', detail: 'Tracking details shared with customer' },
-	{ time: '09:12', title: 'Stock count updated', detail: 'Hong Kong · White ceramic mugs' },
-	{ time: '08:56', title: 'ORD-1834 delivered', detail: 'Proof of delivery received' }
-];
 
 export const alerts = [
 	{

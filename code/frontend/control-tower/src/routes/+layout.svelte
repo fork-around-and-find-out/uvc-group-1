@@ -1,6 +1,7 @@
 <script lang="ts">
 	import '../app.css';
 	import { page } from '$app/state';
+	import { controlTower } from '#lib/controlTower.svelte.ts';
 	import { partners } from '#lib/sampleData.ts';
 
 	let { children } = $props();
@@ -54,6 +55,9 @@
 	</header>
 
 	<main class="page">
+		{#if controlTower.error}
+			<div class="notice" role="alert">{controlTower.error}</div>
+		{/if}
 		{@render children()}
 		<footer class="footer">
 			{partner ? `${partner.name} / ${partner.portal}` : 'GIFTS-4-U / Supply chain operations'}
