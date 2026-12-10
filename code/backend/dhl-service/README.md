@@ -183,6 +183,15 @@ Hong Kong sends every status change of a purchase order here.
 | GET | `/purchase-order-updates` | All purchase order updates |
 | POST | `/purchase-order-updates` | Record an update: `{ "gfuOrderId": 1, "status": "Ready for pickup", "changedAt": "2026-12-10T13:20:00+01:00", "expectedArrival": "2026-12-25T13:00:00+01:00" }`. The status must be `Confirmed`, `Preparing` or `Ready for pickup` |
 
+### Purchase order exceptions
+
+Hong Kong sends every exception on a purchase order here, e.g. a fire in the factory.
+
+| Method | Route | Description |
+| --- | --- | --- |
+| GET | `/purchase-order-exceptions` | All purchase order exceptions |
+| POST | `/purchase-order-exceptions` | Record an exception: `{ "gfuOrderId": 1, "type": "Incident", "description": "Fire in the factory", "delayDays": 5, "reportedAt": "2026-12-10T13:20:00+01:00", "expectedArrival": "2026-12-30T13:00:00+01:00" }`. The type must be `Out of stock`, `Unable to fulfil` or `Incident` |
+
 ### Validation rules
 
 The request bodies are defined in `src/validation/schema.ts`:

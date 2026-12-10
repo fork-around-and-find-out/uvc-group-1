@@ -39,6 +39,16 @@ const newOrder = {
   depthMillimeters: 100,
 };
 
+// An exception as Hong Kong sends it
+const purchaseOrderException = {
+  gfuOrderId: 1,
+  type: 'Incident',
+  description: 'Fire in the factory',
+  delayDays: 5,
+  reportedAt: '2026-12-10T13:20:00+01:00',
+  expectedArrival: '2026-12-30T13:00:00+01:00',
+};
+
 const tests = [
   {
     name: 'Health check', expect: 200,
@@ -137,6 +147,22 @@ const tests = [
   {
     name: 'List purchase order updates', expect: 200,
     fn: () => request('GET', '/purchase-order-updates'),
+    check: (res) => Array.isArray(res.data?.data) && res.data.data.length > 0,
+  },
+
+  // Purchase order exceptions from Hong Kong
+  {
+    name: 'Record a purchase order exception', expect: 201,
+    fn: () => request('POST', '/purchase-order-exceptions', { body: purchaseOrderException }),
+    check: (res) => res.data?.data?.type === 'Incident' && res.data.data.delayDays === 5,
+  },
+  {
+    name: 'Unknown exception type returns 400', expect: 400,
+    fn: () => request('POST', '/purchase-order-exceptions', { body: { ...purchaseOrderException, type: 'Flood' } }),
+  },
+  {
+    name: 'List purchase order exceptions', expect: 200,
+    fn: () => request('GET', '/purchase-order-exceptions'),
     check: (res) => Array.isArray(res.data?.data) && res.data.data.length > 0,
   },
 ];

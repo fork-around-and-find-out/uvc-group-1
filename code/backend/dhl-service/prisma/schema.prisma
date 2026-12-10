@@ -48,3 +48,19 @@ model PurchaseOrderUpdate {
   expectedArrival String? @map("expected_arrival")
   @@map("purchase_order_updates")
 }
+
+// A problem Hong Kong reported on a purchase order DHL will pick up
+model PurchaseOrderException {
+  id              Int     @id @default(autoincrement())
+  // The GIFTS-4-U restock order number
+  gfuOrderId      Int     @map("gfu_order_id")
+  // Out of stock, Unable to fulfil or Incident
+  type            String
+  description     String
+  delayDays       Int     @map("delay_days")
+  // As Hong Kong sent it, in CET
+  reportedAt      String  @map("reported_at")
+  // The expected arrival with this delay included
+  expectedArrival String? @map("expected_arrival")
+  @@map("purchase_order_exceptions")
+}

@@ -73,6 +73,23 @@ export const createPurchaseOrderUpdateInputSchema = z.object({
   expectedArrival: z.string().nullable(),
 });
 
+const EXCEPTION_TYPES = ['Out of stock', 'Unable to fulfil', 'Incident'];
+
+// Body of POST /purchase-order-exceptions, sent by Hong Kong
+export const createPurchaseOrderExceptionInputSchema = z.object({
+  gfuOrderId: z.number().int().min(1, "GFU order id is mandatory"),
+  type: z.string().refine((value) => EXCEPTION_TYPES.includes(value), {
+    message: "Type must be Out of stock, Unable to fulfil or Incident"
+  }),
+  description: z.string().trim().min(1, "Description is mandatory"),
+  delayDays: z.number().int().min(0, "Delay cannot be negative"),
+  reportedAt: z.string().refine((val) => !isNaN(Date.parse(val)), {
+    message: "Invalid date format for reported at"
+  }),
+  // The expected arrival with this delay included
+  expectedArrival: z.string().nullable(),
+});
+
 // export
 export type CreateOrderInput = z.infer<typeof createOrderInputSchema>;
 export type UpdateOrderInput = z.infer<typeof updateOrderInputSchema>;
@@ -82,3 +99,4 @@ export type ChangeOrderStatusInput = z.infer<typeof changeOrderStatusInputSchema
 export type PaginationQuery = z.infer<typeof paginationQuerySchema>;
 export type OrderFilterQuery = z.infer<typeof orderFilterQuerySchema>;
 export type CreatePurchaseOrderUpdateInput = z.infer<typeof createPurchaseOrderUpdateInputSchema>;
+export type CreatePurchaseOrderExceptionInput = z.infer<typeof createPurchaseOrderExceptionInputSchema>;
