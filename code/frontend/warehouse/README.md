@@ -2,7 +2,7 @@
 
 The GIFTS-4-U warehouse frontend, built with Svelte 5 and SvelteKit (NFR16).
 
-The orders, their statuses and the stock come from the [warehouse-service](../../backend/warehouse-service), through the API gateway: the orders page calls `GET /warehouse/orders` and `GET /warehouse/statuses`, the stock page `GET /warehouse/stock`. The warehouse only stores SKUs, so the product names come from the webshop's catalog (`GET /webshop/products`). When the warehouse can't be reached, the pages still open, empty, and say so; without the webshop they show the SKUs without product names.
+The orders, their statuses and the stock come from the [warehouse-service](../../backend/warehouse-service), through the API gateway: the orders page calls `GET /warehouse/orders` and `GET /warehouse/statuses` and changes a status with `POST /warehouse/orders/:id/status`, the stock page `GET /warehouse/stock`. The warehouse only stores SKUs, so the product names come from the webshop's catalog (`GET /webshop/products`). When the warehouse can't be reached, the pages still open, empty, and say so; without the webshop they show the SKUs without product names.
 
 ## Run it
 
@@ -30,7 +30,7 @@ The frontend calls the gateway at `http://localhost:3000`. To use another addres
 
 | URL | Page |
 | --- | --- |
-| `/` | Orders: order number, SKU, product, quantity and status (with the delay of statuses that take longer), with a filter per status |
+| `/` | Orders: order number, SKU, product, quantity and status (with the delay of statuses that take longer), with a filter per status and a dropdown to change an order's status |
 | `/stock` | Stock: the quantity in stock and reorder point per SKU, with a "Below reorder point" filter. Orders from the webshop are subtracted from the stock when they are created, so there is no separate "reserved" stock. |
 
 ## Where things are

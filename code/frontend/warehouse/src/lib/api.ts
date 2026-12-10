@@ -52,6 +52,16 @@ export const getStatuses = (fetchFn: typeof fetch = fetch) => getList<WarehouseS
 
 export const getStock = (fetchFn: typeof fetch = fetch) => getList<StockLevel>('/warehouse/stock', fetchFn);
 
+// POST /warehouse/orders/:id/status; the warehouse-service tells the Control Tower, and DHL at Ready for pickup
+export async function changeStatus(orderId: number, statusId: number) {
+	const response = await fetch(`${API_URL}/warehouse/orders/${orderId}/status`, {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({ statusId: statusId })
+	});
+	await readData(response);
+}
+
 // The warehouse only knows SKUs; the product names come from the webshop's catalog, by SKU
 export async function getProductNames(fetchFn: typeof fetch = fetch): Promise<Record<string, string>> {
 	const products = await getList<{ sku: string; title: string }>('/webshop/products', fetchFn);
