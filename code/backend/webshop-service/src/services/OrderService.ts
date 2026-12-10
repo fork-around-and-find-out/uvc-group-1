@@ -73,8 +73,8 @@ export class OrderService {
   }
 
   // The customer places an order with all its parts at once (FR27, Order Custom Product steps 7-8).
-  // The order starts at 'processed', the first status of the webshop's flow, and then goes to the warehouse,
-  // which takes each part out of stock or orders it from Hong Kong.
+  // The order starts at 'processed', the first status of the webshop's flow, is reported to the Control Tower,
+  // and then goes to the warehouse, which takes each part out of stock or orders it from Hong Kong.
   async place({ customerId, paymentMethod, parts }: PlaceOrderInput) {
     await customerService.getById(customerId);
 
@@ -114,6 +114,8 @@ export class OrderService {
       include: orderDetails,
     });
 
+    // The Control Tower first: the warehouse reports its status changes to the Control Tower's order with this id
+    await orderTrackingService.reportNewOrder(order);
     await warehouseOrderService.send(order.id, order.orderParts);
     return order;
   }
