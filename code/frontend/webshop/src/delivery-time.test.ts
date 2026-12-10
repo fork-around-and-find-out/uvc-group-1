@@ -3,21 +3,25 @@
 import { render } from 'svelte/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// The product page uses SvelteKit's `goto` (navigation); in the tests we fake it
+// The product pages use SvelteKit's `goto` (navigation); in the tests we fake it
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 
 import { API_URL, STOCK_TIMEOUT_MS } from '#lib/api.ts';
 import { addToCart, cart, cartQuantityOf, changeQuantity, emptyCart } from '#lib/cart.svelte.ts';
 import { RESTOCK_DAYS, STANDARD_WORKING_DAYS, estimateDelivery, formatDeliveryDate } from '#lib/delivery.ts';
-import { MAX_QUANTITY, type Product } from '#lib/sampleData.ts';
+import { customizableProducts } from '#lib/customization.ts';
+import { MAX_QUANTITY } from '#lib/sampleData.ts';
 import { shortageOf } from '#lib/stock.ts';
 import Checkout from './routes/checkout/+page.svelte';
 import { load as loadCheckout } from './routes/checkout/+page.ts';
+import PersonalisePage from './routes/personalise/[product]/+page.svelte';
 import ProductPage from './routes/products/[sku]/+page.svelte';
+import { bySku, catalog } from './catalog.fixture.ts';
+import { answerStatus, answerWith, fakeGateway, fakeStockTimeLimit, noAnswer, unreachable } from './gateway.fixture.ts';
 
-// Products as the webshop-service returns them (from its seed)
-const mug: Product = { sku: '02-L-W-00', title: 'Mug · Large · White', summary: 'A 330 ml ceramic mug printed with your own text, colours and image.', priceCents: 1800, customizable: true };
-const teddyBear: Product = { sku: '01-S-P-01', title: '"Best Friends Forever" teddy bear', summary: 'A pink teddy bear in a ready-made "Best Friends Forever" shirt.', priceCents: 1700, customizable: false };
+// Products as the webshop-service returns them (see catalog.fixture.ts)
+const mug = bySku('02-L-W-00');
+const teddyBear = bySku('01-S-P-01');
 
 // Wednesday 9 December 2026, noon in CET
 const WEDNESDAY = new Date('2026-12-09T12:00:00+01:00');
@@ -94,35 +98,6 @@ describe('The quantity in the cart', () => {
 		expect(cartQuantityOf('03-M-W-00')).toBe(0);
 	});
 });
-
-// A fake fetch that stands in for the API gateway: each path (e.g. '/warehouse/stock') gets its own answer,
-// any other path a 404, like the services give for something they don't have
-function fakeGateway(answers: Record<string, (init?: RequestInit) => Response | Promise<Response>>) {
-	return vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-		const answer = answers[String(input).slice(API_URL.length)];
-		return answer ? answer(init) : Response.json({ error: { code: 'NOT_FOUND' } }, { status: 404 });
-	});
-}
-const answerWith = (data: unknown) => () => Response.json({ meta: {}, data });
-const answerStatus = (status: number) => () => Response.json({ error: { message: 'Failed' } }, { status });
-const unreachable = () => {
-	throw new TypeError('Failed to fetch');
-};
-// Never answers; like a real fetch it gives up when the request is cancelled (e.g. by its time limit)
-const noAnswer = (init?: RequestInit) =>
-	new Promise<Response>((_, reject) => init?.signal?.addEventListener('abort', () => reject(init.signal?.reason)));
-
-// Stands in for the warehouse request's time limit (AbortSignal.timeout), so a test can make it run out
-// straight away instead of waiting for it
-function fakeStockTimeLimit() {
-	const controller = new AbortController();
-	const timeLimit = { ms: 0, runOut: () => controller.abort(new DOMException('The operation timed out', 'TimeoutError')) };
-	vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
-		timeLimit.ms = ms;
-		return controller.signal;
-	});
-	return timeLimit;
-}
 
 // What the warehouse has: 40 white mugs, 5 "Best Friends Forever" teddy bears, and an item the webshop doesn't sell
 const warehouseStock = [
@@ -226,11 +201,15 @@ describe('The checkout page', () => {
 	});
 });
 
-describe('The product page', () => {
-	it('does not show a delivery time, only the stock', () => {
-		const html = render(ProductPage, { props: { data: { product: mug, quantity: 40 } } }).body;
-		expect(html).toContain('40 in stock');
-		expect(html).not.toMatch(/deliver/i);
+describe('The product pages', () => {
+	it('do not show a delivery time, only the stock', () => {
+		const readyMade = render(ProductPage, { props: { data: { product: bySku('02-L-W-01'), quantity: 40 } } }).body;
+		expect(readyMade).toContain('40 in stock');
+		expect(readyMade).not.toMatch(/deliver/i);
+
+		const mugs = customizableProducts(catalog).find((p) => p.id === 'mug')!;
+		const personalise = render(PersonalisePage, { props: { data: { product: mugs, quantities: { '02-L-W-00': 40 } } } }).body;
+		expect(personalise).not.toMatch(/deliver/i);
 	});
 
 	it('only points to the checkout for the delivery date when the product has to be restocked', () => {

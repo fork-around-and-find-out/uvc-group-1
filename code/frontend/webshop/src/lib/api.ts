@@ -68,3 +68,39 @@ export async function stockOrUnknown<T>(request: Promise<T>): Promise<T | null> 
 		return null;
 	}
 }
+
+// Until the webshop has a working login, every order is placed for this seeded customer (Lukas, a B2B account)
+export const DEMO_CUSTOMER_ID = 1;
+
+// One product in the cart, as POST /orders/place takes it. A personalised product has its color, size and text;
+// a ready-made product has neither.
+export interface PlaceOrderPart {
+	sku: string;
+	quantity: number;
+	customization?: { color: string; size: string; text: string };
+}
+
+// What the confirmation shows (Order Custom Product, step 11)
+export interface PlacedOrder {
+	id: number;
+	estimatedDelivery: string | null;
+}
+
+// Places the order with all its products at once; the webshop-service saves it and sends it on to the warehouse.
+// Throws the webshop-service's error message when it refuses the order, e.g. a product that no longer exists.
+export async function placeOrder(
+	order: { customerId: number; paymentMethod: string; parts: PlaceOrderPart[] },
+	fetchFn: typeof fetch = fetch
+): Promise<PlacedOrder> {
+	const response = await fetchFn(`${API_URL}/webshop/orders/place`, {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify(order)
+	});
+	if (!response.ok) {
+		const body: { error?: { message?: string } | string } | null = await response.json().catch(() => null);
+		const message = typeof body?.error === 'string' ? body.error : body?.error?.message;
+		throw new Error(message ?? `The API gateway answered ${response.status}`);
+	}
+	return readData(response);
+}
