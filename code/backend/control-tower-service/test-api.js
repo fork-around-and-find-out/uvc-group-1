@@ -169,6 +169,9 @@ async function main() {
   const delayedOrder = await get(`/orders/${orderId}`);
   check('Delay moves the delivery time', delayedOrder.body.data.estimatedDeliveryTime === expectedDelivery.toISOString(), delayedOrder);
 
+  const tasksAfterDelay = await get('/tasks');
+  check('Delay creates a task', tasksAfterDelay.body.data.some((item) => item.orderId === orderId && item.action === 'CONTACT'), tasksAfterDelay);
+
   // Sends the original delivery time back, so the seeded data stays the same
   const restoredOrder = await patch(`/orders/${orderId}`, { estimatedDeliveryTime: order.body.data.estimatedDeliveryTime });
   check('Restore delivery time', restoredOrder.status === 200, restoredOrder);
