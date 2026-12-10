@@ -1,5 +1,6 @@
 import { prisma } from '../lib/prisma.js';
 import { HttpError } from '../middleware/errorHandling.js';
+import { TaskService } from './TaskService.js';
 import type {
   CreateOrderInput,
   UpdateOrderInput,
@@ -9,6 +10,8 @@ import type {
   UpdateOrganizationInput,
   PaginationQuery,
 } from '../validation/schemas.js';
+
+const taskService = new TaskService();
 
 export class OrderService {
   // --- Orders ---
@@ -63,6 +66,13 @@ export class OrderService {
       const estimatedDeliveryTime = new Date(order.estimatedDeliveryTime);
       estimatedDeliveryTime.setDate(estimatedDeliveryTime.getDate() + delayDays);
       await prisma.order.update({ where: { id: input.orderId }, data: { estimatedDeliveryTime } });
+
+      // A delay also goes on the task list, so staff know who to contact
+      await taskService.create({
+        orderId: input.orderId,
+        description: `${organization.name} reported a delay of ${delayDays} days`,
+        action: 'CONTACT',
+      });
     }
 
     return prisma.statusChange.create({ data: { ...input, author: organization.id } });
