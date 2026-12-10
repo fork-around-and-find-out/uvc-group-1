@@ -5,11 +5,27 @@
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Pill from '#lib/components/Pill.svelte';
 	import StatCard from '#lib/components/StatCard.svelte';
-	import { alerts, openOrderCount, ordersByStatus, stock, stockStatus, updates } from '#lib/sampleData.ts';
-	import { tasks } from '#lib/tasks.svelte.ts';
+	import { controlTower, formatDayAndTime } from '#lib/controlTower.svelte.ts';
+	// The stock belongs to the warehouse, which isn't connected yet: stock watch and the alert are still sample data
+	import { alerts, stock, stockStatus } from '#lib/sampleData.ts';
 
-	const biggest = Math.max(...ordersByStatus.map((row) => row.count));
-	const countOf = (label: string) => ordersByStatus.find((row) => row.label === label)?.count ?? 0;
+	let orders = $derived(controlTower.orders);
+	let tasks = $derived(controlTower.tasks);
+	let openOrders = $derived(orders.filter((order) => order.status !== 'Delivered'));
+	let lateCount = $derived(orders.filter((order) => order.daysLate > 0).length);
+	let deliveredCount = $derived(orders.length - openOrders.length);
+
+	// One bar per status, the biggest first, and the late orders last
+	const tones = ['primary', 'primary-light', 'primary-lighter'];
+	let ordersByStatus = $derived.by(() => {
+		const counts = new Map<string, number>();
+		for (const order of openOrders) counts.set(order.status, (counts.get(order.status) ?? 0) + 1);
+		const rows = [...counts]
+			.sort((a, b) => b[1] - a[1])
+			.map(([label, count], i) => ({ label, count, tone: tones[Math.min(i, tones.length - 1)] }));
+		return [...rows, { label: 'Late', count: lateCount, tone: 'danger' }];
+	});
+	let biggest = $derived(Math.max(1, ...ordersByStatus.map((row) => row.count)));
 
 	const watchedSkus = ['02 L W', '03 M P', '06 M W'];
 	const stockWatch = stock.filter((item) => watchedSkus.includes(item.sku));
@@ -20,14 +36,14 @@
 <PageHeader title="Dashboard" subtitle="Your supply chain at a glance." />
 
 <div class="grid-4">
-	<StatCard label="Open orders" value={openOrderCount} hint="Across all partners" />
-	<StatCard label="Late" value={countOf('Late')} hint="Orders need attention" tone="danger" />
-	<StatCard label="In customs" value={countOf('In customs')} hint="Awaiting clearance" tone="warning" />
+	<StatCard label="Open orders" value={openOrders.length} hint="Across all partners" />
+	<StatCard label="Late" value={lateCount} hint="Orders need attention" tone="danger" />
+	<StatCard label="Delivered" value={deliveredCount} hint="Completed orders" />
 	<StatCard label="Open tasks" value={tasks.length} hint="B2B prioritised" />
 </div>
 
 <div class="grid-2">
-	<Card title="Orders by status" meta="{openOrderCount} open orders">
+	<Card title="Orders by status" meta="{openOrders.length} open orders">
 		<div class="card-body">
 			{#each ordersByStatus as row (row.label)}
 				<div class="bar-row">
@@ -61,28 +77,32 @@
 		<div class="card-body">
 			{#each tasks.slice(0, 4) as task (task.id)}
 				<div class="list-row">
-					<span>{task.title}</span>
+					<span>{task.description}</span>
 					<span class="sub">
-						{task.orderId} · {task.customer.name}
-						<ContactLinks customer={task.customer} />
+						Order #{task.orderId} · {task.customer?.name ?? task.ownerName}
+						{#if task.customer}<ContactLinks customer={task.customer} />{/if}
 					</span>
-					<Pill text={task.urgency} />
+					<Pill text={task.orderLate ? 'Late' : task.action} />
 					<a href="/tasks">Review →</a>
 				</div>
+			{:else}
+				<p class="sub">No open tasks.</p>
 			{/each}
 		</div>
 	</Card>
 
-	<Card title="Recent updates" meta="Today · CET">
+	<Card title="Recent updates" meta="Latest status changes · CET">
 		<div class="card-body">
-			{#each updates as update (update.time)}
+			{#each controlTower.updates.slice(0, 4) as update (update.id)}
 				<div class="update">
-					<span class="update-time">{update.time}</span>
+					<span class="update-time">{formatDayAndTime(update.changedAt)}</span>
 					<div>
-						<div class="update-title">{update.title}</div>
-						<span class="sub">{update.detail}</span>
+						<div class="update-title">Order #{update.orderId} moved to {update.newStatus.toLowerCase()}</div>
+						<span class="sub">{update.authorName} · was {update.lastStatus.toLowerCase()}</span>
 					</div>
 				</div>
+			{:else}
+				<p class="sub">No updates yet.</p>
 			{/each}
 		</div>
 	</Card>
