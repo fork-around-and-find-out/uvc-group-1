@@ -38,6 +38,17 @@ export const orderDelayInputSchema = z.object({
   days: z.number().int().min(1, "Delay must be at least 1 day"),
 });
 
+const EXCEPTION_TYPES = ['Out of stock', 'Unable to fulfil', 'Incident'];
+
+// Hong Kong reports an exception on an order, POST /orders/:id/exceptions
+export const orderExceptionInputSchema = z.object({
+  type: z.string().refine((value) => EXCEPTION_TYPES.includes(value), {
+    message: "Type must be Out of stock, Unable to fulfil or Incident"
+  }),
+  description: z.string().trim().min(1, "Description is mandatory"),
+  delayDays: z.number().int().min(0, "Delay cannot be negative"),
+});
+
 // Order status validation schemas
 export const createOrderStatusInputSchema = z.object({
   label: z.string().trim().min(1, "Label is mandatory"),
@@ -70,3 +81,4 @@ export type CreateStockInput = z.infer<typeof createStockInputSchema>;
 export type UpdateStockInput = z.infer<typeof updateStockInputSchema>;
 export type PaginationQuery = z.infer<typeof paginationQuerySchema>;
 export type OrderFilterQuery = z.infer<typeof orderFilterQuerySchema>;
+export type OrderExceptionInput = z.infer<typeof orderExceptionInputSchema>;

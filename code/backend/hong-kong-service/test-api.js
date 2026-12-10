@@ -64,6 +64,19 @@ async function main() {
   const unknownDelay = await post('/orders/999999/delay', { days: 1 });
   check('Delay on an unknown order returns 404', unknownDelay.status === 404, unknownDelay);
 
+  // 0 days, so the order's expected arrival stays the same
+  const exception = await post('/orders/1/exceptions', { type: 'Incident', description: 'Test incident', delayDays: 0 });
+  check('Report an exception', exception.status === 201 && exception.body.data.type === 'Incident' && exception.body.data.reportedAt, exception);
+
+  const wrongType = await post('/orders/1/exceptions', { type: 'Flood', description: 'x', delayDays: 1 });
+  check('Unknown exception type returns 400', wrongType.status === 400, wrongType);
+
+  const noDescription = await post('/orders/1/exceptions', { type: 'Incident', description: ' ', delayDays: 1 });
+  check('Exception without description returns 400', noDescription.status === 400, noDescription);
+
+  const unknownException = await post('/orders/999999/exceptions', { type: 'Incident', description: 'x', delayDays: 1 });
+  check('Exception on an unknown order returns 404', unknownException.status === 404, unknownException);
+
   const withoutDate = await post('/orders', { gfuOrderId: 999999, sku: '02-L-W-00', quantity: 1, statusId: 1 });
   check('Order without requested date returns 400', withoutDate.status === 400, withoutDate);
 

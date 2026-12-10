@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { orderService } from '../services/index.js';
 import { asyncHandler } from '../middleware/errorHandling.js';
 import { sendData } from '../lib/apiResponse.js';
-import { idSchema, paginationQuerySchema, orderFilterQuerySchema, createOrderInputSchema, updateOrderInputSchema, orderDelayInputSchema } from '../validation/schemas.js';
+import { idSchema, paginationQuerySchema, orderFilterQuerySchema, createOrderInputSchema, updateOrderInputSchema, orderDelayInputSchema, orderExceptionInputSchema } from '../validation/schemas.js';
 
 export const ordersRouter = Router();
 
@@ -42,4 +42,12 @@ ordersRouter.post('/:id/delay', asyncHandler(async (req, res) => {
   const input = orderDelayInputSchema.parse(req.body);
   const order = await orderService.reportDelay(id, input.days);
   sendData(req, res, order);
+}));
+
+// POST /orders/:id/exceptions
+ordersRouter.post('/:id/exceptions', asyncHandler(async (req, res) => {
+  const id = idSchema('Order id').parse(req.params.id);
+  const input = orderExceptionInputSchema.parse(req.body);
+  const exception = await orderService.reportException(id, input);
+  sendData(req, res, exception, { status: 201 });
 }));
