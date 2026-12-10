@@ -49,3 +49,5 @@ when an order with the same `gfuOrderId` already exists.
 Every order has an `expectedArrival` in CET: the requested date + 14 days shipping + 1 day turnaround + the reported `delayDays`.
 
 Every time an order is created, its status changes or a delay is reported, Hong Kong sends the status and the expected arrival with the time in CET to the Control Tower (`CONTROL_TOWER_SERVICE_URL`, default `http://localhost:4000`) and to DHL (`DHL_SERVICE_URL`, default `http://localhost:4004`). Every exception is sent to both too, with its CET time and the new expected arrival.
+
+Every status update to the Control Tower has `author: "Hong Kong"` (its name in the Control Tower seed) and the `delayDays` of the status. When an order moves to `Ready for pickup`, the last status, and only then, Hong Kong also creates a DHL order (route `Hong Kong - warehouse`) so DHL can pick it up.
