@@ -22,6 +22,10 @@ model OrderStatus {
 model Order {
   id         Int         @id @default(autoincrement())
   gfuOrderId Int         @unique @map("gfu_order_id")
+  sku        String
+  orderSku   Stock       @relation(fields: [sku], references: [sku])
+  quantity   Int
+  requestedDate DateTime   @default(now()) @map("requested_date")
   statusId   Int         @map("status_id")
   status     OrderStatus @relation(fields: [statusId], references: [id])
 
@@ -31,6 +35,7 @@ model Order {
 model Stock {
   sku      String @id
   quantity Int
+  orders   Order[]
 
   @@map("stock")
 }

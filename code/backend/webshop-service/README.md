@@ -248,9 +248,10 @@ List endpoints marked *paged* accept `?limit=` and `?offset=`. Dates are sent as
 | GET | `/products/:sku` | One product; `?quantity=` (default 1) gives the delivery time for that many |
 | POST | `/products` | Add a product; the title is at most 50 characters (NFR9) and the summary at most 100 (NFR10) |
 | PATCH | `/products/:sku` | Change a product's title, summary, price, image or `customizable`; the SKU stays |
-| GET | `/orders` | All orders with customer and status, *paged* |
-| GET | `/orders/:id` | One order with its customer, status, and parts with product, text, image and reports (FR20) |
-| POST | `/orders` | Place an order; without `estimatedDelivery` it gets the standard delivery time |
+| GET | `/orders` | All orders with customer, status and parts (SKU, quantity, product), *paged*; the Control Tower shows these |
+| GET | `/orders/:id` | One order with its customer, status, and parts with product, text, image and reports (FR20), plus its `productionOrders` at PRINTZ with SKU and current status (US-012; `null` when PRINTZ can't be reached) |
+| POST | `/orders` | Place an order; without `estimatedDelivery` it gets the standard delivery time; the new order is also sent to the Control Tower |
+| POST | `/orders/place` | Place an order with all its parts at once (FR27): customized parts need `customization` (color, size, text) and can have an `imagePath` (FR19). The order starts as `processed` and gets its price and estimated delivery from the products. It is sent to the Control Tower first (`POST /orders` with the same id, as `CREATED`), then to the warehouse as `POST /orders { id, parts: [{ id, sku, quantity }] }`; if either can't be reached the order is kept and the error is logged |
 | PATCH | `/orders/:id` | Update an order; moving `estimatedDelivery` later needs a `delayReason` and emails the customer (FR21) |
 | POST | `/orders/:id/confirm-receipt` | Confirm a shipped order arrived correctly (FR25) |
 | POST | `/orders/:id/return` | Return a delivered order, in full or `parts` of it (FR28) |
@@ -287,6 +288,7 @@ POST /products
 { "sku": "02-L-W-02", "title": "\"World's Best Dad\" mug", "summary": "A white 330 ml mug with a ready-made \"World's Best Dad\" print.", "priceCents": 1600, "imagePath": "images/products/02lw02.jpg", "customizable": false }
 
 POST /orders                 { "customerId": 6, "statusId": 3, "paymentMethod": "wero", "priceCents": 1800 }
+POST /orders/place           { "customerId": 6, "paymentMethod": "wero", "parts": [{ "sku": "02-L-W-00", "quantity": 1, "customization": { "color": "white", "size": "L", "text": "Emma's morning magic" } }, { "sku": "02-L-W-01", "quantity": 2 }] }
 POST /order-parts            { "orderId": 4, "sku": "02-L-W-00", "quantity": 1 }
 POST /order-part-texts       { "orderPartId": 4, "color": "white", "size": "L", "text": "Emma's morning magic" }
 PATCH /orders/4              { "estimatedDelivery": "2026-12-30", "delayReason": "Printer fault at PRINTZ" }
@@ -571,6 +573,8 @@ These are optional and not in `.env.example`:
 | Variable | Default | Used for |
 | --- | --- | --- |
 | `WAREHOUSE_SERVICE_URL` | `http://localhost:4003` | Where stock levels are read (`GET /stock/:sku`). In Docker Compose use the service name, e.g. `http://warehouse-service:4003` |
+| `PRINTZ_SERVICE_URL` | `http://localhost:4005` | Where an order's production orders are read (`GET /orders?gfuOrderId=`). In Docker Compose: `http://printz-service:4005` |
+| `CONTROL_TOWER_SERVICE_URL` | `http://localhost:4000` | Where new orders are sent (`POST /orders`). In Docker Compose: `http://control-tower-service:4000` |
 | `SUPPLIER_DELAY_DAYS` | `0` | Days Hong Kong is running late, added to the restocking time |
 | `STAFF_EMAIL` | `hello@gifts-4-u.com` | Where alerts about reports on B2B orders go |
 

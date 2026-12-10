@@ -130,6 +130,20 @@ export const updateImageInputSchema = z.object({
   path: z.string().trim().min(1).optional(),
 });
 
+// Placing an order: the order with all its parts in one request (FR27), so the warehouse gets the whole order at once.
+// A customized part (FR19) needs its color, size and text and can have an image; a pre-made part (FR57) has neither.
+// The status, price and estimated delivery are set by the webshop, not the customer.
+export const placeOrderInputSchema = z.object({
+  customerId: createOrderInputSchema.shape.customerId,
+  paymentMethod: paymentMethodSchema,
+  parts: z.array(z.object({
+    sku: skuSchema,
+    quantity: createOrderPartInputSchema.shape.quantity,
+    customization: createOrderPartTextInputSchema.omit({ orderPartId: true }).optional(),
+    imagePath: createImageInputSchema.shape.path.optional(),
+  })).min(1, 'An order needs at least one product'),
+});
+
 // Order defect validation schemas
 export const createOrderDefectInputSchema = z.object({
   label: z.string().trim().min(1, 'Label is mandatory'),
@@ -204,6 +218,7 @@ export type CreateOrderPartTextInput = z.infer<typeof createOrderPartTextInputSc
 export type UpdateOrderPartTextInput = z.infer<typeof updateOrderPartTextInputSchema>;
 export type CreateImageInput = z.infer<typeof createImageInputSchema>;
 export type UpdateImageInput = z.infer<typeof updateImageInputSchema>;
+export type PlaceOrderInput = z.infer<typeof placeOrderInputSchema>;
 export type CreateOrderDefectInput = z.infer<typeof createOrderDefectInputSchema>;
 export type UpdateOrderDefectInput = z.infer<typeof updateOrderDefectInputSchema>;
 export type CreateOrderReportInput = z.infer<typeof createOrderReportInputSchema>;

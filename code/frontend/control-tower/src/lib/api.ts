@@ -1,0 +1,102 @@
+// Talks to the control-tower-service. Every request goes through the API gateway
+// (code/backend/api-gateway-service), which sends /control-tower/* on to the service:
+// GET /control-tower/orders → control-tower-service GET /orders.
+
+// Set VITE_API_URL (e.g. in a .env file) to use a gateway somewhere else
+export const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
+const CONTROL_TOWER_URL = `${API_URL}/control-tower`;
+
+// The rows of the control-tower-service, as its API sends them (dates are ISO strings)
+export interface ApiOrganization {
+	id: number;
+	name: string;
+}
+
+export interface ApiOrder {
+	id: number;
+	customer: number;
+	// The id of the organization that has the order right now
+	currentOwner: number;
+	status: string;
+	estimatedDeliveryTime: string;
+}
+
+export interface ApiTask {
+	id: number;
+	orderId: number;
+	description: string;
+	action: string;
+}
+
+export interface ApiStatusChange {
+	id: number;
+	orderId: number;
+	// The id of the organization that changed the status
+	author: number;
+	lastStatus: string;
+	newStatus: string;
+	changedAt: string;
+}
+
+export interface ControlTowerData {
+	organizations: ApiOrganization[];
+	orders: ApiOrder[];
+	tasks: ApiTask[];
+	statusChanges: ApiStatusChange[];
+}
+
+// Every service wraps its answer in { meta, data }
+async function readData<T>(response: Response): Promise<T> {
+	if (!response.ok) throw new Error(`The API gateway answered ${response.status}`);
+	const body: { data: T } = await response.json();
+	return body.data;
+}
+
+const getList = async <T>(path: string, fetchFn: typeof fetch): Promise<T[]> =>
+	readData(await fetchFn(`${CONTROL_TOWER_URL}${path}`));
+
+// Everything the Control Tower shows, fetched at the same time
+export async function getControlTowerData(fetchFn: typeof fetch = fetch): Promise<ControlTowerData> {
+	const [organizations, orders, tasks, statusChanges] = await Promise.all([
+		getList<ApiOrganization>('/organizations', fetchFn),
+		getList<ApiOrder>('/orders', fetchFn),
+		getList<ApiTask>('/tasks', fetchFn),
+		getList<ApiStatusChange>('/status-changes', fetchFn)
+	]);
+	return { organizations, orders, tasks, statusChanges };
+}
+
+// The customers and orders of the webshop-service. A Control Tower order has the same id as its webshop order,
+// and its customer is a webshop customer id; the webshop has their details and what was ordered.
+export interface WebshopCustomer {
+	id: number;
+	username: string;
+	email: string;
+	phone: string;
+	type: 'B2B' | 'B2C';
+}
+
+export interface WebshopOrder {
+	id: number;
+	customerId: number;
+	orderParts: { sku: string; quantity: number; product: { title: string } }[];
+}
+
+export interface WebshopData {
+	customers: WebshopCustomer[];
+	orders: WebshopOrder[];
+}
+
+export async function getWebshopData(fetchFn: typeof fetch = fetch): Promise<WebshopData> {
+	const get = async <T>(path: string): Promise<T[]> => readData(await fetchFn(`${API_URL}/webshop${path}`));
+	const [customers, orders] = await Promise.all([get<WebshopCustomer>('/customers'), get<WebshopOrder>('/orders')]);
+	return { customers, orders };
+}
+
+// Resolving a task deletes it from the control-tower-service.
+// A 404 means it is already gone (e.g. resolved in another tab), which is fine too.
+export async function deleteTask(id: number, fetchFn: typeof fetch = fetch): Promise<void> {
+	const response = await fetchFn(`${CONTROL_TOWER_URL}/tasks/${id}`, { method: 'DELETE' });
+	if (response.status === 404) return;
+	await readData(response);
+}

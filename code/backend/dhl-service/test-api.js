@@ -81,6 +81,16 @@ const tests = [
   },
   { name: 'Limit above maximum is rejected', expect: 400, fn: () => request('GET', '/orders?limit=1000') },
   {
+    name: 'Filter on a GFU order gives only its DHL orders', expect: 200,
+    fn: async () => {
+      const first = (await request('GET', '/orders?limit=1')).data?.data?.[0];
+      return request('GET', `/orders?gfuOrderId=${first?.gfuOrderId}`);
+    },
+    check: (res) => Array.isArray(res.data?.data) && res.data.data.length > 0
+      && res.data.data.every((order) => order.gfuOrderId === res.data.data[0].gfuOrderId),
+  },
+  { name: 'Invalid GFU order filter returns 400', expect: 400, fn: () => request('GET', '/orders?gfuOrderId=abc') },
+  {
     name: 'Get order by id', expect: 200,
     fn: async () => request('GET', `/orders/${await firstOrderId()}`),
     check: (res) => res.data?.data?.id === orderId && res.data.data.orderStatus?.id === res.data.data.statusId,
@@ -90,7 +100,17 @@ const tests = [
   {
     name: 'Create order starts at the initial status', expect: 201,
     fn: () => request('POST', '/orders', { body: newOrder }),
-    check: (res) => res.data?.data?.gfuOrderId === 42 && res.data.data.statusId === 1 && res.data.data.orderStatus?.id === 1,
+    check: (res) => res.data?.data?.gfuOrderId === 42 && res.data.data.statusId === 1 && res.data.data.orderStatus?.id === 1
+      && res.data.data.fragile === false,
+  },
+  {
+    name: 'Create fragile order', expect: 201,
+    fn: () => request('POST', '/orders', { body: { ...newOrder, fragile: true } }),
+    check: (res) => res.data?.data?.fragile === true,
+  },
+  {
+    name: 'Create order with invalid fragile returns 400', expect: 400,
+    fn: () => request('POST', '/orders', { body: { ...newOrder, fragile: 'yes' } }),
   },
   {
     name: 'Create order without route returns 400', expect: 400,

@@ -84,7 +84,7 @@ erDiagram
 
 | Table | Purpose |
 | --- | --- |
-| `orders` | A shipment for a GFU order, travelling along a route leg (e.g. `Hong Kong - warehouse`). Blank items on the `warehouse - PRINTZ` leg have the same GFU order id as their production order in the PRINTZ service. `pickup_date` is when DHL picked the order up |
+| `orders` | A shipment for a GFU order, travelling along a route leg (e.g. `Hong Kong - warehouse`), with its weight, dimensions and whether it is `fragile`. Blank items on the `warehouse - PRINTZ` leg have the same GFU order id as their production order in the PRINTZ service. `pickup_date` is when DHL picked the order up |
 | `statuses` | The lifecycle steps an order goes through; `delayDays` is the simulated time (in days) before the next step |
 
 ---
@@ -176,7 +176,7 @@ Every status change is also sent to the Control Tower (`POST /status-changes`) w
 | --- | --- | --- |
 | GET | `/orders` | All orders, *paged*. Filter with `?route=warehouse - PRINTZ` and/or `?gfuOrderId=3`, e.g. the blank items on their way to PRINTZ for a GFU order |
 | GET | `/orders/:id` | One order |
-| POST | `/orders` | Create an order; it starts at the initial status (the one with the lowest id): `{ "gfuOrderId": 42, "route": "warehouse - PRINTZ", "weightGrams": 1500, "heightMillimeters": 200, "widthMillimeters": 300, "depthMillimeters": 100 }` |
+| POST | `/orders` | Create an order; it starts at the initial status (the one with the lowest id): `{ "gfuOrderId": 42, "route": "warehouse - PRINTZ", "weightGrams": 1500, "heightMillimeters": 200, "widthMillimeters": 300, "depthMillimeters": 100, "fragile": true }`; `fragile` is optional and false by default |
 | POST | `/orders/:id/status` | Move an order to another status: `{ "statusId": 2 }` |
 | GET | `/statuses` | All statuses |
 
@@ -186,7 +186,7 @@ The request bodies are defined in `src/validation/schema.ts`:
 
 | Schema | Fields |
 | --- | --- |
-| `createOrderInputSchema` | `gfuOrderId`, `route`, `weightGrams`, `heightMillimeters`, `widthMillimeters`, `depthMillimeters` (all required, whole numbers); optional `pickupDate` (ISO date, e.g. `"2026-12-20"`) |
+| `createOrderInputSchema` | `gfuOrderId`, `route`, `weightGrams`, `heightMillimeters`, `widthMillimeters`, `depthMillimeters` (all required, whole numbers); optional `pickupDate` (ISO date, e.g. `"2026-12-20"`); `fragile` (optional, true or false) |
 | `orderFilterQuerySchema` | `?route=` and `?gfuOrderId=` on `GET /orders`, both optional |
 | `changeOrderStatusInputSchema` | `statusId` (required) |
 | `updateOrderInputSchema` | same as create minus `gfuOrderId`, plus `statusId`, all optional (no route uses it yet) |

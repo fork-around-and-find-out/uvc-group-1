@@ -37,12 +37,17 @@ async function main() {
   for (const name of orgNames) {
     orgs.push(await prisma.organization.create({ data: { name } }));
   }
-  const [hongKong, warehouse, webshop, dhl, printz] = orgs;
+  const [hongKong, warehouse, webshop, dhl] = orgs;
 
   // --- Orders with nested tasks ---
+  // An order has the same id as the order in the webshop-service, and its customer is a webshop customer id:
+  // the Control Tower gets the customer details and the products from the webshop. These are the webshop's
+  // three seeded orders.
+  // The ids are fixed, so they stay the same every time the database is seeded again.
   const orderSeeds = [
     {
-      customer: 1001,
+      id: 1,
+      customer: 1,
       currentOwner: warehouse.id,
       status: 'PICKING',
       estimatedDeliveryTime: hoursFromNow(48),
@@ -52,7 +57,8 @@ async function main() {
       ],
     },
     {
-      customer: 1002,
+      id: 2,
+      customer: 3,
       currentOwner: dhl.id,
       status: 'IN_TRANSIT',
       estimatedDeliveryTime: hoursFromNow(24),
@@ -62,33 +68,14 @@ async function main() {
       ],
     },
     {
-      customer: 1003,
+      id: 3,
+      customer: 4,
       currentOwner: hongKong.id,
       status: 'IN_PRODUCTION',
       estimatedDeliveryTime: hoursFromNow(240),
       tasks: [
         { description: 'Produce items at Hong Kong facility', action: 'PRODUCE' },
         { description: 'Ship goods to warehouse', action: 'TRANSPORT' },
-      ],
-    },
-    {
-      customer: 1001,
-      currentOwner: dhl.id,
-      status: 'DELIVERED',
-      estimatedDeliveryTime: hoursFromNow(-12),
-      tasks: [
-        { description: 'Transport to customer', action: 'TRANSPORT' },
-        { description: 'Collect delivery signature', action: 'CONFIRM' },
-      ],
-    },
-    {
-      customer: 1004,
-      currentOwner: printz.id,
-      status: 'PRINTING',
-      estimatedDeliveryTime: hoursFromNow(96),
-      tasks: [
-        { description: 'Print custom design on items', action: 'PRINT' },
-        { description: 'Send printed items to warehouse', action: 'TRANSPORT' },
       ],
     },
   ];
@@ -101,7 +88,7 @@ async function main() {
       }),
     );
   }
-  const [o1, o2, o3, o4, o5] = orders;
+  const [o1, o2, o3] = orders;
 
   // --- Status changes (history per order) ---
   await prisma.statusChange.createMany({
@@ -115,14 +102,6 @@ async function main() {
 
       { orderId: o3.id, author: webshop.id, lastStatus: 'NONE', newStatus: 'CREATED', changedAt: hoursFromNow(-26) },
       { orderId: o3.id, author: hongKong.id, lastStatus: 'CREATED', newStatus: 'IN_PRODUCTION', changedAt: hoursFromNow(-2) },
-
-      { orderId: o4.id, author: webshop.id, lastStatus: 'NONE', newStatus: 'CREATED', changedAt: hoursFromNow(-96) },
-      { orderId: o4.id, author: warehouse.id, lastStatus: 'CREATED', newStatus: 'PICKING', changedAt: hoursFromNow(-72) },
-      { orderId: o4.id, author: dhl.id, lastStatus: 'PICKING', newStatus: 'IN_TRANSIT', changedAt: hoursFromNow(-40) },
-      { orderId: o4.id, author: dhl.id, lastStatus: 'IN_TRANSIT', newStatus: 'DELIVERED', changedAt: hoursFromNow(-14) },
-
-      { orderId: o5.id, author: webshop.id, lastStatus: 'NONE', newStatus: 'CREATED', changedAt: hoursFromNow(-20) },
-      { orderId: o5.id, author: printz.id, lastStatus: 'CREATED', newStatus: 'PRINTING', changedAt: hoursFromNow(-3) },
     ],
   });
 
