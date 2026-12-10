@@ -1,7 +1,9 @@
 <script lang="ts">
+	import { invalidateAll } from '$app/navigation';
+	import { changeStatus, reportDelay } from '#lib/api.ts';
 	import FilterChips from '#lib/components/FilterChips.svelte';
 	import Pill from '#lib/components/Pill.svelte';
-	import { formatLoadedAt, gfuNumber, hongKongNumber, ordersWithStatus, type HongKongData } from '#lib/hongKong.ts';
+	import { formatExpectedArrival, formatLoadedAt, gfuNumber, hongKongNumber, ordersWithStatus, type HongKongData, type PurchaseOrder } from '#lib/hongKong.ts';
 
 	let { data }: { data: HongKongData } = $props();
 
@@ -10,11 +12,45 @@
 
 	// One chip per status, with the number of orders in it
 	let options = $derived(
-		['All', ...data.statuses].map((status) => ({
+		['All', ...data.statuses.map((status) => status.label)].map((status) => ({
 			value: status,
 			label: `${status} · ${ordersWithStatus(data.orders, status).length}`
 		}))
 	);
+
+	// Shown when a status or a delay could not be saved
+	let saveError = $state('');
+
+	async function saveStatus(order: PurchaseOrder, statusId: number) {
+		try {
+			await changeStatus(order.id, statusId);
+			saveError = '';
+		} catch {
+			saveError = `The status of ${hongKongNumber(order)} could not be saved. Try again.`;
+		}
+		// Load the orders again, so the page shows what the backend has now
+		await invalidateAll();
+	}
+
+	async function askDelay(order: PurchaseOrder) {
+		const answer = prompt(`How many days is ${hongKongNumber(order)} delayed?`);
+		// Cancel was pressed
+		if (answer === null) {
+			return;
+		}
+		const days = Number(answer);
+		if (!Number.isInteger(days) || days < 1) {
+			saveError = 'A delay must be a whole number of days, at least 1.';
+			return;
+		}
+		try {
+			await reportDelay(order.id, days);
+			saveError = '';
+		} catch {
+			saveError = `The delay of ${hongKongNumber(order)} could not be saved. Try again.`;
+		}
+		await invalidateAll();
+	}
 </script>
 
 <div class="page-head">
@@ -31,6 +67,10 @@
 	<div class="notice warning" role="status">The webshop could not be reached, so the product names are missing.</div>
 {/if}
 
+{#if saveError}
+	<div class="notice" role="alert">{saveError}</div>
+{/if}
+
 <FilterChips bind:value={filter} {options} />
 
 <div class="card">
@@ -42,6 +82,8 @@
 				<th>SKU · Product</th>
 				<th class="number">Quantity</th>
 				<th>Status</th>
+				<th>Expected arrival</th>
+				<th>Actions</th>
 			</tr>
 		</thead>
 		<tbody>
@@ -61,6 +103,21 @@
 						{#if order.delayDays > 0}
 							<span class="delay">+{order.delayDays} days delay</span>
 						{/if}
+					</td>
+					<td>{formatExpectedArrival(order.expectedArrival)}</td>
+					<td>
+						<div class="actions">
+							<select
+								aria-label="Status of {hongKongNumber(order)}"
+								value={order.statusId}
+								onchange={(event) => saveStatus(order, Number(event.currentTarget.value))}
+							>
+								{#each data.statuses as status (status.id)}
+									<option value={status.id}>{status.label}</option>
+								{/each}
+							</select>
+							<button onclick={() => askDelay(order)}>Report delay</button>
+						</div>
 					</td>
 				</tr>
 			{/each}
