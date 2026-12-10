@@ -191,6 +191,7 @@ td { padding: 14px 24px; border-top: 1px solid var(--border); vertical-align: mi
 
 /* Orders by status bars */
 .bar-row { display: grid; grid-template-columns: 136px 1fr 40px; align-items: center; gap: 16px; margin: 12px 0; font-size: 13px; color: var(--muted); }
+button.bar-row { width: 100%; padding: 0; border: 0; background: none; font-family: inherit; text-align: left; cursor: pointer; }
 .bar { height: 14px; background: var(--neutral-soft); border-radius: 4px; overflow: hidden; }
 .bar span { display: block; height: 100%; border-radius: 4px; }
 .bar .primary { background: #2457d6; }

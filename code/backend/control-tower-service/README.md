@@ -40,7 +40,7 @@ the fields that are sent.
 | PATCH | `/organizations/:id` | Update an organization: `{ "name": "DHL Express" }` |
 | GET | `/orders` | All orders |
 | GET | `/orders/:id` | One order |
-| POST | `/orders` | Create an order: `{ "customer": 1001, "currentOwner": 2, "status": "PICKING", "estimatedDeliveryTime": "2027-01-15T10:30:00Z" }` |
+| POST | `/orders` | Create an order: `{ "customer": 1001, "currentOwner": 2, "status": "PICKING", "estimatedDeliveryTime": "2027-01-15T10:30:00Z" }`. `id` is optional (the webshop sends its own order id, so it's the same in every service; an id that already exists returns 409). Without `currentOwner` the order starts at the Webshop |
 | PATCH | `/orders/:id` | Update an order's `customer`, `currentOwner` or `estimatedDeliveryTime` |
 | GET | `/tasks` | All tasks |
 | GET | `/tasks/:id` | One task |
