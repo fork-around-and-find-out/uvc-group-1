@@ -26,19 +26,21 @@ async function main() {
     ],
   });
 
+  // The same orders as the Control Tower seed (and the webshop's, with their products). Orders that
+  // haven't reached PRINTZ yet start at 'Delayed', so DHL delivering them visibly moves them to 'Received'.
   await prisma.printzOrder.createMany({
     data: [
-      { gfuOrderId: 1, sku: '02-L-W-00', statusId: 1 },
-      { gfuOrderId: 2, sku: '03-M-B-00', statusId: 2 },
-      { gfuOrderId: 3, sku: '01-S-P-00', statusId: 3 },
-      { gfuOrderId: 4, sku: '06-M-W-00', statusId: 4 },
-      { gfuOrderId: 5, sku: '02-L-B-00', statusId: 5 },
-      { gfuOrderId: 6, sku: '03-M-W-00', statusId: 6 },
+      // Control Tower: PICKING at the warehouse; DHL still has to bring it to PRINTZ
+      { gfuOrderId: 1, sku: '02-L-W-00', statusId: 4 },
+      // Control Tower: IN_TRANSIT with DHL to the customer, so PRINTZ is done with it
+      { gfuOrderId: 2, sku: '03-M-B-00', statusId: 6 },
+      // Control Tower: IN_PRODUCTION in Hong Kong; it comes to PRINTZ after the warehouse
+      { gfuOrderId: 3, sku: '01-S-P-00', statusId: 4 },
     ],
   });
 
   console.log('Database seeded successfully.');
-  console.log('Created 6 statuses and 6 orders.');
+  console.log('Created 6 statuses and 3 orders.');
 }
 
 main()

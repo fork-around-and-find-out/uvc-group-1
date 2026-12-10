@@ -66,6 +66,7 @@ export class OrderService {
     const order = await this.getOrderById(input.orderId);
     const organization = await this.getOrganizationByName(author);
 
+    // The order takes on the new status; with a delay, its new expected delivery = previous expected delivery + the delay
     let estimatedDeliveryTime: Date | undefined;
     if (delayDays) {
       // New expected delivery = previous expected delivery + the delay
@@ -73,15 +74,12 @@ export class OrderService {
       estimatedDeliveryTime.setDate(estimatedDeliveryTime.getDate() + delayDays);
     }
 
-    const data = { ...input, author: organization.id };
+    // Both or neither are saved, so the order's status and owner always match its last status change
     const [statusChange] = await prisma.$transaction([
-      prisma.statusChange.create({ data }),
+      prisma.statusChange.create({ data: { ...input, author: organization.id } }),
       prisma.order.update({
         where: { id: input.orderId },
-        data: {
-          currentOwner: organization.id,
-          ...(estimatedDeliveryTime ? { estimatedDeliveryTime } : {}),
-        },
+        data: { status: input.newStatus, currentOwner: organization.id, estimatedDeliveryTime },
       }),
     ]);
 
