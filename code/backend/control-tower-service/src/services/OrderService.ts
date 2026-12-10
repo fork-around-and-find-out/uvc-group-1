@@ -57,20 +57,26 @@ export class OrderService {
   async createStatusChange({ delayDays, author, ...input }: CreateStatusChangeInput) {
     const order = await this.getOrderById(input.orderId);
     const organization = await this.getOrganizationByName(author);
-  
-     const [statusChange] = await prisma.$transaction([
-      prisma.statusChange.create({ data }),
-      prisma.order.update({ where: { id: input.orderId }, data: { currentOwner: organization } }),
-    ]);
 
+    let estimatedDeliveryTime: Date | undefined;
     if (delayDays) {
       // New expected delivery = previous expected delivery + the delay
-      const estimatedDeliveryTime = new Date(order.estimatedDeliveryTime);
+      estimatedDeliveryTime = new Date(order.estimatedDeliveryTime);
       estimatedDeliveryTime.setDate(estimatedDeliveryTime.getDate() + delayDays);
-      await prisma.order.update({ where: { id: input.orderId }, data: { estimatedDeliveryTime } });
     }
 
-    return prisma.statusChange.create({ data: { ...input, author: organization.id } });
+    const data = { ...input, author: organization.id };
+    const [statusChange] = await prisma.$transaction([
+      prisma.statusChange.create({ data }),
+      prisma.order.update({
+        where: { id: input.orderId },
+        data: {
+          currentOwner: organization.id,
+          ...(estimatedDeliveryTime ? { estimatedDeliveryTime } : {}),
+        },
+      }),
+    ]);
+    return statusChange;
   }
 
   async updateStatusChange(id: number, input: UpdateStatusChangeInput) {

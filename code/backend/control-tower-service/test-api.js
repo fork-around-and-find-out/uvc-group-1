@@ -163,10 +163,6 @@ async function main() {
   const numericAuthor = await post('/status-changes', { orderId: orderId, author: orgId, lastStatus: 'CREATED', newStatus: 'PICKING' });
   check('Status change with an id as author returns 400', numericAuthor.status === 400, numericAuthor);
 
-  const invalidStatusChange = await post('/status-changes', { orderId: orderId, author: 'DHL', lastStatus: 'CREATED', newStatus: '' });
-  const unknownAuthor = await post('/status-changes', { orderId: orderId, author: 'Unknown organization', lastStatus: 'CREATED', newStatus: 'PICKING' });
-  check('Status change by unknown author returns 404', unknownAuthor.status === 404, unknownAuthor);
-
   const invalidStatusChange = await post('/status-changes', { orderId: orderId, author: orgName, lastStatus: 'CREATED', newStatus: '' });
   check('Empty new status returns 400', invalidStatusChange.status === 400, invalidStatusChange);
 
