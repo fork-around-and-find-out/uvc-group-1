@@ -10,7 +10,7 @@
  *
  * The checks leave the seeded data unchanged: PATCH requests send back the values a
  * record already has, and POST requests only send invalid bodies, which are rejected.
- * The one exception is a new purchase order and its status change, which aren't part of the seed.
+ * The one exception is a new purchase order with its status change and exception, which aren't part of the seed.
  */
 
 import 'dotenv/config';
@@ -227,6 +227,19 @@ async function main() {
 
   const unknownPurchaseOrder = await post('/purchase-orders/999999/status', { status: 'Preparing', changedAt, expectedArrival });
   check('Status of an unknown purchase order returns 404', unknownPurchaseOrder.status === 404, unknownPurchaseOrder);
+
+  // Hong Kong reports an exception on the same purchase order, with the expected arrival moved 5 days
+  const newArrival = '2026-12-30T13:00:00+01:00';
+  const exception = { type: 'Incident', description: 'Fire in the factory', delayDays: 5, reportedAt: changedAt, expectedArrival: newArrival };
+  const withException = await post(`/purchase-orders/${purchaseOrder.body.data.id}/exceptions`, exception);
+  check('Add a purchase order exception', withException.status === 201 && withException.body.data.exceptions.length === 1
+    && withException.body.data.expectedArrival === newArrival, withException);
+
+  const wrongExceptionType = await post(`/purchase-orders/${purchaseOrder.body.data.id}/exceptions`, { ...exception, type: 'Flood' });
+  check('Unknown exception type returns 400', wrongExceptionType.status === 400, wrongExceptionType);
+
+  const unknownException = await post('/purchase-orders/999999/exceptions', exception);
+  check('Exception on an unknown purchase order returns 404', unknownException.status === 404, unknownException);
 
   console.log('Control tower service API checks passed.');
 }

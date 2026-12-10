@@ -7,6 +7,7 @@ import {
   paginationQuerySchema,
   createPurchaseOrderInputSchema,
   purchaseOrderStatusInputSchema,
+  purchaseOrderExceptionInputSchema,
 } from '../validation/schemas.js';
 
 export const purchaseOrdersRouter = Router();
@@ -38,4 +39,11 @@ purchaseOrdersRouter.post('/:id/status', asyncHandler(async (req, res) => {
   const id = idSchema('Purchase order id').parse(req.params.id);
   const input = purchaseOrderStatusInputSchema.parse(req.body);
   sendData(req, res, await purchaseOrderService.changeStatus(id, input));
+}));
+
+// Hong Kong reports an exception
+purchaseOrdersRouter.post('/:id/exceptions', asyncHandler(async (req, res) => {
+  const id = idSchema('Purchase order id').parse(req.params.id);
+  const input = purchaseOrderExceptionInputSchema.parse(req.body);
+  sendData(req, res, await purchaseOrderService.addException(id, input), { status: 201 });
 }));

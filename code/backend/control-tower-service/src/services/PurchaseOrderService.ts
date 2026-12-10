@@ -1,6 +1,6 @@
 import { prisma } from '../lib/prisma.js';
 import { HttpError } from '../middleware/errorHandling.js';
-import type { CreatePurchaseOrderInput, PaginationQuery, PurchaseOrderStatusInput } from '../validation/schemas.js';
+import type { CreatePurchaseOrderInput, PaginationQuery, PurchaseOrderExceptionInput, PurchaseOrderStatusInput } from '../validation/schemas.js';
 
 const HONG_KONG_SERVICE_URL = process.env.HONG_KONG_SERVICE_URL || 'http://localhost:4002';
 const TIMEOUT_MS = 2000;
@@ -16,7 +16,7 @@ export class PurchaseOrderService {
   async getById(id: number) {
     const purchaseOrder = await prisma.purchaseOrder.findUnique({
       where: { id },
-      include: { statusChanges: { orderBy: { id: 'asc' } } },
+      include: { statusChanges: { orderBy: { id: 'asc' } }, exceptions: { orderBy: { id: 'asc' } } },
     });
     if (!purchaseOrder) throw new HttpError(404, 'Purchase order not found');
     return purchaseOrder;
@@ -46,6 +46,24 @@ export class PurchaseOrderService {
       where: { id },
       data: { status: input.status, expectedArrival: input.expectedArrival },
     });
+    return this.getById(id);
+  }
+
+  // Hong Kong reports an exception
+  async addException(id: number, input: PurchaseOrderExceptionInput) {
+    await this.getById(id);
+    // Save the exception...
+    await prisma.purchaseOrderException.create({
+      data: {
+        purchaseOrderId: id,
+        type: input.type,
+        description: input.description,
+        delayDays: input.delayDays,
+        reportedAt: input.reportedAt,
+      },
+    });
+    // ...and keep the new expected arrival on the purchase order
+    await prisma.purchaseOrder.update({ where: { id }, data: { expectedArrival: input.expectedArrival } });
     return this.getById(id);
   }
 
