@@ -6,6 +6,7 @@ import {
   createOrderInputSchema,
   idSchema,
   paginationQuerySchema,
+  placeOrderInputSchema,
   returnOrderInputSchema,
   updateOrderWithDelayInputSchema,
 } from '../validation/schemas.js';
@@ -30,6 +31,13 @@ ordersRouter.get('/:id', asyncHandler(async (req, res) => {
 ordersRouter.post('/', asyncHandler(async (req, res) => {
   const input = createOrderInputSchema.parse(req.body);
   const order = await orderService.create(input);
+  sendData(req, res, order, { status: 201 });
+}));
+
+// POST /orders/place
+ordersRouter.post('/place', asyncHandler(async (req, res) => {
+  const input = placeOrderInputSchema.parse(req.body);
+  const order = await orderService.place(input);
   sendData(req, res, order, { status: 201 });
 }));
 
