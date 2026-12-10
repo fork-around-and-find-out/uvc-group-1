@@ -16,7 +16,7 @@ interface FetchCall {
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
-// Fakes DHL and Hong Kong; every request the service makes is recorded in `calls`
+// Fakes DHL, Hong Kong and the Control Tower; every request the service makes is recorded in `calls`
 let calls: FetchCall[];
 const mockServices = (answer?: (url: string) => Response | Promise<Response>) => {
   calls = [];
@@ -38,6 +38,8 @@ const mockServices = (answer?: (url: string) => Response | Promise<Response>) =>
 
 const dhlOrders = () => calls.filter((c) => c.url === `${DHL_SERVICE_URL}/orders`);
 const hongKongOrders = () => calls.filter((c) => c.url === `${HONG_KONG_SERVICE_URL}/orders`);
+// The status changes sent to the Control Tower
+const statusChanges = () => calls.filter((c) => c.url.endsWith('/status-changes'));
 
 // An order with one part; the part gets the order's id, like the seeded orders
 const singlePart = (id: number, sku: string, quantity: number) => ({ id, parts: [{ id, sku, quantity }] });
@@ -50,7 +52,9 @@ beforeEach(async () => {
   await prisma.orderStatus.createMany({
     data: [
       { id: 1, label: 'Received', description: 'Order received', delay: 0 },
-      { id: 2, label: 'Processing', description: 'Order is being processed', delay: 0 },
+      { id: 4, label: 'Picking', description: 'Order is being picked', delay: 2 },
+      { id: 5, label: 'Packed', description: 'Order has been packed', delay: 0 },
+      { id: 6, label: 'Ready for pickup', description: 'Order is now waiting for DHL pickup', delay: 0 },
     ],
   });
   await prisma.stock.createMany({
@@ -74,20 +78,12 @@ describe('creating a warehouse order', () => {
   const stockOf = async (sku: string) => (await prisma.stock.findUniqueOrThrow({ where: { sku } })).quantity;
 
   describe('when the stock covers the order', () => {
-    it('sends the order to DHL and not to Hong Kong', async () => {
+    it('does not reorder it and does not send it to DHL yet', async () => {
       // 25 in stock covers 20 ordered, even though only 5 are left, below the threshold of 10
       await orderService.create(singlePart(100001, 'WITH-THRESHOLD', 20));
 
       expect(hongKongOrders()).toHaveLength(0);
-      expect(dhlOrders()).toHaveLength(1);
-
-      const dhl = dhlOrders()[0];
-      expect(dhl.method).toBe('POST');
-      expect(dhl.body).toMatchObject({ gfuOrderId: 100001, route: 'warehouse - PRINTZ' });
-      for (const field of ['weightGrams', 'heightMillimeters', 'widthMillimeters', 'depthMillimeters']) {
-        expect(Number.isInteger(dhl.body?.[field])).toBe(true);
-        expect(dhl.body?.[field]).toBeGreaterThan(0);
-      }
+      expect(dhlOrders()).toHaveLength(0);
     });
 
     it('subtracts the ordered quantity from the stock', async () => {
@@ -96,10 +92,9 @@ describe('creating a warehouse order', () => {
       expect(await stockOf('WITH-THRESHOLD')).toBe(5);
     });
 
-    it('ships an order that takes exactly all of the stock', async () => {
+    it('accepts an order that takes exactly all of the stock', async () => {
       await orderService.create(singlePart(100002, 'NO-THRESHOLD', 12));
 
-      expect(dhlOrders()).toHaveLength(1);
       expect(hongKongOrders()).toHaveLength(0);
       expect(await stockOf('NO-THRESHOLD')).toBe(0);
     });
@@ -108,7 +103,6 @@ describe('creating a warehouse order', () => {
       await orderService.create(singlePart(100010, 'WITH-THRESHOLD', 20));
       await orderService.create(singlePart(100011, 'WITH-THRESHOLD', 20));
 
-      expect(dhlOrders().map((c) => c.body?.gfuOrderId)).toEqual([100010]);
       expect(hongKongOrders().map((c) => c.body?.gfuOrderId)).toEqual([100011]);
       expect(await stockOf('WITH-THRESHOLD')).toBe(5);
     });
@@ -136,7 +130,7 @@ describe('creating a warehouse order', () => {
   });
 
   describe('when the order has several parts', () => {
-    it('ships the order with DHL once and takes every part out of stock when the stock covers all of them', async () => {
+    it('takes every part out of stock and reorders nothing when the stock covers all of them', async () => {
       await orderService.create({
         id: 100020,
         parts: [
@@ -145,13 +139,12 @@ describe('creating a warehouse order', () => {
         ],
       });
 
-      expect(dhlOrders()).toHaveLength(1);
       expect(hongKongOrders()).toHaveLength(0);
       expect(await stockOf('WITH-THRESHOLD')).toBe(20);
       expect(await stockOf('NO-THRESHOLD')).toBe(10);
     });
 
-    it('orders only the short parts from Hong Kong and does not ship the order yet', async () => {
+    it('orders only the short parts from Hong Kong', async () => {
       await orderService.create({
         id: 100021,
         parts: [
@@ -197,10 +190,10 @@ describe('creating a warehouse order', () => {
       expect(await prisma.order.findUnique({ where: { id: 100005 } })).toMatchObject({ statusId: 1 });
     });
 
-    it('is still saved when DHL cannot be reached', async () => {
+    it('is still saved when Hong Kong cannot be reached', async () => {
       mockServices(() => Promise.reject(new TypeError('fetch failed')));
 
-      await expect(orderService.create(singlePart(100006, 'WITH-THRESHOLD', 1))).resolves.toMatchObject({ id: 100006 });
+      await expect(orderService.create(singlePart(100006, 'WITH-THRESHOLD', 100))).resolves.toMatchObject({ id: 100006 });
       expect(await prisma.order.count({ where: { id: 100006 } })).toBe(1);
     });
 
@@ -253,5 +246,63 @@ describe('creating a warehouse order', () => {
       expect(await prisma.order.count({ where: { id: 100009 } })).toBe(0);
       expect(calls).toHaveLength(0);
     });
+  });
+});
+
+describe('changing the status of a warehouse order', () => {
+  // A saved order at the Received status, without calling the other services
+  beforeEach(async () => {
+    await prisma.order.create({
+      data: { id: 200001, statusId: 1, parts: { create: [{ id: 200001, sku: 'WITH-THRESHOLD', quantity: 1 }] } },
+    });
+  });
+
+  it('sends the status change to the Control Tower with Warehouse as the author', async () => {
+    await orderService.changeStatus(200001, 5);
+
+    expect(statusChanges()).toHaveLength(1);
+    expect(statusChanges()[0]).toMatchObject({
+      method: 'POST',
+      body: { orderId: 200001, author: 'Warehouse', lastStatus: 'Received', newStatus: 'Packed', delayDays: 0 },
+    });
+  });
+
+  it('sends the delay of the new status with the status change', async () => {
+    // Picking has a delay of 2 days in these tests
+    await orderService.changeStatus(200001, 4);
+
+    expect(statusChanges()[0].body).toMatchObject({ newStatus: 'Picking', delayDays: 2 });
+  });
+
+  it('does not send the order to DHL before it is ready for pickup', async () => {
+    await orderService.changeStatus(200001, 4);
+    await orderService.changeStatus(200001, 5);
+
+    expect(dhlOrders()).toHaveLength(0);
+  });
+
+  it('sends the order to DHL once it is ready for pickup', async () => {
+    await orderService.changeStatus(200001, 6);
+
+    expect(dhlOrders()).toHaveLength(1);
+    const dhl = dhlOrders()[0];
+    expect(dhl.method).toBe('POST');
+    expect(dhl.body).toMatchObject({ gfuOrderId: 200001, route: 'warehouse - PRINTZ' });
+    for (const field of ['weightGrams', 'heightMillimeters', 'widthMillimeters', 'depthMillimeters']) {
+      expect(Number.isInteger(dhl.body?.[field])).toBe(true);
+      expect(dhl.body?.[field]).toBeGreaterThan(0);
+    }
+  });
+
+  it('does not send the order to DHL again when it is already ready for pickup', async () => {
+    await orderService.changeStatus(200001, 6);
+    await orderService.changeStatus(200001, 6);
+
+    expect(dhlOrders()).toHaveLength(1);
+  });
+
+  it('rejects an unknown status with a 404 and sends nothing', async () => {
+    await expect(orderService.changeStatus(200001, 99)).rejects.toMatchObject({ status: 404 });
+    expect(calls).toHaveLength(0);
   });
 });
