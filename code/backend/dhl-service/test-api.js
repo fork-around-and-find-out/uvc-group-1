@@ -90,7 +90,17 @@ const tests = [
   {
     name: 'Create order starts at the initial status', expect: 201,
     fn: () => request('POST', '/orders', { body: newOrder }),
-    check: (res) => res.data?.data?.gfuOrderId === 42 && res.data.data.statusId === 1 && res.data.data.orderStatus?.id === 1,
+    check: (res) => res.data?.data?.gfuOrderId === 42 && res.data.data.statusId === 1 && res.data.data.orderStatus?.id === 1
+      && res.data.data.fragile === false,
+  },
+  {
+    name: 'Create fragile order', expect: 201,
+    fn: () => request('POST', '/orders', { body: { ...newOrder, fragile: true } }),
+    check: (res) => res.data?.data?.fragile === true,
+  },
+  {
+    name: 'Create order with invalid fragile returns 400', expect: 400,
+    fn: () => request('POST', '/orders', { body: { ...newOrder, fragile: 'yes' } }),
   },
   {
     name: 'Create order without route returns 400', expect: 400,
