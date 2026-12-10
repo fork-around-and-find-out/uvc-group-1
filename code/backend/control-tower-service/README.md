@@ -57,8 +57,8 @@ the fields that are sent.
 | GET | `/purchase-orders` | All purchase orders, with `sent: false` for the ones Hong Kong hasn't received |
 | POST | `/purchase-orders` | Start the Reorder stock flow: `{ "sku": "02-L-W-01", "quantity": 100 }`. The purchase order gets a restock order number and requested date, and is sent to the Hong Kong service (`HONG_KONG_SERVICE_URL`, default `http://localhost:4002`); if that fails it stays `sent: false` |
 | POST | `/purchase-orders/:id/resend` | Send a purchase order that wasn't sent again; `409` if it was already sent |
-| GET | `/purchase-orders/:id` | One purchase order with its status history in `statusChanges`, oldest first |
-| POST | `/purchase-orders/:id/status` | Hong Kong reports a status change: `{ "status": "Preparing", "changedAt": "2026-12-10T13:20:00+01:00" }`. The status must be `Confirmed`, `Preparing` or `Ready for pickup` |
+| GET | `/purchase-orders/:id` | One purchase order with its `expectedArrival` and its status history in `statusChanges`, oldest first |
+| POST | `/purchase-orders/:id/status` | Hong Kong reports a status change or a new expected arrival: `{ "status": "Preparing", "changedAt": "2026-12-10T13:20:00+01:00", "expectedArrival": "2026-12-25T13:00:00+01:00" }`. The status must be `Confirmed`, `Preparing` or `Ready for pickup` |
 
 Errors: `400` for invalid input, `404` for an unknown order, organization, task, status
 change, staff member or purchase order (also when a body refers to one), and `409` when a staff username

@@ -216,14 +216,16 @@ async function main() {
 
   // Hong Kong reports a status change of the purchase order we just made
   const changedAt = '2026-12-10T13:20:00+01:00';
-  const purchaseOrderStatus = await post(`/purchase-orders/${purchaseOrder.body.data.id}/status`, { status: 'Preparing', changedAt });
+  const expectedArrival = '2026-12-25T13:00:00+01:00';
+  const purchaseOrderStatus = await post(`/purchase-orders/${purchaseOrder.body.data.id}/status`, { status: 'Preparing', changedAt, expectedArrival });
   check('Change purchase order status', purchaseOrderStatus.status === 200 && purchaseOrderStatus.body.data.status === 'Preparing'
+    && purchaseOrderStatus.body.data.expectedArrival === expectedArrival
     && purchaseOrderStatus.body.data.statusChanges.length > 0, purchaseOrderStatus);
 
-  const wrongStatus = await post(`/purchase-orders/${purchaseOrder.body.data.id}/status`, { status: 'Shipped', changedAt });
+  const wrongStatus = await post(`/purchase-orders/${purchaseOrder.body.data.id}/status`, { status: 'Shipped', changedAt, expectedArrival });
   check('Unknown purchase order status returns 400', wrongStatus.status === 400, wrongStatus);
 
-  const unknownPurchaseOrder = await post('/purchase-orders/999999/status', { status: 'Preparing', changedAt });
+  const unknownPurchaseOrder = await post('/purchase-orders/999999/status', { status: 'Preparing', changedAt, expectedArrival });
   check('Status of an unknown purchase order returns 404', unknownPurchaseOrder.status === 404, unknownPurchaseOrder);
 
   console.log('Control tower service API checks passed.');

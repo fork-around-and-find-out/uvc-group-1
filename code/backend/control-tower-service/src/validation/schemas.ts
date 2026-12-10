@@ -96,6 +96,8 @@ export const purchaseOrderStatusInputSchema = z.object({
   changedAt: z.string().refine((val) => !isNaN(Date.parse(val)), {
     message: "Invalid date format for changed at"
   }),
+  // Hong Kong's expected arrival; null for orders Hong Kong had before it started calculating it
+  expectedArrival: z.string().nullable(),
 });
 
 

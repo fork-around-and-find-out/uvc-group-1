@@ -41,8 +41,11 @@ export class PurchaseOrderService {
     await prisma.purchaseOrderStatusChange.create({
       data: { purchaseOrderId: id, status: input.status, changedAt: input.changedAt },
     });
-    // ...and keep the latest status on the purchase order
-    await prisma.purchaseOrder.update({ where: { id }, data: { status: input.status } });
+    // ...and keep the latest status and expected arrival on the purchase order
+    await prisma.purchaseOrder.update({
+      where: { id },
+      data: { status: input.status, expectedArrival: input.expectedArrival },
+    });
     return this.getById(id);
   }
 

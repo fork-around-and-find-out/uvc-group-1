@@ -69,6 +69,8 @@ model PurchaseOrder {
   sent          Boolean  @default(false)
   // The latest status Hong Kong reported; null until Hong Kong has it
   status        String?
+  // As Hong Kong calculated it, in CET, e.g. "2026-12-25T13:00:00+01:00"
+  expectedArrival String?   @map("expected_arrival")
   statusChanges PurchaseOrderStatusChange[]
   @@map("purchase_orders")
 }
