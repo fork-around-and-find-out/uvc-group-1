@@ -247,15 +247,24 @@ async function main() {
   // Hong Kong reports a status change of the purchase order we just made
   const changedAt = '2026-12-10T13:20:00+01:00';
   const expectedArrival = '2026-12-25T13:00:00+01:00';
-  const purchaseOrderStatus = await post(`/purchase-orders/${purchaseOrder.body.data.id}/status`, { status: 'Preparing', changedAt, expectedArrival });
+  // The author must be spelled exactly as in the seed
+  const purchaseOrderUpdate = { author: 'Hong Kong', status: 'Preparing', delayDays: 0, changedAt, expectedArrival };
+  const purchaseOrderStatus = await post(`/purchase-orders/${purchaseOrder.body.data.id}/status`, purchaseOrderUpdate);
+  const lastChange = purchaseOrderStatus.body.data?.statusChanges?.at(-1);
   check('Change purchase order status', purchaseOrderStatus.status === 200 && purchaseOrderStatus.body.data.status === 'Preparing'
     && purchaseOrderStatus.body.data.expectedArrival === expectedArrival
-    && purchaseOrderStatus.body.data.statusChanges.length > 0, purchaseOrderStatus);
+    && lastChange.author === 'Hong Kong' && lastChange.delayDays === 0, purchaseOrderStatus);
 
-  const wrongStatus = await post(`/purchase-orders/${purchaseOrder.body.data.id}/status`, { status: 'Shipped', changedAt, expectedArrival });
+  const wrongAuthor = await post(`/purchase-orders/${purchaseOrder.body.data.id}/status`, { ...purchaseOrderUpdate, author: 'hong kong' });
+  check('Author not spelled as in the seed returns 404', wrongAuthor.status === 404, wrongAuthor);
+
+  const noAuthor = await post(`/purchase-orders/${purchaseOrder.body.data.id}/status`, { ...purchaseOrderUpdate, author: undefined });
+  check('Purchase order status without author returns 400', noAuthor.status === 400, noAuthor);
+
+  const wrongStatus = await post(`/purchase-orders/${purchaseOrder.body.data.id}/status`, { ...purchaseOrderUpdate, status: 'Shipped' });
   check('Unknown purchase order status returns 400', wrongStatus.status === 400, wrongStatus);
 
-  const unknownPurchaseOrder = await post('/purchase-orders/999999/status', { status: 'Preparing', changedAt, expectedArrival });
+  const unknownPurchaseOrder = await post('/purchase-orders/999999/status', purchaseOrderUpdate);
   check('Status of an unknown purchase order returns 404', unknownPurchaseOrder.status === 404, unknownPurchaseOrder);
 
   // Hong Kong reports an exception on the same purchase order, with the expected arrival moved 5 days
