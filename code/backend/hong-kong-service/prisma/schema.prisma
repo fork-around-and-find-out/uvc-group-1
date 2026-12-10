@@ -25,6 +25,7 @@ model Order {
   sku        String
   orderSku   Stock       @relation(fields: [sku], references: [sku])
   quantity   Int
+  requestedDate DateTime   @default(now()) @map("requested_date")
   statusId   Int         @map("status_id")
   status     OrderStatus @relation(fields: [statusId], references: [id])
 

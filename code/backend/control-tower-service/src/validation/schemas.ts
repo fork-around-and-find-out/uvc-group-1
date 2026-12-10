@@ -28,8 +28,11 @@ export const updateControlTowerStaffInputSchema = z.object({
 
 // Order validation schemas
 export const createOrderInputSchema = z.object({
+  // The webshop sends its own order id, so the order has the same id in every service
+  id: z.number().int().min(1, "Order id must be a positive whole number").optional(),
   customer: z.number().int().min(1, "Customer ID is mandatory"),
-  currentOwner: z.number().int().min(1, "Current owner is mandatory"),
+  // Without a currentOwner the order starts at the Webshop
+  currentOwner: z.number().int().min(1, "Current owner must be a positive whole number").optional(),
   status: z.string().trim().min(1, "Status is mandatory"),
   estimatedDeliveryTime: z.string().refine((val) => !isNaN(Date.parse(val)), {
     message: "Invalid date format for estimated delivery time"
@@ -84,6 +87,12 @@ export const updateOrganizationInputSchema = z.object({
   name: z.string().trim().min(1).optional(),
 });
 
+// Purchase order validation schema
+export const createPurchaseOrderInputSchema = z.object({
+  sku: z.string().trim().min(1, "SKU is mandatory"),
+  quantity: z.number().int().min(1, "Quantity must be at least 1"),
+});
+
 
 // export
 export type CreateControlTowerStaffInput = z.infer<typeof createControlTowerStaffInputSchema>;
@@ -97,3 +106,4 @@ export type UpdateStatusChangeInput = z.infer<typeof updateStatusChangeInputSche
 export type CreateOrganizationInput = z.infer<typeof createOrganizationInputSchema>;
 export type UpdateOrganizationInput = z.infer<typeof updateOrganizationInputSchema>;
 export type PaginationQuery = z.infer<typeof paginationQuerySchema>;
+export type CreatePurchaseOrderInput = z.infer<typeof createPurchaseOrderInputSchema>;
