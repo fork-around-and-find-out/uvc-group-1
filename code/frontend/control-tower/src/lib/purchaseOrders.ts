@@ -7,6 +7,18 @@ export const PURCHASE_ORDERS_URL = `${API_URL}/control-tower/purchase-orders`;
 // Hong Kong's last status: the goods are ready for DHL, so Hong Kong is done with the order
 export const READY_FOR_PICKUP = 'Ready for pickup';
 
+// A problem Hong Kong reported on a purchase order (US-019), shown on it in the Control Tower (US-020)
+export interface PurchaseOrderException {
+	id: number;
+	// Out of stock, Unable to fulfil or Incident
+	type: string;
+	description: string;
+	// The days it adds to the expected arrival
+	delayDays: number;
+	// As Hong Kong sent it, in CET, e.g. "2026-12-10T13:20:00+01:00"
+	reportedAt: string;
+}
+
 // One purchase order as GET /control-tower/purchase-orders returns it
 export interface PurchaseOrder {
 	// The GIFTS-4-U restock order number Hong Kong gets with the order
@@ -19,6 +31,8 @@ export interface PurchaseOrder {
 	status: string | null;
 	// As Hong Kong calculated it, in CET, e.g. "2026-12-25T13:00:00+01:00"; null until Hong Kong has it
 	expectedArrival: string | null;
+	// Oldest first
+	exceptions: PurchaseOrderException[];
 }
 
 export type SortDirection = 'asc' | 'desc';
@@ -53,6 +67,11 @@ export const statusOf = (po: PurchaseOrder) => po.status ?? (po.sent ? 'Sent' : 
 // Late: the expected arrival has passed and Hong Kong isn't done with the order yet
 export const isLate = (po: PurchaseOrder, now: Date = new Date()) =>
 	po.expectedArrival !== null && po.status !== READY_FOR_PICKUP && new Date(po.expectedArrival) < now;
+
+// An exception stays open until Hong Kong has the order ready for pickup: then the problem is behind it
+export const isOpen = (po: PurchaseOrder) => po.status !== READY_FOR_PICKUP;
+export const openExceptions = (po: PurchaseOrder) => (isOpen(po) ? po.exceptions : []);
+export const hasOpenException = (po: PurchaseOrder) => openExceptions(po).length > 0;
 
 // A sorted copy; orders without an expected arrival go last, the rest keep the order the API gave them
 export function sortByExpectedArrival(purchaseOrders: PurchaseOrder[], direction: SortDirection = 'asc') {

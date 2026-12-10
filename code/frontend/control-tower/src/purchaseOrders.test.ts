@@ -87,7 +87,7 @@ describe('Each purchase order shows its number, SKU, quantity, status and expect
 	});
 
 	it('shows a purchase order Hong Kong has not reported on yet, without an expected arrival, last', () => {
-		const notSent = { id: 100005, sku: '03-M-W-00', quantity: 10, sent: false, status: null, expectedArrival: null };
+		const notSent = { id: 100005, sku: '03-M-W-00', quantity: 10, sent: false, status: null, expectedArrival: null, exceptions: [] };
 		const html = renderHongKong({ purchaseOrders: [notSent, ...purchaseOrders], error: null });
 		const row = rowOf(html, 'PO-100005');
 		expect(row).toContain('Not sent');

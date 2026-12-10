@@ -168,6 +168,10 @@ td { padding: 14px 24px; border-top: 1px solid var(--border); vertical-align: mi
 /* A late purchase order: red row, plus a "Late" pill so colour is not the only signal */
 tr.late td { background: var(--danger-soft); }
 tr.late td:first-child { box-shadow: inset 3px 0 0 var(--danger); }
+/* A purchase order with an open supplier exception (US-020); a late one stays red */
+tr.exception:not(.late) td { background: var(--warning-soft); }
+tr.exception:not(.late) td:first-child { box-shadow: inset 3px 0 0 var(--warning); }
+.exception-item + .exception-item { margin-top: 8px; }
 /* A sortable column header */
 .sort-button { border: none; background: none; padding: 0; font: inherit; color: inherit; letter-spacing: inherit; text-transform: inherit; }
 .sort-button:hover { color: var(--text); }

@@ -4,7 +4,7 @@ The GIFTS-4-U Control Tower, built with Svelte 5 and SvelteKit (NFR16), based on
 
 The orders, tasks and status changes come from the [control-tower-service](../../backend/control-tower-service), through the API gateway: when the Control Tower opens it calls `GET /control-tower/organizations`, `/control-tower/orders`, `/control-tower/tasks` and `/control-tower/status-changes` at the same time. The customer details (name, email, phone, B2B or B2C) and what each order contains (SKU, product, quantity) come from the [webshop-service](../../backend/webshop-service): `GET /webshop/customers` and `GET /webshop/orders`. A Control Tower order has the same id as its webshop order, and its `customer` is a webshop customer id. Without the webshop the orders and tasks are still shown, without customer details and products. Resolving a task calls `DELETE /control-tower/tasks/<id>`. When the backend can't be reached, the pages still open and say so above the page.
 
-The purchase orders to Hong Kong on the Dashboard and the Hong Kong page come from the control-tower-service too (`GET /control-tower/purchase-orders`): Hong Kong reports every status change and its expected arrival (in CET) to the Control Tower. A purchase order is late when its expected arrival has passed and Hong Kong hasn't reached its last status, "Ready for pickup", yet. When they can't be loaded, those pages say so instead of showing the list.
+The purchase orders to Hong Kong on the Dashboard and the Hong Kong page come from the control-tower-service too (`GET /control-tower/purchase-orders`): Hong Kong reports every status change and its expected arrival (in CET) to the Control Tower. A purchase order is late when its expected arrival has passed and Hong Kong hasn't reached its last status, "Ready for pickup", yet. Each purchase order also lists the exceptions Hong Kong reported on it (US-020): type, description, delay and time reported, in CET. An exception stays open until Hong Kong has the order ready for pickup; a purchase order with an open exception is highlighted. When they can't be loaded, those pages say so instead of showing the list.
 
 The stock, the inbound shipments, the PRINTZ production orders, the DHL shipments, the stock alert and the organisations' contact details are still the sample data from the prototype (`src/lib/sampleData.ts`): they belong to the other services.
 
@@ -39,7 +39,7 @@ The frontend calls the gateway at `http://localhost:3000`. To use another addres
 | `/tasks` | Tasks & exceptions, business (B2B) customers first, then late orders,, each with a Resolve button |
 | `/stock` | Blank product inventory |
 | `/stock/inbound` | Purchase orders on their way from Hong Kong |
-| `/organisations/hong-kong` | Hong Kong Novelty Goods Inc.: every purchase order with its number, SKU, quantity, latest status and expected arrival, late ones highlighted, sortable by expected arrival |
+| `/organisations/hong-kong` | Hong Kong Novelty Goods Inc.: every purchase order with its number, SKU, quantity, latest status, expected arrival and supplier exceptions; late ones and ones with an open exception highlighted, sortable by expected arrival |
 | `/organisations/printz` | PRINTZ |
 | `/organisations/dhl` | DHL, with DHL International and DHL Netherlands shown separately and the dimensions of each parcel |
 
@@ -62,6 +62,7 @@ src/
   app.css                   the styles from the prototype
   smoke.test.ts             the smoke tests
   purchaseOrders.test.ts    the purchase order tests (US-017), with purchaseOrders.fixtures.ts as API data
+  supplierExceptions.test.ts the supplier exception tests (US-020)
 ```
 
 `AlertPopup.svelte` is the template for alerts: they always appear in the same place, top right under the header.

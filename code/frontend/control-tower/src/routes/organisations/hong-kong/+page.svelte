@@ -3,9 +3,17 @@
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Pill from '#lib/components/Pill.svelte';
 	import Problems from '#lib/components/Problems.svelte';
-	import { formatDay } from '#lib/controlTower.svelte.ts';
+	import { formatDay, formatDayAndTime } from '#lib/controlTower.svelte.ts';
 	import { partners } from '#lib/sampleData.ts';
-	import { isLate, poNumber, sortByExpectedArrival, statusOf, type SortDirection } from '#lib/purchaseOrders.ts';
+	import {
+		hasOpenException,
+		isLate,
+		isOpen,
+		poNumber,
+		sortByExpectedArrival,
+		statusOf,
+		type SortDirection
+	} from '#lib/purchaseOrders.ts';
 	import type { PageProps } from './$types';
 
 	// What matters about Hong Kong is what it sends us: the purchase orders, with what Hong Kong reported on them.
@@ -16,6 +24,7 @@
 	let direction: SortDirection = $state('asc');
 	let purchaseOrders = $derived(sortByExpectedArrival(data.purchaseOrders, direction));
 	let lateCount = $derived(data.purchaseOrders.filter((po) => isLate(po)).length);
+	let exceptionCount = $derived(data.purchaseOrders.filter(hasOpenException).length);
 
 	const toggleSort = () => (direction = direction === 'asc' ? 'desc' : 'asc');
 </script>
@@ -25,8 +34,8 @@
 <div class="grid-2">
 	<Card
 		title="Purchase orders"
-		meta="{data.purchaseOrders.length} purchase orders · {lateCount} late"
-		footer="Expected arrival dates in CET · Stock levels are on the Stock page"
+		meta="{data.purchaseOrders.length} purchase orders · {lateCount} late · {exceptionCount} with an open exception"
+		footer="Times in CET · An exception stays open until Hong Kong has the order ready for pickup · Stock levels are on the Stock page"
 	>
 		{#if data.error}
 			<p class="empty" role="alert">Could not load the purchase orders. {data.error}</p>
@@ -47,11 +56,12 @@
 								</span>
 							</button>
 						</th>
+						<th>Exceptions</th>
 					</tr>
 				</thead>
 				<tbody>
 					{#each purchaseOrders as po (po.id)}
-						<tr class:late={isLate(po)}>
+						<tr class:late={isLate(po)} class:exception={hasOpenException(po)}>
 							<td>{poNumber(po)}</td>
 							<td>{po.sku}</td>
 							<td>{po.quantity}</td>
@@ -62,9 +72,23 @@
 								{/if}
 							</td>
 							<td>{po.expectedArrival ? formatDay(po.expectedArrival) : '–'}</td>
+							<td>
+								{#each po.exceptions as exception (exception.id)}
+									<div class="exception-item">
+										<Pill text={exception.type} />
+										{exception.description}
+										<span class="sub">
+											+{exception.delayDays} {exception.delayDays === 1 ? 'day' : 'days'} delay · reported {formatDayAndTime(exception.reportedAt)}
+											{#if !isOpen(po)}· resolved{/if}
+										</span>
+									</div>
+								{:else}
+									<span class="sub">None</span>
+								{/each}
+							</td>
 						</tr>
 					{:else}
-						<tr><td colspan="5" class="empty">No purchase orders.</td></tr>
+						<tr><td colspan="6" class="empty">No purchase orders.</td></tr>
 					{/each}
 				</tbody>
 			</table>
