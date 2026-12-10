@@ -18,18 +18,16 @@ const statuses = [
   { id: 7, label: "delivered",  description: "Order delivered to the customer",         delayDays: 0 },
 ];
 
-const routes = ["Hong Kong - warehouse", "warehouse - PRINTZ", "PRINTZ - customer"];
-
-const ORDER_COUNT = 25;
-
-function pick<T>(arr: T[]): T {
-  return arr[Math.floor(Math.random() * arr.length)];
-}
-
-// Random whole number between min and max, both inclusive
-function randomInt(min: number, max: number): number {
-  return min + Math.floor(Math.random() * (max - min + 1));
-}
+// The same orders as the Control Tower seed (its order ids are the GFU order ids), so every DHL status
+// change shows up in the Control Tower. Each is on the route leg DHL drives for it next.
+const orders = [
+  // Control Tower: PICKING at the warehouse; DHL takes it to PRINTZ once it is packed
+  { gfuOrderId: 1, route: "warehouse - PRINTZ", statusId: 1, weightGrams: 2400, heightMillimeters: 300, widthMillimeters: 250, depthMillimeters: 200, fragile: false },
+  // Control Tower: IN_TRANSIT with DHL, on its way to the customer
+  { gfuOrderId: 2, route: "PRINTZ - customer", statusId: 3, weightGrams: 1200, heightMillimeters: 300, widthMillimeters: 200, depthMillimeters: 150, fragile: true },
+  // Control Tower: IN_PRODUCTION in Hong Kong; DHL ships the goods to the warehouse once they are made
+  { gfuOrderId: 3, route: "Hong Kong - warehouse", statusId: 1, weightGrams: 18000, heightMillimeters: 800, widthMillimeters: 600, depthMillimeters: 600, fragile: false },
+];
 
 async function main() {
   // Clear children before parents because of the foreign key
@@ -37,34 +35,9 @@ async function main() {
   await prisma.status.deleteMany();
 
   await prisma.status.createMany({ data: statuses });
+  await prisma.order.createMany({ data: orders });
 
-  const orders = Array.from({ length: ORDER_COUNT }, (_, i) => ({
-    gfuOrderId: 100000 + i + 1,
-    route: pick(routes),
-    statusId: pick(statuses).id,
-    weightGrams: randomInt(100, 25000),     // 0.1 – 25 kg
-    heightMillimeters: randomInt(10, 1000), // 1 – 100 cm
-    widthMillimeters: randomInt(10, 1000),
-    depthMillimeters: randomInt(10, 1000),
-    fragile: Math.random() < 0.3, // about one in three orders
-  }));
-
-  // The order the Control Tower seed has with DHL (order 2, IN_TRANSIT), so its status changes show up
-  // in the Control Tower. The other orders don't exist there, so the Control Tower rejects their changes.
-  const controlTowerOrder = {
-    gfuOrderId: 2,
-    route: "warehouse - PRINTZ",
-    statusId: 3, // in transit
-    weightGrams: 1200,
-    heightMillimeters: 300,
-    widthMillimeters: 200,
-    depthMillimeters: 150,
-    fragile: false,
-  };
-
-  await prisma.order.createMany({ data: [controlTowerOrder, ...orders] });
-
-  console.log(`Seeded ${statuses.length} statuses and ${orders.length + 1} orders`);
+  console.log(`Seeded ${statuses.length} statuses and ${orders.length} orders`);
 }
 
 main()

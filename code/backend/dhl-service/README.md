@@ -302,8 +302,11 @@ In Docker, `SEED_DATABASE=true` additionally seeds the database on start (see [D
 
 The seed script creates:
 
-- **5 statuses**: `received`, `processing`, `shipped`, `delivered`, `cancelled`, with fixed ids 1–5
-- **25 orders** with GFU order ids `100001`–`100025`, each on a random route leg (`Hong Kong - warehouse`, `warehouse - PRINTZ`, `PRINTZ - customer`), a random status and random dimensions
+- **7 statuses**: `picked up`, `processing`, `in transit`, `staff shortage` (2 days delay), `road accident` (1 day), `stuck in customs` (1 day), `delivered`, with fixed ids 1–7
+- **3 orders**, the same as the Control Tower seed (GFU order ids `1`–`3`), so every status change shows up in the Control Tower:
+  - `1`: `warehouse - PRINTZ`, `picked up` (the Control Tower has it at the warehouse)
+  - `2`: `PRINTZ - customer`, `in transit` (the Control Tower has it with DHL)
+  - `3`: `Hong Kong - warehouse`, `picked up` (the Control Tower has it in production in Hong Kong)
 
 ---
 
