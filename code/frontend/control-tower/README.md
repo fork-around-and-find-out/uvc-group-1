@@ -2,9 +2,9 @@
 
 The GIFTS-4-U Control Tower, built with Svelte 5 and SvelteKit (NFR16), based on the high-fidelity prototype in [products/prototype](../../../products/prototype/prototype.md).
 
-The orders, tasks and status changes come from the [control-tower-service](../../backend/control-tower-service), through the API gateway: when the Control Tower opens it calls `GET /control-tower/organizations`, `/control-tower/orders`, `/control-tower/tasks` and `/control-tower/status-changes` at the same time. The customer details (name, email, phone, B2B or B2C) and what each order contains (SKU, product, quantity) come from the [webshop-service](../../backend/webshop-service): `GET /webshop/customers` and `GET /webshop/orders`. A Control Tower order has the same id as its webshop order, and its `customer` is a webshop customer id. Without the webshop the orders and tasks are still shown, without customer details and products. Resolving a task calls `DELETE /control-tower/tasks/<id>`. When the backend can't be reached, the pages still open and say so above the page.
+The orders, tasks and status changes come from the [control-tower-service](../../backend/control-tower-service), through the API gateway: when the Control Tower opens it calls `GET /control-tower/organizations`, `/control-tower/orders`, `/control-tower/tasks` and `/control-tower/status-changes` at the same time. The customer details (name, email, phone, B2B or B2C) and what each order contains (SKU, product, quantity) come from the [webshop-service](../../backend/webshop-service): `GET /webshop/customers` and `GET /webshop/orders`. A Control Tower order has the same id as its webshop order, and its `customer` is a webshop customer id. Without the webshop the orders and tasks are still shown, without customer details and products. The DHL shipments come from the [dhl-service](../../backend/dhl-service): `GET /dhl/orders`; a shipment's `gfuOrderId` is the Control Tower order id, which gives its expected delivery date. Without the dhl-service the DHL page says so and shows no shipments. Resolving a task calls `DELETE /control-tower/tasks/<id>`. When the backend can't be reached, the pages still open and say so above the page.
 
-The stock, the inbound shipments, the PRINTZ production orders, the DHL shipments, the stock alert and the organisations' contact details are still the sample data from the prototype (`src/lib/sampleData.ts`): they belong to the other services.
+The stock, the inbound shipments, the PRINTZ production orders, the stock alert and the organisations' contact details are still the sample data from the prototype (`src/lib/sampleData.ts`): they belong to the other services.
 
 ## Run it
 
@@ -32,14 +32,14 @@ The frontend calls the gateway at `http://localhost:3000`. To use another addres
 
 | URL | Page |
 | --- | --- |
-| `/` | Dashboard: open, late and delivered orders, orders by status, open tasks and the latest status changes, with the alert popup |
+| `/` | Dashboard: open, late and delivered orders, orders by status (click a status to see its orders and their current owner; updates every 5 seconds), open tasks and the latest status changes, with the alert popup |
 | `/orders` | All orders with their customer (and email and phone links), SKU, product, current owner, status and expected delivery (and how many days late), with filters (B2B, B2C, needs attention, each status); the search box in the header opens `/orders?q=...` |
 | `/tasks` | Tasks & exceptions, business (B2B) customers first, then late orders,, each with a Resolve button |
 | `/stock` | Blank product inventory |
 | `/stock/inbound` | Purchase orders on their way from Hong Kong |
 | `/organisations/hong-kong` | Hong Kong Novelty Goods Inc.: the inbound shipments (purchase orders on their way) |
 | `/organisations/printz` | PRINTZ |
-| `/organisations/dhl` | DHL, with DHL International and DHL Netherlands shown separately and the dimensions of each parcel |
+| `/organisations/dhl` | DHL shipments on all three routes (Hong Kong → Warehouse, Warehouse → PRINTZ, PRINTZ → Customer), filterable by route, with the order number, route, latest DHL status, expected delivery date and whether the shipment is international |
 
 Each organisation page shows that organisation's name and colours in the header, so it is always clear whose page you are on. Its Problems box lists the tasks of the orders that organisation has right now.
 

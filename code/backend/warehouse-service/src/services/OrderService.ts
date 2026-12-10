@@ -4,7 +4,6 @@ import { CreateOrderInput, PaginationQuery } from '../validation/schemas.js';
 import { stockService } from './StockService.js';
 
 const DHL_SERVICE_URL = process.env.DHL_SERVICE_URL || 'http://localhost:3000/dhl';
-const HONG_KONG_SERVICE_URL = process.env.HONG_KONG_SERVICE_URL || 'http://localhost:3000/hong-kong';
 const REQUEST_TIMEOUT_MS = 5000;
 
 // New orders are 'Received' in the warehouse; the chain is Received → Picking → Packed → Ready for pickup
@@ -45,7 +44,7 @@ export class OrderService {
     return order;
   }
 
-  // Create a new order with its parts and take them out of stock; the parts that are short are ordered from Hong Kong.
+  // Create a new order with its parts and take them out of stock; the parts that are short are reordered through the Control Tower.
   // The order goes to DHL later, when it reaches Ready for pickup
   async create(input: CreateOrderInput) {
     const existingOrder = await prisma.order.findUnique({
@@ -93,10 +92,10 @@ export class OrderService {
       }
     }
 
-    // The order stays in the warehouse even if Hong Kong cannot be reached
+    // The order stays in the warehouse even if the Control Tower cannot be reached
     try {
       for (const part of shortParts) {
-        await this.sendToHongKong(order.id, part.sku, part.quantity);
+        await this.reorderStock(part.sku, part.quantity);
       }
     } catch (error) {
       console.error(`Order ${order.id} was created, but could not be passed on:`, error);
@@ -117,26 +116,9 @@ export class OrderService {
     });
   }
 
-  // Order the full quantity of the order from Hong Kong
-  async sendToHongKong(gfuOrderId: number, sku: string, quantity: number) {
-    const statuses = await this.getJson<{ id: number; label: string }[]>(`${HONG_KONG_SERVICE_URL}/statuses`);
-    const received = statuses.find((status) => status.label === RECEIVED_STATUS_LABEL);
-
-    if (!received) {
-      throw new Error(`Hong Kong service has no '${RECEIVED_STATUS_LABEL}' status`);
-    }
-
-    await this.postJson(`${HONG_KONG_SERVICE_URL}/orders`, {
-      gfuOrderId: gfuOrderId,
-      statusId: received.id,
-      sku: sku,
-      quantity: quantity,
-    });
-  }
-
-  async getJson<T>(url: string): Promise<T> {
-    const response = await fetch(url, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
-    return this.readData<T>(response, `GET ${url}`);
+  // Short on stock: the Control Tower starts the Reorder stock flow and sends the purchase order to Hong Kong
+  async reorderStock(sku: string, quantity: number) {
+    await this.postJson(`${CONTROL_TOWER_SERVICE_URL}/purchase-orders`, { sku, quantity });
   }
 
   async postJson(url: string, body: unknown) {

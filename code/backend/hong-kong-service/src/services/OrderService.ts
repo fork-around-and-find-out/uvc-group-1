@@ -49,7 +49,7 @@ export class OrderService {
     }
 
     return prisma.order.create({
-      data: input,
+      data: { ...input, requestedDate: new Date(input.requestedDate) },
       include: { status: true },
     });
   }

@@ -93,6 +93,22 @@ export async function getWebshopData(fetchFn: typeof fetch = fetch): Promise<Web
 	return { customers, orders };
 }
 
+// A shipment of the dhl-service (it calls them orders), as its API sends it.
+// gfuOrderId is the order id in the webshop, the same as the Control Tower order id.
+export interface ApiDhlShipment {
+	id: number;
+	gfuOrderId: number;
+	// "Hong Kong - warehouse", "warehouse - PRINTZ" or "PRINTZ - customer"
+	route: string;
+	// The latest DHL status, e.g. { label: "shipped" }
+	orderStatus: { id: number; label: string };
+}
+
+// All shipments of the dhl-service: GET /dhl/orders → dhl-service GET /orders
+export async function getDhlShipments(fetchFn: typeof fetch = fetch): Promise<ApiDhlShipment[]> {
+	return readData(await fetchFn(`${API_URL}/dhl/orders`));
+}
+
 // Resolving a task deletes it from the control-tower-service.
 // A 404 means it is already gone (e.g. resolved in another tab), which is fine too.
 export async function deleteTask(id: number, fetchFn: typeof fetch = fetch): Promise<void> {

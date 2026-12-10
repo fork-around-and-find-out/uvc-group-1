@@ -1,4 +1,5 @@
 // The shopping cart, shared by every page. It lives in memory only, so a page reload empties it.
+import type { PlaceOrderPart } from './api.ts';
 import { MAX_QUANTITY, type Product } from './sampleData.ts';
 
 export interface CartItem {
@@ -37,4 +38,17 @@ export function cartQuantityOf(sku: string) {
 
 export function cartTotalCents() {
 	return cart.reduce((sum, item) => sum + item.product.priceCents * item.quantity, 0);
+}
+
+// The size is part of the SKU (product number, size, colour initial, variant: 02-L-W-00 is a Large mug),
+// so the customer picks it by opening that product rather than choosing it separately
+export const sizeOf = (sku: string) => sku.split('-')[1];
+
+// The cart as the webshop-service takes it when the order is placed
+export function cartAsOrderParts(): PlaceOrderPart[] {
+	return cart.map(({ product, quantity, text, textColour }) => ({
+		sku: product.sku,
+		quantity,
+		...(product.customizable && { customization: { color: textColour.toLowerCase(), size: sizeOf(product.sku), text } })
+	}));
 }
