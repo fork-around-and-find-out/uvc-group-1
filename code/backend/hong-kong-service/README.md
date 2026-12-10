@@ -44,4 +44,4 @@ List routes accept `?limit=` (at most 100) and `?offset=`.
 Errors: `400` for invalid input, `404` for an unknown order, status or SKU, and `409`
 when an order with the same `gfuOrderId` already exists.
 
-Every time an order is created or its status changes, Hong Kong sends the new status with the time in CET to the Control Tower (`CONTROL_TOWER_SERVICE_URL`, default `http://localhost:4000`) and to DHL (`DHL_SERVICE_URL`, default `http://localhost:4004`).
+Every time an order is created or its status changes, Hong Kong sends the new status with the time in CET to the Control Tower (`CONTROL_TOWER_SERVICE_URL`, default `http://localhost:4000`).

@@ -1,5 +1,4 @@
 const CONTROL_TOWER_SERVICE_URL = process.env.CONTROL_TOWER_SERVICE_URL || 'http://localhost:4000';
-const DHL_SERVICE_URL = process.env.DHL_SERVICE_URL || 'http://localhost:4004';
 const TIMEOUT_MS = 2000;
 
 // The time now in CET (Dutch time) with its offset, e.g. "2026-12-10T13:20:00+01:00"
@@ -13,12 +12,11 @@ export function cetTimestamp() {
 }
 
 export class StatusUpdateService {
-  // Sends a purchase order's status to the Control Tower and to DHL, with the same CET time.
+  // Sends a purchase order's status to the Control Tower, with the time in CET.
   // A service that can't be reached only gets a warning in the log; the status change itself still counts.
   async report(gfuOrderId: number, status: string) {
     const changedAt = cetTimestamp();
     await this.post(`${CONTROL_TOWER_SERVICE_URL}/purchase-orders/${gfuOrderId}/status`, { status, changedAt });
-    await this.post(`${DHL_SERVICE_URL}/purchase-order-updates`, { gfuOrderId, status, changedAt });
   }
 
   private async post(url: string, body: object) {
