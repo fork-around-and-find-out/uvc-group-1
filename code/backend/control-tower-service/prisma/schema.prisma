@@ -53,7 +53,8 @@ model StatusChange {
 
 model Organization {
   id   Int    @id @default(autoincrement())
-  name String 
+  // Other services identify themselves by this name when they report a status change
+  name String @unique
   statusChanges StatusChange[]
   orders Order[]
   @@map("organizations")
