@@ -14,11 +14,17 @@ export interface WarehouseStatus {
 	delay: number;
 }
 
-export interface WarehouseOrder {
-	// The GFU (webshop) order id, the same in every service
+// One product of an order; the id is the webshop's order part id
+export interface WarehouseOrderPart {
 	id: number;
 	sku: string;
 	quantity: number;
+}
+
+export interface WarehouseOrder {
+	// The GFU (webshop) order id, the same in every service
+	id: number;
+	parts: WarehouseOrderPart[];
 	status: WarehouseStatus;
 }
 

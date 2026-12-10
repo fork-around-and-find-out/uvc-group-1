@@ -8,6 +8,7 @@ import { notificationService } from './NotificationService.js';
 import { ORDER_DEFECT, orderDefectService } from './OrderDefectService.js';
 import { ORDER_STATUS, hasLabel, orderStatusService } from './OrderStatusService.js';
 import { productionOrderService } from './ProductionOrderService.js';
+import { orderTrackingService } from './OrderTrackingService.js';
 
 // Everything the order page shows: the customer, the status, and each part with its product, customization and reports
 const orderDetails = {
@@ -28,9 +29,14 @@ export interface ReturnOrderInput {
 }
 
 export class OrderService {
+  // With each part's SKU, quantity and product, so the Control Tower can show what was ordered in one request
   async getAll({ limit, offset }: PaginationQuery) {
     return prisma.order.findMany({
-      include: { customer: { omit: omitPassword }, status: true },
+      include: {
+        customer: { omit: omitPassword },
+        status: true,
+        orderParts: { orderBy: { id: 'asc' }, include: { product: true } },
+      },
       orderBy: { id: 'asc' },
       take: limit,
       skip: offset,
@@ -53,13 +59,15 @@ export class OrderService {
   async create(input: CreateOrderInput) {
     await customerService.getById(input.customerId);
     await orderStatusService.getById(input.statusId);
-    return prisma.order.create({
+    const order = await prisma.order.create({
       data: {
         ...input,
         estimatedDelivery: input.estimatedDelivery ?? deliveryService.estimateWithoutRestock().estimatedDelivery,
       },
       include: orderDetails,
     });
+    await orderTrackingService.reportNewOrder(order);
+    return order;
   }
 
   // FR21: moving the estimated delivery later is a delay, so the customer is emailed the reason and the new date

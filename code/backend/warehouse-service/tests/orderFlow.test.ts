@@ -33,6 +33,9 @@ const mockServices = (answer?: (url: string) => Response | Promise<Response>) =>
 const dhlOrders = () => calls.filter((c) => c.url === `${DHL_SERVICE_URL}/orders`);
 const purchaseOrders = () => calls.filter((c) => c.url === `${CONTROL_TOWER_SERVICE_URL}/purchase-orders`);
 
+// An order with one part; the part gets the order's id, like the seeded orders
+const singlePart = (id: number, sku: string, quantity: number) => ({ id, parts: [{ id, sku, quantity }] });
+
 beforeEach(async () => {
   await prisma.order.deleteMany();
   await prisma.stock.deleteMany();
@@ -67,7 +70,7 @@ describe('creating a warehouse order', () => {
   describe('when the stock covers the order', () => {
     it('sends the order to DHL and does not reorder it', async () => {
       // 25 in stock covers 20 ordered, even though only 5 are left, below the threshold of 10
-      await orderService.create({ id: 100001, sku: 'WITH-THRESHOLD', quantity: 20 });
+      await orderService.create(singlePart(100001, 'WITH-THRESHOLD', 20));
 
       expect(purchaseOrders()).toHaveLength(0);
       expect(dhlOrders()).toHaveLength(1);
@@ -82,13 +85,13 @@ describe('creating a warehouse order', () => {
     });
 
     it('subtracts the ordered quantity from the stock', async () => {
-      await orderService.create({ id: 100001, sku: 'WITH-THRESHOLD', quantity: 20 });
+      await orderService.create(singlePart(100001, 'WITH-THRESHOLD', 20));
 
       expect(await stockOf('WITH-THRESHOLD')).toBe(5);
     });
 
     it('ships an order that takes exactly all of the stock', async () => {
-      await orderService.create({ id: 100002, sku: 'NO-THRESHOLD', quantity: 12 });
+      await orderService.create(singlePart(100002, 'NO-THRESHOLD', 12));
 
       expect(dhlOrders()).toHaveLength(1);
       expect(purchaseOrders()).toHaveLength(0);
@@ -96,8 +99,8 @@ describe('creating a warehouse order', () => {
     });
 
     it('checks each order against the stock left by the orders before it', async () => {
-      await orderService.create({ id: 100010, sku: 'WITH-THRESHOLD', quantity: 20 });
-      await orderService.create({ id: 100011, sku: 'WITH-THRESHOLD', quantity: 20 });
+      await orderService.create(singlePart(100010, 'WITH-THRESHOLD', 20));
+      await orderService.create(singlePart(100011, 'WITH-THRESHOLD', 20));
 
       expect(dhlOrders().map((c) => c.body?.gfuOrderId)).toEqual([100010]);
       expect(purchaseOrders().map((c) => c.body)).toEqual([{ sku: 'WITH-THRESHOLD', quantity: 20 }]);
@@ -108,7 +111,7 @@ describe('creating a warehouse order', () => {
   describe('when the stock does not cover the order', () => {
     it('asks the Control Tower to reorder the full quantity and does not send it to DHL', async () => {
       // 25 in stock, 26 ordered
-      await orderService.create({ id: 100003, sku: 'WITH-THRESHOLD', quantity: 26 });
+      await orderService.create(singlePart(100003, 'WITH-THRESHOLD', 26));
 
       expect(dhlOrders()).toHaveLength(0);
       expect(purchaseOrders()).toHaveLength(1);
@@ -116,47 +119,123 @@ describe('creating a warehouse order', () => {
     });
 
     it('leaves the stock unchanged', async () => {
-      await orderService.create({ id: 100004, sku: 'NO-THRESHOLD', quantity: 20 });
+      await orderService.create(singlePart(100004, 'NO-THRESHOLD', 20));
 
       expect(purchaseOrders()[0].body).toMatchObject({ sku: 'NO-THRESHOLD', quantity: 20 });
       expect(await stockOf('NO-THRESHOLD')).toBe(12);
     });
   });
 
+  describe('when the order has several parts', () => {
+    it('ships the order with DHL once and takes every part out of stock when the stock covers all of them', async () => {
+      await orderService.create({
+        id: 100020,
+        parts: [
+          { id: 1, sku: 'WITH-THRESHOLD', quantity: 5 },
+          { id: 2, sku: 'NO-THRESHOLD', quantity: 2 },
+        ],
+      });
+
+      expect(dhlOrders()).toHaveLength(1);
+      expect(purchaseOrders()).toHaveLength(0);
+      expect(await stockOf('WITH-THRESHOLD')).toBe(20);
+      expect(await stockOf('NO-THRESHOLD')).toBe(10);
+    });
+
+    it('reorders only the short parts through the Control Tower and does not ship the order yet', async () => {
+      await orderService.create({
+        id: 100021,
+        parts: [
+          { id: 3, sku: 'WITH-THRESHOLD', quantity: 5 },
+          { id: 4, sku: 'NO-THRESHOLD', quantity: 50 },
+        ],
+      });
+
+      expect(dhlOrders()).toHaveLength(0);
+      expect(purchaseOrders().map((c) => c.body)).toEqual([{ sku: 'NO-THRESHOLD', quantity: 50 }]);
+      expect(await stockOf('WITH-THRESHOLD')).toBe(20);
+      expect(await stockOf('NO-THRESHOLD')).toBe(12);
+    });
+
+    it('saves every part with the order', async () => {
+      await orderService.create({
+        id: 100022,
+        parts: [
+          { id: 5, sku: 'WITH-THRESHOLD', quantity: 1 },
+          { id: 6, sku: 'WITH-THRESHOLD', quantity: 2 },
+        ],
+      });
+
+      const parts = await prisma.orderPart.findMany({ where: { orderId: 100022 }, orderBy: { id: 'asc' } });
+      expect(parts).toMatchObject([
+        { id: 5, sku: 'WITH-THRESHOLD', quantity: 1 },
+        { id: 6, sku: 'WITH-THRESHOLD', quantity: 2 },
+      ]);
+    });
+  });
+
   describe('the order in the warehouse database', () => {
     it('is saved with the Received status', async () => {
-      const order = await orderService.create({ id: 100005, sku: 'WITH-THRESHOLD', quantity: 5 });
+      const order = await orderService.create(singlePart(100005, 'WITH-THRESHOLD', 5));
 
-      expect(order).toMatchObject({ id: 100005, sku: 'WITH-THRESHOLD', quantity: 5, status: { label: 'Received' } });
+      expect(order).toMatchObject({
+        id: 100005,
+        parts: [{ id: 100005, sku: 'WITH-THRESHOLD', quantity: 5 }],
+        status: { label: 'Received' },
+      });
       expect(await prisma.order.findUnique({ where: { id: 100005 } })).toMatchObject({ statusId: 1 });
     });
 
     it('is still saved when DHL cannot be reached', async () => {
       mockServices(() => Promise.reject(new TypeError('fetch failed')));
 
-      await expect(orderService.create({ id: 100006, sku: 'WITH-THRESHOLD', quantity: 1 })).resolves.toMatchObject({ id: 100006 });
+      await expect(orderService.create(singlePart(100006, 'WITH-THRESHOLD', 1))).resolves.toMatchObject({ id: 100006 });
       expect(await prisma.order.count({ where: { id: 100006 } })).toBe(1);
     });
 
     it('is still saved when the Control Tower answers with an error', async () => {
       mockServices(() => json(500, { error: { code: 'INTERNAL_ERROR', message: 'Something broke' } }));
 
-      await expect(orderService.create({ id: 100007, sku: 'WITH-THRESHOLD', quantity: 100 })).resolves.toMatchObject({ id: 100007 });
+      await expect(orderService.create(singlePart(100007, 'WITH-THRESHOLD', 100))).resolves.toMatchObject({ id: 100007 });
       expect(await prisma.order.count({ where: { id: 100007 } })).toBe(1);
     });
   });
 
   describe('when the order cannot be created', () => {
     it('rejects a GFU order id that already exists with a 409 and sends nothing', async () => {
-      await orderService.create({ id: 100008, sku: 'WITH-THRESHOLD', quantity: 1 });
+      await orderService.create(singlePart(100008, 'WITH-THRESHOLD', 1));
       mockServices();
 
-      await expect(orderService.create({ id: 100008, sku: 'WITH-THRESHOLD', quantity: 1 })).rejects.toMatchObject({ status: 409 });
+      await expect(orderService.create(singlePart(100008, 'WITH-THRESHOLD', 1))).rejects.toMatchObject({ status: 409 });
+      expect(calls).toHaveLength(0);
+    });
+
+    it('rejects an order part that already belongs to an order with a 409 and sends nothing', async () => {
+      await orderService.create({ id: 100030, parts: [{ id: 7, sku: 'WITH-THRESHOLD', quantity: 1 }] });
+      mockServices();
+
+      await expect(orderService.create({ id: 100031, parts: [{ id: 7, sku: 'WITH-THRESHOLD', quantity: 1 }] })).rejects.toMatchObject({ status: 409 });
+      expect(await prisma.order.count({ where: { id: 100031 } })).toBe(0);
+      expect(calls).toHaveLength(0);
+    });
+
+    it('rejects an order with an unknown SKU in any part, saves nothing and sends nothing', async () => {
+      const result = orderService.create({
+        id: 100032,
+        parts: [
+          { id: 8, sku: 'WITH-THRESHOLD', quantity: 1 },
+          { id: 9, sku: 'DOES-NOT-EXIST', quantity: 1 },
+        ],
+      });
+
+      await expect(result).rejects.toMatchObject({ status: 404 });
+      expect(await prisma.order.count({ where: { id: 100032 } })).toBe(0);
+      expect(await stockOf('WITH-THRESHOLD')).toBe(25);
       expect(calls).toHaveLength(0);
     });
 
     it('rejects an unknown SKU with a 404, saves nothing and sends nothing', async () => {
-      const result = orderService.create({ id: 100009, sku: 'DOES-NOT-EXIST', quantity: 1 });
+      const result = orderService.create(singlePart(100009, 'DOES-NOT-EXIST', 1));
 
       await expect(result).rejects.toBeInstanceOf(HttpError);
       await expect(result).rejects.toMatchObject({ status: 404 });
