@@ -1,8 +1,16 @@
 // The orders, tasks and status changes from the control-tower-service, shared by every page, with the customer
-// details and the products of each order from the webshop-service.
+// details and the products of each order from the webshop-service, and the shipments of the dhl-service.
 // The root layout (routes/+layout.ts) loads them once when the Control Tower opens; resolving a task
 // deletes it in the backend and removes it from the Dashboard, the Tasks page and the organisation pages at once.
-import { deleteTask, getControlTowerData, getWebshopData, type ControlTowerData, type WebshopData } from './api.ts';
+import {
+	deleteTask,
+	getControlTowerData,
+	getDhlShipments,
+	getWebshopData,
+	type ApiDhlShipment,
+	type ControlTowerData,
+	type WebshopData
+} from './api.ts';
 import type { Customer, PartnerId } from './sampleData.ts';
 
 export interface OrderItem {
@@ -50,6 +58,20 @@ export interface UpdateView {
 	changedAt: string;
 }
 
+export interface ShipmentView {
+	id: number;
+	// The Control Tower (and webshop) order number
+	orderId: number;
+	// "Hong Kong → Warehouse"
+	route: string;
+	// The latest DHL status: "Shipped" for "shipped"
+	status: string;
+	// The estimated delivery time of the Control Tower order; null when the Control Tower doesn't have the order
+	expectedDelivery: string | null;
+	// Only the route from Hong Kong crosses a border; the other routes stay in the Netherlands
+	international: boolean;
+}
+
 export const controlTower = $state({
 	status: 'loading' as 'loading' | 'ready' | 'failed',
 	// When the data was loaded, shown at the top of every page
@@ -60,7 +82,11 @@ export const controlTower = $state({
 	// Tasks for business (B2B) customers first, then those of late orders
 	tasks: [] as TaskView[],
 	// Newest first
-	updates: [] as UpdateView[]
+	updates: [] as UpdateView[],
+	// Hong Kong → Warehouse first, then Warehouse → PRINTZ, then PRINTZ → Customer
+	shipments: [] as ShipmentView[],
+	// The dhl-service couldn't be reached, so the DHL page has no shipments
+	shipmentsFailed: false
 });
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -99,9 +125,30 @@ export function partnerFor(name: string): PartnerId | undefined {
 	return undefined;
 }
 
+// The routes in the order goods travel them
+const ROUTE_ORDER = ['Hong Kong → Warehouse', 'Warehouse → PRINTZ', 'PRINTZ → Customer'];
+
+// "Hong Kong - warehouse" → "Hong Kong → Warehouse"
+export function formatRoute(route: string) {
+	return route
+		.split(' - ')
+		.map((place) => place.charAt(0).toUpperCase() + place.slice(1))
+		.join(' → ');
+}
+
+function routeRank(route: string) {
+	const index = ROUTE_ORDER.indexOf(route);
+	return index === -1 ? ROUTE_ORDER.length : index;
+}
+
 // Turns the rows of the control-tower-service into what the pages show, with the customers and products
-// from the webshop-service (null when the webshop couldn't be reached)
-export function showData(data: ControlTowerData, webshop: WebshopData | null, now = new Date()) {
+// from the webshop-service and the shipments of the dhl-service (null when that service couldn't be reached)
+export function showData(
+	data: ControlTowerData,
+	webshop: WebshopData | null,
+	dhl: ApiDhlShipment[] | null,
+	now = new Date()
+) {
 	const customers = new Map(
 		(webshop?.customers ?? []).map((c): [number, Customer] => [c.id, { name: c.username, type: c.type, email: c.email, phone: c.phone }])
 	);
@@ -166,26 +213,44 @@ export function showData(data: ControlTowerData, webshop: WebshopData | null, no
 		}))
 		.sort((a, b) => b.changedAt.localeCompare(a.changedAt));
 
+	const shipments: ShipmentView[] = (dhl ?? [])
+		.map((shipment) => ({
+			id: shipment.id,
+			orderId: shipment.gfuOrderId,
+			route: formatRoute(shipment.route),
+			status: formatStatus(shipment.orderStatus.label),
+			expectedDelivery: orderById.get(shipment.gfuOrderId)?.estimatedDelivery ?? null,
+			international: shipment.route.toLowerCase().startsWith('hong kong')
+		}))
+		.sort((a, b) => routeRank(a.route) - routeRank(b.route) || a.orderId - b.orderId || a.id - b.id);
+
 	Object.assign(controlTower, {
 		status: 'ready',
 		loadedAt: now,
 		error: webshop ? null : 'The webshop could not be reached, so customer details and products are not shown.',
 		orders,
 		tasks,
-		updates
+		updates,
+		shipments,
+		shipmentsFailed: dhl === null
 	});
 }
 
-// Loads everything from the control-tower-service and the webshop-service at the same time.
+// Loads everything from the control-tower-service, the webshop-service and the dhl-service at the same time.
 // When the control tower can't be reached the pages still open, empty, and say so;
-// without the webshop they show the orders and tasks without customer details and products.
+// without the webshop they show the orders and tasks without customer details and products,
+// and without the dhl-service the DHL page shows no shipments and says so.
 export async function loadControlTower(fetchFn: typeof fetch = fetch) {
 	const webshopRequest = getWebshopData(fetchFn).catch((err) => {
 		console.error('Could not load the customers and products from the webshop:', err);
 		return null;
 	});
+	const dhlRequest = getDhlShipments(fetchFn).catch((err) => {
+		console.error('Could not load the shipments from DHL:', err);
+		return null;
+	});
 	try {
-		showData(await getControlTowerData(fetchFn), await webshopRequest);
+		showData(await getControlTowerData(fetchFn), await webshopRequest, await dhlRequest);
 	} catch (err) {
 		console.error('Could not load the Control Tower data:', err);
 		Object.assign(controlTower, {
@@ -194,6 +259,8 @@ export async function loadControlTower(fetchFn: typeof fetch = fetch) {
 			orders: [],
 			tasks: [],
 			updates: [],
+			shipments: [],
+			shipmentsFailed: false,
 			error: 'The control tower backend could not be reached, so no orders or tasks are shown. Is the backend running?'
 		});
 	}
