@@ -18,14 +18,17 @@ export async function load({ fetch }): Promise<OrdersData> {
 	const namesRequest = productNamesOrNone(fetch);
 	try {
 		const [rows, statuses, names] = await Promise.all([getOrders(fetch), getStatuses(fetch), namesRequest]);
-		const orders = rows.map((row) => ({
-			id: row.id,
-			sku: row.sku,
-			product: names?.[row.sku] ?? null,
-			quantity: row.quantity,
-			status: row.status.label,
-			delayDays: row.status.delay
-		}));
+		const orders = rows.flatMap((row) =>
+			row.parts.map((part) => ({
+				id: row.id,
+				partId: part.id,
+				sku: part.sku,
+				product: names?.[part.sku] ?? null,
+				quantity: part.quantity,
+				status: row.status.label,
+				delayDays: row.status.delay
+			}))
+		);
 		return {
 			orders,
 			statuses: statuses.map((status) => status.label),
