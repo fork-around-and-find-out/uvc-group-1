@@ -13,9 +13,18 @@ export const paginationQuerySchema = z.object({
   offset: z.coerce.number().int().min(0, 'Offset cannot be negative').default(0),
 });
 
+export const orderFilterQuerySchema = z.object({
+  gfuOrderId: idSchema('GFU order id').optional(),
+});
+
 // Order validation schemas
 export const createOrderInputSchema = z.object({
   gfuOrderId: z.number().int().min(1, "GFU order id is mandatory"),
+  sku: z.string().trim().min(1, "SKU is mandatory"),
+  quantity: z.number().int().min(1, "Quantity must be at least 1"),
+  requestedDate: z.string().refine((val) => !isNaN(Date.parse(val)), {
+    message: "Invalid date format for requested date"
+  }),
   statusId: z.number().int().min(1, "Selecting a status is mandatory"),
 });
 
@@ -55,3 +64,4 @@ export type UpdateOrderStatusInput = z.infer<typeof updateOrderStatusInputSchema
 export type CreateStockInput = z.infer<typeof createStockInputSchema>;
 export type UpdateStockInput = z.infer<typeof updateStockInputSchema>;
 export type PaginationQuery = z.infer<typeof paginationQuerySchema>;
+export type OrderFilterQuery = z.infer<typeof orderFilterQuerySchema>;

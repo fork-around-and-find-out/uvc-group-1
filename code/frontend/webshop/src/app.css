@@ -69,6 +69,10 @@ h1 { margin: 0 0 8px; font-size: 28px; }
 .product-card:hover { text-decoration: none; border-color: var(--accent); }
 .product-card h3 { margin: 0; font-size: 16px; }
 .product-card .muted { flex: 1; }
+.product-card .options { color: var(--muted); font-size: 13px; }
+/* The stock of each size and colour of a customizable product */
+.variant-stock { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 13px; }
+.variant-stock li { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .price { font-weight: 600; }
 .preview {
   display: grid;
@@ -107,9 +111,18 @@ h1 { margin: 0 0 8px; font-size: 28px; }
 .notice h2 { margin: 0 0 8px; font-size: 18px; }
 .notice p { margin: 0; }
 
+/* On a product page: the warehouse has too few for the order, but it can still be ordered */
+.restock-note { margin: 0; padding: 8px 12px; border-radius: 8px; color: var(--accent); background: var(--accent-soft); font-size: 14px; }
+
 /* Lists of label + value, e.g. the order summary */
 .row { display: flex; justify-content: space-between; gap: 16px; padding: 8px 0; }
 .row.total { border-top: 1px solid var(--border); margin-top: 8px; padding-top: 16px; font-size: 20px; font-weight: 700; }
+
+/* Checkout: each product with its quantity and estimated delivery */
+.order-line { border-bottom: 1px solid var(--border); padding-bottom: 16px; margin-bottom: 8px; }
+.order-line .quantity { flex-direction: row; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.order-line .quantity input { width: 120px; }
+.delivery-time p { margin: 8px 0 0; }
 
 /* Forms */
 form { display: flex; flex-direction: column; gap: 16px; }
@@ -120,6 +133,15 @@ textarea { min-height: 96px; }
 .radio:has(input:checked) { background: var(--accent-soft); }
 .choice { display: flex; gap: 16px; margin: 0; padding: 0; border: none; }
 .fields { display: flex; flex-direction: column; gap: 16px; }
+.field { display: flex; flex-direction: column; gap: 6px; }
+.letter-count { color: var(--muted); font-size: 13px; font-weight: 400; }
+
+/* Fields still to fill in, highlighted after trying to add the product to the cart */
+.field.missing input, .field.missing select { border-color: var(--danger); background: var(--danger-soft); }
+.field-error, .form-error { color: var(--danger); font-size: 14px; font-weight: 500; }
+.form-error { margin: 0; }
+/* A text colour that may be hard to read on the product: a warning only, it can still be ordered */
+.field-warning { margin: 0; padding: 8px 12px; border-radius: 8px; color: var(--warning); background: var(--warning-soft); font-size: 14px; }
 .narrow { max-width: 440px; }
 .actions { display: flex; gap: 16px; align-items: center; }
 

@@ -83,7 +83,7 @@ erDiagram
 
 | Table | Purpose |
 | --- | --- |
-| `orders` | A shipment for a GFU order, travelling along a route leg (e.g. `Hong Kong - warehouse`) |
+| `orders` | A shipment for a GFU order, travelling along a route leg (e.g. `Hong Kong - warehouse`), with its weight, dimensions and whether it is `fragile` |
 | `statuses` | The lifecycle steps an order goes through; `delayDays` is the simulated time (in days) before the next step |
 
 ---
@@ -170,7 +170,7 @@ Every order is returned with its full status in `orderStatus`.
 | --- | --- | --- |
 | GET | `/orders` | All orders, *paged* |
 | GET | `/orders/:id` | One order |
-| POST | `/orders` | Create an order; it starts at the initial status (the one with the lowest id): `{ "gfuOrderId": 42, "route": "warehouse - PRINTZ", "weightGrams": 1500, "heightMillimeters": 200, "widthMillimeters": 300, "depthMillimeters": 100 }` |
+| POST | `/orders` | Create an order; it starts at the initial status (the one with the lowest id): `{ "gfuOrderId": 42, "route": "warehouse - PRINTZ", "weightGrams": 1500, "heightMillimeters": 200, "widthMillimeters": 300, "depthMillimeters": 100, "fragile": true }`; `fragile` is optional and false by default |
 | POST | `/orders/:id/status` | Move an order to another status: `{ "statusId": 2 }` |
 | GET | `/statuses` | All statuses |
 
@@ -180,7 +180,7 @@ The request bodies are defined in `src/validation/schema.ts`:
 
 | Schema | Fields |
 | --- | --- |
-| `createOrderInputSchema` | `gfuOrderId`, `route`, `weightGrams`, `heightMillimeters`, `widthMillimeters`, `depthMillimeters` (all required, whole numbers) |
+| `createOrderInputSchema` | `gfuOrderId`, `route`, `weightGrams`, `heightMillimeters`, `widthMillimeters`, `depthMillimeters` (all required, whole numbers); `fragile` (optional, true or false) |
 | `changeOrderStatusInputSchema` | `statusId` (required) |
 | `updateOrderInputSchema` | same as create minus `gfuOrderId`, plus `statusId`, all optional (no route uses it yet) |
 | `createStatusInputSchema` | `label`, `description`, `delayDays` (all required; no route uses it yet) |
