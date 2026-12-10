@@ -26,10 +26,14 @@ async function main() {
     });
   }
 
+  // The earlier sample orders 100001-100003 had made-up SKUs that no product has; remove them from databases seeded before
+  await prisma.order.deleteMany({ where: { id: { in: [100001, 100002, 100003] } } });
+
+  // The webshop's three seeded orders (an order has the same GFU id in every service), with their SKU and quantity
   const orders = [
-    { id: 100001, sku: 'WH-ITEM-001', quantity: 5, statusId: 1 },
-    { id: 100002, sku: 'WH-ITEM-002', quantity: 3, statusId: 2 },
-    { id: 100003, sku: 'WH-ITEM-001', quantity: 8, statusId: 3 },
+    { id: 1, sku: '02-L-W-00', quantity: 20000, statusId: 3 },
+    { id: 2, sku: '03-M-B-00', quantity: 1, statusId: 3 },
+    { id: 3, sku: '01-S-P-00', quantity: 5, statusId: 2 },
   ];
   for (const order of orders) {
     await prisma.order.upsert({
