@@ -3,8 +3,8 @@
 import { createRawSnippet } from 'svelte';
 import { render } from 'svelte/server';
 import { describe, expect, it, vi } from 'vitest';
-import { API_URL, type ApiDhlOrder } from '#lib/api.ts';
-import { formatDimensions, formatWeight, isInternational, ordersFor, toDhlOrders } from '#lib/dhl.ts';
+import { API_URL, changeOrderStatus, type ApiDhlOrder } from '#lib/api.ts';
+import { formatDimensions, formatWeight, isInternational, ordersFor, statusOptionLabel, toDhlOrders } from '#lib/dhl.ts';
 import Layout from './routes/+layout.svelte';
 import Orders from './routes/+page.svelte';
 import { load, type OrdersData } from './routes/+page.ts';
@@ -37,6 +37,8 @@ const backendOrders: ApiDhlOrder[] = [
 	order(4, 'PRINTZ - customer', delivered, false),
 	order(5, 'Hong Kong - warehouse', cancelled, false)
 ];
+const backendStatuses = [received, processing, shipped, delivered, cancelled];
+const gatewayAnswers = { '/dhl/orders': { data: backendOrders }, '/dhl/statuses': { data: backendStatuses } };
 
 // A fetch that answers like the API gateway, { meta, data }
 function fakeGateway(answers: Record<string, { status?: number; data?: unknown }>) {
@@ -49,7 +51,7 @@ function fakeGateway(answers: Record<string, { status?: number; data?: unknown }
 
 // Runs the page's load function against a fake gateway; it only uses the event's fetch
 const loadWith = (fetchFn: ReturnType<typeof fakeGateway>) => load({ fetch: fetchFn } as unknown as Parameters<typeof load>[0]);
-const loadOrders = () => loadWith(fakeGateway({ '/dhl/orders': { data: backendOrders } }));
+const loadOrders = () => loadWith(fakeGateway(gatewayAnswers));
 const renderOrders = (data: OrdersData) => render(Orders, { props: { data } }).body;
 
 describe('DHL orders page', () => {
@@ -74,11 +76,13 @@ describe('DHL orders page', () => {
 });
 
 describe('Backend', () => {
-	it('loads the orders from the dhl-service through the API gateway', async () => {
-		const fetchFn = fakeGateway({ '/dhl/orders': { data: backendOrders } });
+	it('loads the orders and statuses from the dhl-service through the API gateway', async () => {
+		const fetchFn = fakeGateway(gatewayAnswers);
 		const data = await loadWith(fetchFn);
 		expect(fetchFn).toHaveBeenCalledWith(`${API_URL}/dhl/orders`);
+		expect(fetchFn).toHaveBeenCalledWith(`${API_URL}/dhl/statuses`);
 		expect(data.loadFailed).toBe(false);
+		expect(data.statuses).toHaveLength(backendStatuses.length);
 	});
 
 	it('only shows the orders DHL still has, with readable statuses', async () => {
@@ -92,6 +96,39 @@ describe('Backend', () => {
 		const data = await loadWith(fakeGateway({ '/dhl/orders': { status: 502 } }));
 		expect(data).toMatchObject({ orders: [], loadFailed: true });
 		expect(renderOrders(data)).toContain('could not be reached');
+	});
+});
+
+describe('Changing the status of an order', () => {
+	it('shows a status picker per order with every status, on the status the order has', async () => {
+		const html = renderOrders(await loadOrders());
+		expect(html).toContain('aria-label="Status of DHL order 1"');
+		for (const s of ['Received', 'Processing', 'Shipped', 'Delivered', 'Cancelled']) expect(html).toContain(`>${s}</option>`);
+		expect(html).toMatch(/<option value="3"[^>]*selected[^>]*>Shipped<\/option>/);
+	});
+
+	it('posts the new status to the dhl-service through the API gateway', async () => {
+		const updated = { ...backendOrders[1], orderStatus: shipped };
+		const fetchFn = vi.fn(async () => new Response(JSON.stringify({ meta: {}, data: updated }), { status: 200 }));
+		expect(await changeOrderStatus(2, 3, fetchFn)).toEqual(updated);
+		expect(fetchFn).toHaveBeenCalledWith(`${API_URL}/dhl/orders/2/status`, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ statusId: 3 })
+		});
+	});
+
+	it('fails with the message of the dhl-service when it refuses the change', async () => {
+		const fetchFn = vi.fn(
+			async () => new Response(JSON.stringify({ meta: {}, error: { code: 'NOT_FOUND', message: 'Status not found' } }), { status: 404 })
+		);
+		await expect(changeOrderStatus(2, 99, fetchFn)).rejects.toThrow('Status not found');
+	});
+
+	it('names each status with its delay', () => {
+		expect(statusOptionLabel({ id: 4, label: 'staff shortage', description: '', delayDays: 2 })).toBe('Staff shortage (+2 days)');
+		expect(statusOptionLabel({ id: 5, label: 'road accident', description: '', delayDays: 1 })).toBe('Road accident (+1 day)');
+		expect(statusOptionLabel(received)).toBe('Received');
 	});
 });
 

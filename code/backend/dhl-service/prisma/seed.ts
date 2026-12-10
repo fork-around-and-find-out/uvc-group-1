@@ -49,9 +49,22 @@ async function main() {
     fragile: Math.random() < 0.3, // about one in three orders
   }));
 
-  await prisma.order.createMany({ data: orders });
+  // The order the Control Tower seed has with DHL (order 2, IN_TRANSIT), so its status changes show up
+  // in the Control Tower. The other orders don't exist there, so the Control Tower rejects their changes.
+  const controlTowerOrder = {
+    gfuOrderId: 2,
+    route: "warehouse - PRINTZ",
+    statusId: 3, // in transit
+    weightGrams: 1200,
+    heightMillimeters: 300,
+    widthMillimeters: 200,
+    depthMillimeters: 150,
+    fragile: false,
+  };
 
-  console.log(`Seeded ${statuses.length} statuses and ${orders.length} orders`);
+  await prisma.order.createMany({ data: [controlTowerOrder, ...orders] });
+
+  console.log(`Seeded ${statuses.length} statuses and ${orders.length + 1} orders`);
 }
 
 main()
