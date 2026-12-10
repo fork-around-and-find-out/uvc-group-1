@@ -127,12 +127,12 @@ const tests = [
   // Purchase order updates from Hong Kong
   {
     name: 'Record a purchase order update', expect: 201,
-    fn: () => request('POST', '/purchase-order-updates', { body: { gfuOrderId: 1, status: 'Preparing', changedAt: '2026-12-10T13:20:00+01:00' } }),
-    check: (res) => res.data?.data?.status === 'Preparing',
+    fn: () => request('POST', '/purchase-order-updates', { body: { gfuOrderId: 1, status: 'Preparing', changedAt: '2026-12-10T13:20:00+01:00', expectedArrival: '2026-12-25T13:00:00+01:00' } }),
+    check: (res) => res.data?.data?.status === 'Preparing' && res.data.data.expectedArrival === '2026-12-25T13:00:00+01:00',
   },
   {
     name: 'Unknown purchase order status returns 400', expect: 400,
-    fn: () => request('POST', '/purchase-order-updates', { body: { gfuOrderId: 1, status: 'Shipped', changedAt: '2026-12-10T13:20:00+01:00' } }),
+    fn: () => request('POST', '/purchase-order-updates', { body: { gfuOrderId: 1, status: 'Shipped', changedAt: '2026-12-10T13:20:00+01:00', expectedArrival: '2026-12-25T13:00:00+01:00' } }),
   },
   {
     name: 'List purchase order updates', expect: 200,

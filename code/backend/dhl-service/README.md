@@ -181,7 +181,7 @@ Hong Kong sends every status change of a purchase order here.
 | Method | Route | Description |
 | --- | --- | --- |
 | GET | `/purchase-order-updates` | All purchase order updates |
-| POST | `/purchase-order-updates` | Record an update: `{ "gfuOrderId": 1, "status": "Ready for pickup", "changedAt": "2026-12-10T13:20:00+01:00" }`. The status must be `Confirmed`, `Preparing` or `Ready for pickup` |
+| POST | `/purchase-order-updates` | Record an update: `{ "gfuOrderId": 1, "status": "Ready for pickup", "changedAt": "2026-12-10T13:20:00+01:00", "expectedArrival": "2026-12-25T13:00:00+01:00" }`. The status must be `Confirmed`, `Preparing` or `Ready for pickup` |
 
 ### Validation rules
 

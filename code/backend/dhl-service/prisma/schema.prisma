@@ -44,5 +44,7 @@ model PurchaseOrderUpdate {
   status     String
   // As Hong Kong sent it, in CET
   changedAt  String @map("changed_at")
+  // As Hong Kong calculated it, in CET, e.g. "2026-12-25T13:00:00+01:00"
+  expectedArrival String? @map("expected_arrival")
   @@map("purchase_order_updates")
 }
