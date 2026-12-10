@@ -5,6 +5,7 @@ import { OrderService } from '../services/index.js';
 import {
   idSchema,
   paginationQuerySchema,
+  orderFilterQuerySchema,
   createOrderInputSchema,
   changeOrderStatusInputSchema,
 } from '../validation/schema.js';
@@ -14,7 +15,8 @@ const orderService = new OrderService();
 
 ordersRouter.get('/', asyncHandler(async (req, res) => {
   const pagination = paginationQuerySchema.parse(req.query);
-  const orders = await orderService.getAllOrders(pagination);
+  const filter = orderFilterQuerySchema.parse(req.query);
+  const orders = await orderService.getAllOrders(pagination, filter);
   sendData(req, res, orders, { pagination });
 }));
 

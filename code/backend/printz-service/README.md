@@ -72,12 +72,19 @@ erDiagram
     PRINTZ_ORDER {
         int id PK
         int gfu_order_id
+        string sku
         int status FK
     }
 ```
 
 - **printz_status** — the stages a print order goes through. `delay` is the extra delay (in days) a status adds.
-- **printz_order** — a print order. `gfu_order_id` is the order id in the webshop service; it is a reference across services, **not** a database relation. `status` points to `printz_status.id`.
+- **printz_order** — a print order. `gfu_order_id` is the order id in the webshop service; it is a reference across services, **not** a database relation. `sku` is the product it prints: PRINTZ gets one order per product of a customer order. `status` points to `printz_status.id`.
+
+### Linked to the customer order (US-012)
+
+- Every production order carries its GIFTS-4-U order number (`gfuOrderId`), its `sku`, and `customerOrderUrl`: the customer order in the webshop through the gateway, e.g. `/webshop/orders/1`.
+- `GET /orders?gfuOrderId=1` lists all production orders of one customer order. The webshop uses it to show them, with their current status, on `GET /webshop/orders/1`.
+- `POST /orders` needs `{ "gfuOrderId": 1, "sku": "02-L-W-00" }`.
 
 ---
 
@@ -187,7 +194,7 @@ NODE_ENV=development
 
 ## Sample Data
 
-The seed script creates 6 statuses with fixed ids (1 Received, 2 Printing, 3 Quality check, 4 Delayed with a delay of 2, 5 Ready for pickup, 6 Picked up) and 6 orders (webshop order ids 1–6), each in a different status.
+The seed script creates 6 statuses with fixed ids (1 Received, 2 Printing, 3 Quality check, 4 Delayed with a delay of 2, 5 Ready for pickup, 6 Picked up) and 6 orders (webshop order ids 1–6), each in a different status and with a SKU. Orders 1–3 match the webshop seed's orders and products.
 
 ---
 

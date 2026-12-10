@@ -1,16 +1,21 @@
 <script lang="ts">
 	import FilterChips from '#lib/components/FilterChips.svelte';
 	import Pill from '#lib/components/Pill.svelte';
-	import { AS_OF, formatDate, orders, ordersWithStatus, statuses } from '#lib/sampleData.ts';
+	import { formatLoadedAt, ordersWithStatus } from '#lib/warehouse.ts';
+	import type { OrdersData } from './+page.ts';
+
+	let { data }: { data: OrdersData } = $props();
 
 	let filter = $state('All');
-	let visible = $derived(ordersWithStatus(filter));
+	let visible = $derived(ordersWithStatus(data.orders, filter));
 
 	// One chip per status, with the number of orders in it
-	const options = ['All', ...statuses].map((status) => ({
-		value: status,
-		label: `${status} · ${ordersWithStatus(status).length}`
-	}));
+	let options = $derived(
+		['All', ...data.statuses].map((status) => ({
+			value: status,
+			label: `${status} · ${ordersWithStatus(data.orders, status).length}`
+		}))
+	);
 </script>
 
 <div class="page-head">
@@ -18,8 +23,14 @@
 		<h1>Orders</h1>
 		<p>Every order the warehouse is preparing or has shipped.</p>
 	</div>
-	<span class="as-of">{AS_OF}</span>
+	<span class="as-of">{formatLoadedAt(data.loadedAt)}</span>
 </div>
+
+{#if data.loadFailed}
+	<div class="notice" role="alert">The warehouse backend could not be reached, so no orders are shown. Is the backend running?</div>
+{:else if data.productsMissing}
+	<div class="notice warning" role="status">The webshop could not be reached, so the product names are not shown.</div>
+{/if}
 
 <FilterChips bind:value={filter} {options} />
 
@@ -32,7 +43,6 @@
 				<th>Product</th>
 				<th class="number">Quantity</th>
 				<th>Status</th>
-				<th>Expected dispatch</th>
 			</tr>
 		</thead>
 		<tbody>
@@ -40,10 +50,14 @@
 				<tr>
 					<td>{order.id}</td>
 					<td>{order.sku}</td>
-					<td>{order.product}</td>
+					<td>{order.product ?? '–'}</td>
 					<td class="number">{order.quantity}</td>
-					<td><Pill text={order.status} /></td>
-					<td>{formatDate(order.expectedDispatch)}</td>
+					<td>
+						<Pill text={order.status} />
+						{#if order.delayDays > 0}
+							<span class="delay">+{order.delayDays} {order.delayDays === 1 ? 'day' : 'days'} delay</span>
+						{/if}
+					</td>
 				</tr>
 			{/each}
 		</tbody>
@@ -51,5 +65,5 @@
 	{#if visible.length === 0}
 		<div class="empty">No orders with this status.</div>
 	{/if}
-	<div class="card-foot">Showing {visible.length} of {orders.length} orders · Dates in CET</div>
+	<div class="card-foot">Showing {visible.length} of {data.orders.length} orders</div>
 </div>

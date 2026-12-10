@@ -95,3 +95,8 @@ td { padding: 14px 24px; border-top: 1px solid var(--border); }
 .pill.ok { color: var(--ok); background: var(--ok-soft); }
 .pill.info { color: var(--info); background: var(--info-soft); }
 .pill.neutral { color: var(--neutral); background: var(--neutral-soft); }
+
+/* A problem with the backend (it can't be reached), above the table */
+.notice { margin-bottom: 24px; padding: 12px 16px; border-radius: 8px; color: var(--danger); background: var(--danger-soft); font-size: 14px; }
+.notice.warning { color: var(--warning); background: var(--warning-soft); }
+.delay { display: block; color: var(--danger); font-size: 12px; margin-top: 2px; }
