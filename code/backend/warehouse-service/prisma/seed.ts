@@ -29,18 +29,25 @@ async function main() {
   // The earlier sample orders 100001-100003 had made-up SKUs that no product has; remove them from databases seeded before
   await prisma.order.deleteMany({ where: { id: { in: [100001, 100002, 100003] } } });
 
-  // The webshop's three seeded orders (an order has the same GFU id in every service), with their SKU and quantity
+  // The webshop's three seeded orders (an order has the same GFU id in every service), each with its order part
   const orders = [
-    { id: 1, sku: '02-L-W-00', quantity: 20000, statusId: 3 },
-    { id: 2, sku: '03-M-B-00', quantity: 1, statusId: 3 },
-    { id: 3, sku: '01-S-P-00', quantity: 5, statusId: 2 },
+    { id: 1, statusId: 3, parts: [{ id: 1, sku: '02-L-W-00', quantity: 20000 }] },
+    { id: 2, statusId: 3, parts: [{ id: 2, sku: '03-M-B-00', quantity: 1 }] },
+    { id: 3, statusId: 2, parts: [{ id: 3, sku: '01-S-P-00', quantity: 5 }] },
   ];
-  for (const order of orders) {
+  for (const { parts, ...order } of orders) {
     await prisma.order.upsert({
       where: { id: order.id },
-      update: { sku: order.sku, quantity: order.quantity, statusId: order.statusId },
+      update: { statusId: order.statusId },
       create: order,
     });
+    for (const part of parts) {
+      await prisma.orderPart.upsert({
+        where: { id: part.id },
+        update: { orderId: order.id, sku: part.sku, quantity: part.quantity },
+        create: { ...part, orderId: order.id },
+      });
+    }
   }
 
   // Every product the webshop sells. Four are below their reorder threshold: two are low on stock, two are out of stock.
