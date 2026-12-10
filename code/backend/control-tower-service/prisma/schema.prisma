@@ -59,3 +59,14 @@ model Organization {
   orders Order[]
   @@map("organizations")
 }
+
+model PurchaseOrder {
+  // The GIFTS-4-U restock order number Hong Kong gets with the order
+  id            Int      @id @default(autoincrement())
+  sku           String
+  quantity      Int
+  requestedDate DateTime @default(now()) @map("requested_date")
+  // false while Hong Kong hasn't received it, so it can be resent
+  sent          Boolean  @default(false)
+  @@map("purchase_orders")
+}

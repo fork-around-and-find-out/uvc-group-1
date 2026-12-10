@@ -10,6 +10,7 @@ export interface Order {
   gfuOrderId: number;
   sku: string;
   quantity: number;
+  requestedDate: Date;
   statusId: number;
 }
 
