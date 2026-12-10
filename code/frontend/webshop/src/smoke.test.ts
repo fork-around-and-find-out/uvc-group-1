@@ -8,8 +8,8 @@ const page = vi.hoisted(() => ({ url: new URL('http://localhost/'), status: 404,
 vi.mock('$app/state', () => ({ page }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 
-import { API_URL, STOCK_TIMEOUT_MS } from '#lib/api.ts';
-import { addToCart, cart, cartTotalCents, emptyCart, removeFromCart } from '#lib/cart.svelte.ts';
+import { API_URL, DEMO_CUSTOMER_ID, STOCK_TIMEOUT_MS, placeOrder } from '#lib/api.ts';
+import { addToCart, cart, cartAsOrderParts, cartTotalCents, emptyCart, removeFromCart } from '#lib/cart.svelte.ts';
 import { customizableProducts } from '#lib/customization.ts';
 import { MAX_QUANTITY, orders, paymentMethods } from '#lib/sampleData.ts';
 import { bySku, catalog } from './catalog.fixture.ts';
@@ -122,6 +122,25 @@ describe('Webshop pages', () => {
 		expect(MAX_QUANTITY).toBe(100000);
 		expect(render(ProductPage, { props: { data: { product: bossMug, quantity: 0 } } }).body).toContain(`max="${MAX_QUANTITY}"`);
 		expect(render(PersonalisePage, { props: { data: { product: mugs, quantities: {} } } }).body).toContain(`max="${MAX_QUANTITY}"`);
+	});
+
+	it('places the cart as one order: personalised products with their colour, size and text, ready-made ones without', async () => {
+		addToCart({ product: mug, quantity: 2, text: 'Best mum', textColour: 'Pink' });
+		addToCart({ product: bossMug, quantity: 1, text: '', textColour: 'Black' });
+		const parts = cartAsOrderParts();
+		expect(parts).toEqual([
+			{ sku: '02-L-W-00', quantity: 2, customization: { color: 'pink', size: 'L', text: 'Best mum' } },
+			{ sku: '02-L-W-01', quantity: 1 }
+		]);
+
+		const fetchFn = vi.fn(async () => new Response(JSON.stringify({ data: { id: 7, estimatedDelivery: '2026-12-17T00:00:00.000Z' } }), { status: 201 }));
+		const order = { customerId: DEMO_CUSTOMER_ID, paymentMethod: 'wero', parts };
+		await expect(placeOrder(order, fetchFn)).resolves.toMatchObject({ id: 7 });
+		expect(fetchFn).toHaveBeenCalledWith(`${API_URL}/webshop/orders/place`, expect.objectContaining({ method: 'POST', body: JSON.stringify(order) }));
+
+		// A refused order shows the webshop-service's own message
+		const refused = vi.fn(async () => new Response(JSON.stringify({ error: { message: 'Product not found' } }), { status: 404 }));
+		await expect(placeOrder(order, refused)).rejects.toThrow('Product not found');
 	});
 
 	it('asks for the address and payment method at checkout before the order can be placed', () => {
