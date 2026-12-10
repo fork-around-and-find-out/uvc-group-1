@@ -157,6 +157,7 @@ services:
       # Stock levels are read from the warehouse directly on the compose network, not through the gateway
       WAREHOUSE_SERVICE_URL: http://warehouse-service:4003
       PRINTZ_SERVICE_URL: http://printz-service:4005
+      CONTROL_TOWER_SERVICE_URL: http://control-tower-service:4000
       # Replaces all products, customers, orders and reports with the sample data on every start; set to "false" to keep your data
       SEED_DATABASE: "true"
     # Start once the warehouse and PRINTZ are ready, so the first lookups don't come back as unknown

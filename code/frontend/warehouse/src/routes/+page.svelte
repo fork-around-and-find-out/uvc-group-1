@@ -46,7 +46,7 @@
 			</tr>
 		</thead>
 		<tbody>
-			{#each visible as order (order.id)}
+			{#each visible as order (order.partId)}
 				<tr>
 					<td>{order.id}</td>
 					<td>{order.sku}</td>

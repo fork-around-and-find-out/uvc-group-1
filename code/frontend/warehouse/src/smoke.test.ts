@@ -24,9 +24,9 @@ const statuses: WarehouseStatus[] = [
 	{ id: 4, label: 'Delayed', description: 'Order is delayed', delay: 2 }
 ];
 const orders: WarehouseOrder[] = [
-	{ id: 1, sku: '02-L-W-00', quantity: 20000, status: statuses[2] },
-	{ id: 2, sku: '03-M-B-00', quantity: 1, status: statuses[1] },
-	{ id: 3, sku: '01-S-P-00', quantity: 5, status: statuses[3] }
+	{ id: 1, parts: [{ id: 1, sku: '02-L-W-00', quantity: 20000 }], status: statuses[2] },
+	{ id: 2, parts: [{ id: 2, sku: '03-M-B-00', quantity: 1 }], status: statuses[1] },
+	{ id: 3, parts: [{ id: 3, sku: '01-S-P-00', quantity: 5 }], status: statuses[3] }
 ];
 const stock: StockLevel[] = [
 	{ sku: '01-S-P-00', quantity: 25000, threshold: 10000 },
@@ -69,7 +69,7 @@ describe('Warehouse pages', () => {
 	it('renders the orders table with order numbers, SKUs, products, quantities and statuses', async () => {
 		const html = renderOrders(await loadWith(loadOrders, everything));
 		for (const heading of ['Order', 'SKU', 'Product', 'Quantity', 'Status']) expect(html).toContain(heading);
-		for (const order of orders) expect(html).toContain(order.sku);
+		for (const order of orders) expect(html).toContain(order.parts[0].sku);
 		expect(html).toContain('20000');
 		expect(html).toContain('Mug · Large · White');
 		expect(html).toContain('Processing');
@@ -136,6 +136,27 @@ describe('Backend', () => {
 		const stockData = await loadWith(loadStock, noWebshop);
 		expect(stockData.stock).toHaveLength(4);
 		expect(renderStock(stockData)).toContain('product names are not shown');
+	});
+});
+
+describe('Order parts', () => {
+	it('shows one row per part for an order with several products', async () => {
+		const twoParts: WarehouseOrder = {
+			id: 4,
+			parts: [
+				{ id: 4, sku: '02-L-W-00', quantity: 2 },
+				{ id: 5, sku: '03-M-B-00', quantity: 3 }
+			],
+			status: statuses[0]
+		};
+		const data = await loadWith(loadOrders, { ...everything, '/warehouse/orders': { data: [twoParts] } });
+		expect(data.orders.map((row) => [row.id, row.partId, row.sku, row.quantity])).toEqual([
+			[4, 4, '02-L-W-00', 2],
+			[4, 5, '03-M-B-00', 3]
+		]);
+		const html = renderOrders(data);
+		expect(html).toContain('Mug · Large · White');
+		expect(html).toContain('Shirt · Medium · Black');
 	});
 });
 

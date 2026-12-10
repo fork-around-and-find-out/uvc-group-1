@@ -10,6 +10,13 @@ export interface Order {
   statusId: number;
 }
 
+export interface OrderPart {
+  id: number;
+  orderId: number;
+  sku: string;
+  quantity: number;
+}
+
 export interface Stock {
   sku: string;
   quantity: number;

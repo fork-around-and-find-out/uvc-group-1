@@ -28,8 +28,11 @@ export const updateControlTowerStaffInputSchema = z.object({
 
 // Order validation schemas
 export const createOrderInputSchema = z.object({
+  // The webshop sends its own order id, so the order has the same id in every service
+  id: z.number().int().min(1, "Order id must be a positive whole number").optional(),
   customer: z.number().int().min(1, "Customer ID is mandatory"),
-  currentOwner: z.number().int().min(1, "Current owner is mandatory"),
+  // Without a currentOwner the order starts at the Webshop
+  currentOwner: z.number().int().min(1, "Current owner must be a positive whole number").optional(),
   status: z.string().trim().min(1, "Status is mandatory"),
   estimatedDeliveryTime: z.string().refine((val) => !isNaN(Date.parse(val)), {
     message: "Invalid date format for estimated delivery time"
@@ -56,9 +59,13 @@ export const updateTaskInputSchema = z.object({
 });
 
 // Status Change validation schemas
+// author is the sending organization's name, exactly as stored in the control tower (e.g. "DHL")
 export const createStatusChangeInputSchema = z.object({
   orderId: z.number().int().min(1, "Selecting an Order is mandatory"),
-  author: z.string().trim().min(1, "Selecting an author organization is mandatory"),
+  author: z.string({
+    required_error: "Author organization name is mandatory",
+    invalid_type_error: "Author must be an organization name",
+  }).trim().min(1, "Author organization name is mandatory"),
   lastStatus: z.string().trim().min(1, "Last status is mandatory"),
   newStatus: z.string().trim().min(1, "New status is mandatory"),
   delayDays: z.number().int().min(0, "Delay cannot be negative").optional(),
@@ -66,7 +73,7 @@ export const createStatusChangeInputSchema = z.object({
 
 export const updateStatusChangeInputSchema = z.object({
   orderId: z.number().int().min(1).optional(),
-  author: z.number().int().min(1).optional(),
+  author: z.string({ invalid_type_error: "Author must be an organization name" }).trim().min(1).optional(),
   lastStatus: z.string().trim().min(1).optional(),
   newStatus: z.string().trim().min(1).optional(),
 });
