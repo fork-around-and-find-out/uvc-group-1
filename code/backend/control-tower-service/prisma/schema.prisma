@@ -67,5 +67,18 @@ model PurchaseOrder {
   requestedDate DateTime @default(now()) @map("requested_date")
   // false while Hong Kong hasn't received it, so it can be resent
   sent          Boolean  @default(false)
+  // The latest status Hong Kong reported; null until Hong Kong has it
+  status        String?
+  statusChanges PurchaseOrderStatusChange[]
   @@map("purchase_orders")
+}
+
+model PurchaseOrderStatusChange {
+  id              Int           @id @default(autoincrement())
+  purchaseOrderId Int           @map("purchase_order_id")
+  purchaseOrder   PurchaseOrder @relation(fields: [purchaseOrderId], references: [id])
+  status          String
+  // As Hong Kong sent it, in CET, e.g. "2026-12-10T13:20:00+01:00"
+  changedAt       String        @map("changed_at")
+  @@map("purchase_order_status_changes")
 }

@@ -86,6 +86,18 @@ export const createPurchaseOrderInputSchema = z.object({
   quantity: z.number().int().min(1, "Quantity must be at least 1"),
 });
 
+// The only statuses a purchase order can have at Hong Kong
+const PURCHASE_ORDER_STATUSES = ['Confirmed', 'Preparing', 'Ready for pickup'];
+
+export const purchaseOrderStatusInputSchema = z.object({
+  status: z.string().refine((value) => PURCHASE_ORDER_STATUSES.includes(value), {
+    message: "Status must be Confirmed, Preparing or Ready for pickup"
+  }),
+  changedAt: z.string().refine((val) => !isNaN(Date.parse(val)), {
+    message: "Invalid date format for changed at"
+  }),
+});
+
 
 // export
 export type CreateControlTowerStaffInput = z.infer<typeof createControlTowerStaffInputSchema>;
@@ -100,3 +112,4 @@ export type CreateOrganizationInput = z.infer<typeof createOrganizationInputSche
 export type UpdateOrganizationInput = z.infer<typeof updateOrganizationInputSchema>;
 export type PaginationQuery = z.infer<typeof paginationQuerySchema>;
 export type CreatePurchaseOrderInput = z.infer<typeof createPurchaseOrderInputSchema>;
+export type PurchaseOrderStatusInput = z.infer<typeof purchaseOrderStatusInputSchema>;
