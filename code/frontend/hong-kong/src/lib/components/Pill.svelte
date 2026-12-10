@@ -1,0 +1,13 @@
+<script lang="ts">
+	let { text }: { text: string } = $props();
+
+	// The colour of each status. The text is always shown too, so colour is never the only signal.
+	const tones: Record<string, string> = {
+		Received: 'neutral',
+		Processing: 'info',
+		'Out of stock': 'warning',
+		Shipped: 'ok'
+	};
+</script>
+
+<span class="pill {tones[text] ?? 'neutral'}">{text}</span>

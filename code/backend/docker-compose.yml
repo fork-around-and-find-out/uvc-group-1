@@ -82,6 +82,8 @@ services:
     environment:
       DATABASE_URL: file:/data/database.sqlite
       PORT: 4000
+      # Purchase orders from the Reorder stock flow are sent to Hong Kong
+      HONG_KONG_SERVICE_URL: http://hong-kong-service:4002
       # Replaces all staff, organizations, orders, tasks and status changes with the sample data on every start; set to "false" to keep your data
       SEED_DATABASE: "true"
     volumes:
@@ -108,6 +110,8 @@ services:
     environment:
       DATABASE_URL: file:/data/database.sqlite
       PORT: 4003
+      # When stock is short the warehouse asks the Control Tower to reorder it
+      CONTROL_TOWER_SERVICE_URL: http://control-tower-service:4000
       # Creates/resets the sample statuses, orders and stock on every start; other rows are kept
       SEED_DATABASE: "true"
     volumes:
@@ -153,11 +157,15 @@ services:
       PORT: 4008
       # Stock levels are read from the warehouse directly on the compose network, not through the gateway
       WAREHOUSE_SERVICE_URL: http://warehouse-service:4003
+      PRINTZ_SERVICE_URL: http://printz-service:4005
+      CONTROL_TOWER_SERVICE_URL: http://control-tower-service:4000
       # Replaces all products, customers, orders and reports with the sample data on every start; set to "false" to keep your data
       SEED_DATABASE: "true"
-    # Start once the warehouse is ready, so the first stock lookups don't come back as unknown
+    # Start once the warehouse and PRINTZ are ready, so the first lookups don't come back as unknown
     depends_on:
       warehouse-service:
+        condition: service_healthy
+      printz-service:
         condition: service_healthy
     volumes:
       - webshop-data:/data

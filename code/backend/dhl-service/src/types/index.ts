@@ -10,6 +10,7 @@ export interface Order {
   pickupDate: Date | null;
   // Not stored: calculated on every read (src/lib/expectedDelivery.ts)
   expectedDeliveryDate: Date | null;
+  fragile: boolean;
 }
 
 export interface Status {

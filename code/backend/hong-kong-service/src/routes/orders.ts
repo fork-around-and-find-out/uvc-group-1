@@ -2,14 +2,15 @@ import { Router } from 'express';
 import { orderService } from '../services/index.js';
 import { asyncHandler } from '../middleware/errorHandling.js';
 import { sendData } from '../lib/apiResponse.js';
-import { idSchema, paginationQuerySchema, createOrderInputSchema, updateOrderInputSchema } from '../validation/schemas.js';
+import { idSchema, paginationQuerySchema, orderFilterQuerySchema, createOrderInputSchema, updateOrderInputSchema } from '../validation/schemas.js';
 
 export const ordersRouter = Router();
 
 // GET /orders
 ordersRouter.get('/', asyncHandler(async (req, res) => {
   const pagination = paginationQuerySchema.parse(req.query);
-  const orders = await orderService.getAll(pagination);
+  const filter = orderFilterQuerySchema.parse(req.query);
+  const orders = await orderService.getAll(pagination, filter);
   sendData(req, res, orders, { pagination: pagination });
 }));
 

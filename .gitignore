@@ -40,3 +40,8 @@ Temporary Items
 */database.sqlite
 
 # End of https://www.toptal.com/developers/gitignore/api/macos
+
+# Dependencies and build output (all services and frontends)
+node_modules/
+.svelte-kit/
+build/

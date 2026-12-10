@@ -70,6 +70,7 @@ async function main() {
       widthMillimeters: randomInt(10, 1000),
       depthMillimeters: randomInt(10, 1000),
       pickupDate: PICKED_UP_STATUS_IDS.includes(statusId) ? daysFromToday(-randomInt(0, 10)) : null,
+      fragile: Math.random() < 0.3, // about one in three orders
     };
   });
 

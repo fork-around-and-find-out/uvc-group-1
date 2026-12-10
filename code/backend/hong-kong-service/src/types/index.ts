@@ -8,6 +8,9 @@ export interface OrderStatus {
 export interface Order {
   id: number;
   gfuOrderId: number;
+  sku: string;
+  quantity: number;
+  requestedDate: Date;
   statusId: number;
 }
 
