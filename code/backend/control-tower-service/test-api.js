@@ -111,6 +111,22 @@ async function main() {
   });
   check('Invalid delivery time returns 400', invalidOrder.status === 400, invalidOrder);
 
+  const takenId = await post('/orders', {
+    id: orderId,
+    customer: 1,
+    status: 'CREATED',
+    estimatedDeliveryTime: '2027-01-15T10:30:00Z',
+  });
+  check('Order id that already exists returns 409', takenId.status === 409, takenId);
+
+  const invalidId = await post('/orders', {
+    id: 0,
+    customer: 1,
+    status: 'CREATED',
+    estimatedDeliveryTime: '2027-01-15T10:30:00Z',
+  });
+  check('Invalid order id in the body returns 400', invalidId.status === 400, invalidId);
+
   // --- Tasks ---
   const tasks = await get('/tasks');
   check('List tasks', tasks.status === 200 && Array.isArray(tasks.body.data), tasks);

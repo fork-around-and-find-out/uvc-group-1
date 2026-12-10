@@ -24,9 +24,14 @@ export class OrderService {
   }
 
   async createOrder(input: CreateOrderInput) {
-    await this.getOrganizationById(input.currentOwner);
+    if (input.id !== undefined && await prisma.order.findUnique({ where: { id: input.id } })) {
+      throw new HttpError(409, 'An order with this id already exists');
+    }
+    const owner = input.currentOwner !== undefined
+      ? await this.getOrganizationById(input.currentOwner)
+      : await this.getOrganizationByName('Webshop');
     return prisma.order.create({
-      data: { ...input, estimatedDeliveryTime: new Date(input.estimatedDeliveryTime) },
+      data: { ...input, currentOwner: owner.id, estimatedDeliveryTime: new Date(input.estimatedDeliveryTime) },
     });
   }
 
