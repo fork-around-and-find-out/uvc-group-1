@@ -6,6 +6,7 @@ import { statusChangesRouter } from './routes/statusChanges.js';
 import { organizationsRouter } from './routes/organizations.js';
 import { tasksRouter } from './routes/tasks.js';
 import { staffRouter } from './routes/staff.js';
+import { purchaseOrdersRouter } from './routes/purchaseOrders.js';
 import { errorHandler } from './middleware/errorHandling.js';
 import { requestLogger } from './middleware/requestLogger.js';
 
@@ -29,6 +30,7 @@ app.use('/status-changes', statusChangesRouter);
 app.use('/organizations', organizationsRouter);
 app.use('/tasks', tasksRouter);
 app.use('/staff', staffRouter);
+app.use('/purchase-orders', purchaseOrdersRouter);
 
 app.use(errorHandler);
 

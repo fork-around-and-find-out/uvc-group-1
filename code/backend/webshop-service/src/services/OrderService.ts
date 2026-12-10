@@ -10,6 +10,7 @@ import { ORDER_STATUS, hasLabel, orderStatusService } from './OrderStatusService
 import { productionOrderService } from './ProductionOrderService.js';
 import { productService } from './ProductService.js';
 import { warehouseOrderService } from './WarehouseOrderService.js';
+import { orderTrackingService } from './OrderTrackingService.js';
 
 // Everything the order page shows: the customer, the status, and each part with its product, customization and reports
 const orderDetails = {
@@ -60,13 +61,15 @@ export class OrderService {
   async create(input: CreateOrderInput) {
     await customerService.getById(input.customerId);
     await orderStatusService.getById(input.statusId);
-    return prisma.order.create({
+    const order = await prisma.order.create({
       data: {
         ...input,
         estimatedDelivery: input.estimatedDelivery ?? deliveryService.estimateWithoutRestock().estimatedDelivery,
       },
       include: orderDetails,
     });
+    await orderTrackingService.reportNewOrder(order);
+    return order;
   }
 
   // The customer places an order with all its parts at once (FR27, Order Custom Product steps 7-8).

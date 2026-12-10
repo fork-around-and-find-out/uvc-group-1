@@ -22,6 +22,9 @@ export const createOrderInputSchema = z.object({
   gfuOrderId: z.number().int().min(1, "GFU order id is mandatory"),
   sku: z.string().trim().min(1, "SKU is mandatory"),
   quantity: z.number().int().min(1, "Quantity must be at least 1"),
+  requestedDate: z.string().refine((val) => !isNaN(Date.parse(val)), {
+    message: "Invalid date format for requested date"
+  }),
   statusId: z.number().int().min(1, "Selecting a status is mandatory"),
 });
 

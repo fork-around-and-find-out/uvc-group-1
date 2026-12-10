@@ -5,4 +5,4 @@ export const TEST_DATABASE_URL = `file:${path.resolve('data/test.sqlite').replac
 
 // fetch is mocked in the tests, so these never have to exist
 export const DHL_SERVICE_URL = 'http://dhl.test';
-export const HONG_KONG_SERVICE_URL = 'http://hong-kong.test';
+export const CONTROL_TOWER_SERVICE_URL = 'http://control-tower.test';
