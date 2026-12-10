@@ -10,6 +10,7 @@
  *
  * The checks leave the seeded data unchanged: PATCH requests send back the values a
  * record already has, and POST requests only send invalid bodies, which are rejected.
+ * The one exception is a new purchase order, which isn't part of the seed.
  */
 
 import 'dotenv/config';
@@ -224,6 +225,24 @@ async function main() {
 
   const shortPassword = await post('/staff', { username: 'new-user', password: 'short', role: 'viewer' });
   check('Short password returns 400', shortPassword.status === 400, shortPassword);
+
+  // --- Purchase orders ---
+  const purchaseOrders = await get('/purchase-orders');
+  check('List purchase orders', purchaseOrders.status === 200 && Array.isArray(purchaseOrders.body.data), purchaseOrders);
+
+  // Adds one purchase order (there are none in the seed); it's sent when Hong Kong is running, otherwise it stays "not sent"
+  const purchaseOrder = await post('/purchase-orders', { sku: '02-L-W-01', quantity: 100 });
+  check('Create purchase order', purchaseOrder.status === 201 && purchaseOrder.body.data.id
+    && purchaseOrder.body.data.requestedDate && typeof purchaseOrder.body.data.sent === 'boolean', purchaseOrder);
+
+  const resent = await post(`/purchase-orders/${purchaseOrder.body.data.id}/resend`);
+  check('Resend purchase order', resent.status === (purchaseOrder.body.data.sent ? 409 : 200), resent);
+
+  const invalidPurchaseOrder = await post('/purchase-orders', { sku: '', quantity: 0 });
+  check('Invalid purchase order returns 400', invalidPurchaseOrder.status === 400, invalidPurchaseOrder);
+
+  const unknownResend = await post('/purchase-orders/999999/resend');
+  check('Resending an unknown purchase order returns 404', unknownResend.status === 404, unknownResend);
 
   console.log('Control tower service API checks passed.');
 }

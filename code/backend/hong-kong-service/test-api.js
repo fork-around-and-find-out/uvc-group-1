@@ -57,6 +57,9 @@ async function main() {
   const invalidStatus = await post('/orders/1/status', { statusId: 0 });
   check('Invalid status id returns 400', invalidStatus.status === 400, invalidStatus);
 
+  const withoutDate = await post('/orders', { gfuOrderId: 999999, sku: '02-L-W-00', quantity: 1, statusId: 1 });
+  check('Order without requested date returns 400', withoutDate.status === 400, withoutDate);
+
   const statuses = await get('/statuses');
   check('List statuses', statuses.status === 200 && Array.isArray(statuses.body.data), statuses);
 

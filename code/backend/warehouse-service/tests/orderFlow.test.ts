@@ -2,10 +2,7 @@ import { afterAll, beforeEach, describe, expect, it, jest } from '@jest/globals'
 import { prisma } from '../src/lib/prisma.js';
 import { orderService } from '../src/services/OrderService.js';
 import { HttpError } from '../src/middleware/errorHandling.js';
-import { DHL_SERVICE_URL, HONG_KONG_SERVICE_URL } from './testEnv.js';
-
-// The id Hong Kong gives its 'Received' status in these tests
-const HONG_KONG_RECEIVED_ID = 7;
+import { DHL_SERVICE_URL, CONTROL_TOWER_SERVICE_URL } from './testEnv.js';
 
 interface FetchCall {
   url: string;
@@ -16,7 +13,7 @@ interface FetchCall {
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
-// Fakes DHL and Hong Kong; every request the service makes is recorded in `calls`
+// Fakes DHL and the Control Tower; every request the service makes is recorded in `calls`
 let calls: FetchCall[];
 const mockServices = (answer?: (url: string) => Response | Promise<Response>) => {
   calls = [];
@@ -29,15 +26,12 @@ const mockServices = (answer?: (url: string) => Response | Promise<Response>) =>
     });
 
     if (answer) return answer(url);
-    if (url === `${HONG_KONG_SERVICE_URL}/statuses`) {
-      return json(200, { data: [{ id: HONG_KONG_RECEIVED_ID, label: 'Received' }] });
-    }
     return json(201, { data: { id: 1 } });
   });
 };
 
 const dhlOrders = () => calls.filter((c) => c.url === `${DHL_SERVICE_URL}/orders`);
-const hongKongOrders = () => calls.filter((c) => c.url === `${HONG_KONG_SERVICE_URL}/orders`);
+const purchaseOrders = () => calls.filter((c) => c.url === `${CONTROL_TOWER_SERVICE_URL}/purchase-orders`);
 
 // An order with one part; the part gets the order's id, like the seeded orders
 const singlePart = (id: number, sku: string, quantity: number) => ({ id, parts: [{ id, sku, quantity }] });
@@ -74,11 +68,11 @@ describe('creating a warehouse order', () => {
   const stockOf = async (sku: string) => (await prisma.stock.findUniqueOrThrow({ where: { sku } })).quantity;
 
   describe('when the stock covers the order', () => {
-    it('sends the order to DHL and not to Hong Kong', async () => {
+    it('sends the order to DHL and does not reorder it', async () => {
       // 25 in stock covers 20 ordered, even though only 5 are left, below the threshold of 10
       await orderService.create(singlePart(100001, 'WITH-THRESHOLD', 20));
 
-      expect(hongKongOrders()).toHaveLength(0);
+      expect(purchaseOrders()).toHaveLength(0);
       expect(dhlOrders()).toHaveLength(1);
 
       const dhl = dhlOrders()[0];
@@ -100,7 +94,7 @@ describe('creating a warehouse order', () => {
       await orderService.create(singlePart(100002, 'NO-THRESHOLD', 12));
 
       expect(dhlOrders()).toHaveLength(1);
-      expect(hongKongOrders()).toHaveLength(0);
+      expect(purchaseOrders()).toHaveLength(0);
       expect(await stockOf('NO-THRESHOLD')).toBe(0);
     });
 
@@ -109,28 +103,25 @@ describe('creating a warehouse order', () => {
       await orderService.create(singlePart(100011, 'WITH-THRESHOLD', 20));
 
       expect(dhlOrders().map((c) => c.body?.gfuOrderId)).toEqual([100010]);
-      expect(hongKongOrders().map((c) => c.body?.gfuOrderId)).toEqual([100011]);
+      expect(purchaseOrders().map((c) => c.body)).toEqual([{ sku: 'WITH-THRESHOLD', quantity: 20 }]);
       expect(await stockOf('WITH-THRESHOLD')).toBe(5);
     });
   });
 
   describe('when the stock does not cover the order', () => {
-    it('orders the full quantity of the same SKU from Hong Kong and not from DHL', async () => {
+    it('asks the Control Tower to reorder the full quantity and does not send it to DHL', async () => {
       // 25 in stock, 26 ordered
       await orderService.create(singlePart(100003, 'WITH-THRESHOLD', 26));
 
       expect(dhlOrders()).toHaveLength(0);
-      expect(hongKongOrders()).toHaveLength(1);
-      expect(hongKongOrders()[0]).toMatchObject({
-        method: 'POST',
-        body: { gfuOrderId: 100003, statusId: HONG_KONG_RECEIVED_ID, sku: 'WITH-THRESHOLD', quantity: 26 },
-      });
+      expect(purchaseOrders()).toHaveLength(1);
+      expect(purchaseOrders()[0]).toMatchObject({ method: 'POST', body: { sku: 'WITH-THRESHOLD', quantity: 26 } });
     });
 
     it('leaves the stock unchanged', async () => {
       await orderService.create(singlePart(100004, 'NO-THRESHOLD', 20));
 
-      expect(hongKongOrders()[0].body).toMatchObject({ sku: 'NO-THRESHOLD', quantity: 20 });
+      expect(purchaseOrders()[0].body).toMatchObject({ sku: 'NO-THRESHOLD', quantity: 20 });
       expect(await stockOf('NO-THRESHOLD')).toBe(12);
     });
   });
@@ -146,12 +137,12 @@ describe('creating a warehouse order', () => {
       });
 
       expect(dhlOrders()).toHaveLength(1);
-      expect(hongKongOrders()).toHaveLength(0);
+      expect(purchaseOrders()).toHaveLength(0);
       expect(await stockOf('WITH-THRESHOLD')).toBe(20);
       expect(await stockOf('NO-THRESHOLD')).toBe(10);
     });
 
-    it('orders only the short parts from Hong Kong and does not ship the order yet', async () => {
+    it('reorders only the short parts through the Control Tower and does not ship the order yet', async () => {
       await orderService.create({
         id: 100021,
         parts: [
@@ -161,9 +152,7 @@ describe('creating a warehouse order', () => {
       });
 
       expect(dhlOrders()).toHaveLength(0);
-      expect(hongKongOrders().map((c) => c.body)).toEqual([
-        { gfuOrderId: 100021, statusId: HONG_KONG_RECEIVED_ID, sku: 'NO-THRESHOLD', quantity: 50 },
-      ]);
+      expect(purchaseOrders().map((c) => c.body)).toEqual([{ sku: 'NO-THRESHOLD', quantity: 50 }]);
       expect(await stockOf('WITH-THRESHOLD')).toBe(20);
       expect(await stockOf('NO-THRESHOLD')).toBe(12);
     });
@@ -204,7 +193,7 @@ describe('creating a warehouse order', () => {
       expect(await prisma.order.count({ where: { id: 100006 } })).toBe(1);
     });
 
-    it('is still saved when Hong Kong answers with an error', async () => {
+    it('is still saved when the Control Tower answers with an error', async () => {
       mockServices(() => json(500, { error: { code: 'INTERNAL_ERROR', message: 'Something broke' } }));
 
       await expect(orderService.create(singlePart(100007, 'WITH-THRESHOLD', 100))).resolves.toMatchObject({ id: 100007 });

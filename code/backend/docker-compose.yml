@@ -82,6 +82,8 @@ services:
     environment:
       DATABASE_URL: file:/data/database.sqlite
       PORT: 4000
+      # Purchase orders from the Reorder stock flow are sent to Hong Kong
+      HONG_KONG_SERVICE_URL: http://hong-kong-service:4002
       # Replaces all staff, organizations, orders, tasks and status changes with the sample data on every start; set to "false" to keep your data
       SEED_DATABASE: "true"
     volumes:
@@ -108,6 +110,8 @@ services:
     environment:
       DATABASE_URL: file:/data/database.sqlite
       PORT: 4003
+      # When stock is short the warehouse asks the Control Tower to reorder it
+      CONTROL_TOWER_SERVICE_URL: http://control-tower-service:4000
       # Creates/resets the sample statuses, orders and stock on every start; other rows are kept
       SEED_DATABASE: "true"
     volumes:
