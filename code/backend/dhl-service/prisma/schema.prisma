@@ -35,3 +35,14 @@ model Status {
 
   @@map("statuses")
 }
+
+// The status updates Hong Kong sends about its purchase orders, so DHL knows when to pick up
+model PurchaseOrderUpdate {
+  id         Int    @id @default(autoincrement())
+  // The GIFTS-4-U restock order number
+  gfuOrderId Int    @map("gfu_order_id")
+  status     String
+  // As Hong Kong sent it, in CET
+  changedAt  String @map("changed_at")
+  @@map("purchase_order_updates")
+}

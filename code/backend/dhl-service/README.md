@@ -174,6 +174,15 @@ Every order is returned with its full status in `orderStatus`.
 | POST | `/orders/:id/status` | Move an order to another status: `{ "statusId": 2 }` |
 | GET | `/statuses` | All statuses |
 
+### Purchase order updates
+
+Hong Kong sends every status change of a purchase order here.
+
+| Method | Route | Description |
+| --- | --- | --- |
+| GET | `/purchase-order-updates` | All purchase order updates |
+| POST | `/purchase-order-updates` | Record an update: `{ "gfuOrderId": 1, "status": "Ready for pickup", "changedAt": "2026-12-10T13:20:00+01:00" }`. The status must be `Confirmed`, `Preparing` or `Ready for pickup` |
+
 ### Validation rules
 
 The request bodies are defined in `src/validation/schema.ts`:
