@@ -5,7 +5,7 @@
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Pill from '#lib/components/Pill.svelte';
 	import StatCard from '#lib/components/StatCard.svelte';
-	import { controlTower, formatDayAndTime } from '#lib/controlTower.svelte.ts';
+	import { controlTower, formatDayAndTime, loadControlTower } from '#lib/controlTower.svelte.ts';
 	// The stock belongs to the warehouse, which isn't connected yet: stock watch and the alert are still sample data
 	import { alerts, stock, stockStatus } from '#lib/sampleData.ts';
 
@@ -27,6 +27,18 @@
 	});
 	let biggest = $derived(Math.max(1, ...ordersByStatus.map((row) => row.count)));
 
+	let selected = $state<string | null>(null);
+	let selectedOrders = $derived(
+		selected === 'Late'
+			? openOrders.filter((order) => order.daysLate > 0)
+			: openOrders.filter((order) => order.status === selected)
+	);
+
+	$effect(() => {
+		const timer = setInterval(() => loadControlTower(), 5000);
+		return () => clearInterval(timer);
+	});
+
 	const watchedSkus = ['02 L W', '03 M P', '06 M W'];
 	const stockWatch = stock.filter((item) => watchedSkus.includes(item.sku));
 	const pillTone = { OK: 'ok', 'Low stock': 'warning', 'Out of stock': 'danger' };
@@ -46,14 +58,28 @@
 	<Card title="Orders by status" meta="{openOrders.length} open orders">
 		<div class="card-body">
 			{#each ordersByStatus as row (row.label)}
-				<div class="bar-row">
+				<button
+					class="bar-row"
+					aria-expanded={selected === row.label}
+					onclick={() => (selected = selected === row.label ? null : row.label)}
+				>
 					<span>{row.label}</span>
 					<div class="bar" role="img" aria-label="{row.label}: {row.count} orders">
 						<span class={row.tone} style:width="{Math.max((row.count / biggest) * 100, 3)}%"></span>
 					</div>
 					<span class="bar-count">{row.count}</span>
-				</div>
+				</button>
 			{/each}
+			{#if selected}
+				<table>
+					<thead><tr><th>Order</th><th>Current owner</th></tr></thead>
+					<tbody>
+						{#each selectedOrders as order (order.id)}
+							<tr><td>#{order.id}</td><td>{order.ownerName}</td></tr>
+						{/each}
+					</tbody>
+				</table>
+			{/if}
 		</div>
 	</Card>
 
