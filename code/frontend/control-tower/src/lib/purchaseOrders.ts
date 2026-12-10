@@ -1,20 +1,24 @@
-// Purchase orders from the Hong Kong service, read through the API gateway (US-017)
+// Purchase orders to Hong Kong, read from the control-tower-service through the API gateway (US-017).
+// Hong Kong reports every status change and its expected arrival to the Control Tower, which keeps the latest.
+import { API_URL } from './api.ts';
 
-// The gateway; set VITE_API_URL to reach it somewhere else than on this machine
-export const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
-export const PURCHASE_ORDERS_URL = `${API_URL}/hong-kong/orders`;
+export const PURCHASE_ORDERS_URL = `${API_URL}/control-tower/purchase-orders`;
 
-// One purchase order as GET /hong-kong/orders returns it
+// Hong Kong's last status: the goods are ready for DHL, so Hong Kong is done with the order
+export const READY_FOR_PICKUP = 'Ready for pickup';
+
+// One purchase order as GET /control-tower/purchase-orders returns it
 export interface PurchaseOrder {
+	// The GIFTS-4-U restock order number Hong Kong gets with the order
 	id: number;
-	gfuOrderId: number;
 	sku: string;
 	quantity: number;
-	// Midnight UTC of the expected day, e.g. "2026-12-24T00:00:00.000Z"
-	expectedArrival: string;
-	status: { id: number; label: string; received: boolean };
-	// Worked out by the Hong Kong service: the expected arrival date has passed and it is not received
-	late: boolean;
+	// false while Hong Kong hasn't received the order yet
+	sent: boolean;
+	// The latest status Hong Kong reported; null until Hong Kong has it
+	status: string | null;
+	// As Hong Kong calculated it, in CET, e.g. "2026-12-25T13:00:00+01:00"; null until Hong Kong has it
+	expectedArrival: string | null;
 }
 
 export type SortDirection = 'asc' | 'desc';
@@ -25,33 +29,42 @@ export interface PurchaseOrdersResult {
 	error: string | null;
 }
 
-// Loads every purchase order. Never throws: when the Hong Kong service (or the gateway) cannot be
+// Loads every purchase order. Never throws: when the Control Tower (or the gateway) cannot be
 // reached, the page still opens and shows the error instead of the list.
 export async function loadPurchaseOrders(fetch: typeof globalThis.fetch): Promise<PurchaseOrdersResult> {
 	try {
 		const response = await fetch(PURCHASE_ORDERS_URL);
 		if (!response.ok) {
-			return { purchaseOrders: [], error: `The Hong Kong service answered with status ${response.status}.` };
+			return { purchaseOrders: [], error: `The Control Tower answered with status ${response.status}.` };
 		}
 		const body: { data: PurchaseOrder[] } = await response.json();
 		return { purchaseOrders: body.data, error: null };
 	} catch {
-		return { purchaseOrders: [], error: 'The Hong Kong service could not be reached.' };
+		return { purchaseOrders: [], error: 'The Control Tower could not be reached.' };
 	}
 }
 
 // 100002 → "PO-100002"
-export const poNumber = (po: PurchaseOrder) => `PO-${po.gfuOrderId}`;
+export const poNumber = (po: PurchaseOrder) => `PO-${po.id}`;
 
-// "2026-12-24T00:00:00.000Z" → "2026-12-24", the format formatDate expects
-export const arrivalDay = (po: PurchaseOrder) => po.expectedArrival.slice(0, 10);
+// What to show as the status: Hong Kong's latest, or why there is none yet
+export const statusOf = (po: PurchaseOrder) => po.status ?? (po.sent ? 'Sent' : 'Not sent');
 
-// A sorted copy; orders with the same date stay in the order the API gave them
+// Late: the expected arrival has passed and Hong Kong isn't done with the order yet
+export const isLate = (po: PurchaseOrder, now: Date = new Date()) =>
+	po.expectedArrival !== null && po.status !== READY_FOR_PICKUP && new Date(po.expectedArrival) < now;
+
+// A sorted copy; orders without an expected arrival go last, the rest keep the order the API gave them
 export function sortByExpectedArrival(purchaseOrders: PurchaseOrder[], direction: SortDirection = 'asc') {
 	const factor = direction === 'asc' ? 1 : -1;
-	return [...purchaseOrders].sort((a, b) => factor * a.expectedArrival.localeCompare(b.expectedArrival));
+	const time = (po: PurchaseOrder) => (po.expectedArrival ? new Date(po.expectedArrival).getTime() : null);
+	return [...purchaseOrders].sort((a, b) => {
+		const [ta, tb] = [time(a), time(b)];
+		if (ta === null || tb === null) return Number(ta === null) - Number(tb === null);
+		return factor * (ta - tb);
+	});
 }
 
 // Late purchase orders, the longest overdue first
-export const latePurchaseOrders = (purchaseOrders: PurchaseOrder[]) =>
-	sortByExpectedArrival(purchaseOrders.filter((po) => po.late));
+export const latePurchaseOrders = (purchaseOrders: PurchaseOrder[], now: Date = new Date()) =>
+	sortByExpectedArrival(purchaseOrders.filter((po) => isLate(po, now)));

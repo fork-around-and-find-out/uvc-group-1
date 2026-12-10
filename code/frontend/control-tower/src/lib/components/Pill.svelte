@@ -14,20 +14,24 @@
 		'In customs': 'warning',
 		'Low stock': 'warning',
 		'Awaiting stock': 'warning',
-		Late: 'danger',
-		'In customs (Hong Kong)': 'warning',
-		'In customs (Netherlands)': 'warning',
-		'Received at warehouse': 'ok',
 		Delivered: 'ok',
 		Ready: 'ok',
 		OK: 'ok',
 		'In production': 'info',
 		Processing: 'info',
 		Shipped: 'info',
-		Ordered: 'info',
 		'In transit': 'info',
 		Scheduled: 'info',
-		B2B: 'info'
+		B2B: 'info',
+		// Order statuses from the control-tower-service
+		Late: 'danger',
+		// Purchase order statuses Hong Kong reports
+		Confirmed: 'info',
+		Preparing: 'info',
+		'Ready for pickup': 'ok',
+		'Not sent': 'warning',
+		Picking: 'info',
+		Printing: 'info'
 	};
 </script>
 

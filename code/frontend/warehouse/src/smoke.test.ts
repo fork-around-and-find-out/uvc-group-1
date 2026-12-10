@@ -1,4 +1,5 @@
-// Smoke tests: both pages render without crashing and show their tables, and the filters pick the right rows.
+// Smoke tests: both pages render without crashing and show their tables, the filters pick the right rows,
+// and the data is loaded from the warehouse-service (and the product names from the webshop) through the API gateway.
 import { createRawSnippet } from 'svelte';
 import { render } from 'svelte/server';
 import { describe, expect, it, vi } from 'vitest';
@@ -7,24 +8,85 @@ import { describe, expect, it, vi } from 'vitest';
 const page = vi.hoisted(() => ({ url: new URL('http://localhost/') }));
 vi.mock('$app/state', () => ({ page }));
 
-import { belowReorderPoint, orders, ordersWithStatus, stock, stockStatus } from '#lib/sampleData.ts';
+import { API_URL, type StockLevel, type WarehouseOrder, type WarehouseStatus } from '#lib/api.ts';
+import { belowReorderPoint, ordersWithStatus, stockStatus } from '#lib/warehouse.ts';
 import Layout from './routes/+layout.svelte';
 import Orders from './routes/+page.svelte';
+import { load as loadOrders, type OrdersData } from './routes/+page.ts';
 import Stock from './routes/stock/+page.svelte';
+import { load as loadStock, type StockData } from './routes/stock/+page.ts';
+
+// What the warehouse-service and the webshop-service send (their seed data)
+const statuses: WarehouseStatus[] = [
+	{ id: 1, label: 'Received', description: 'Order received', delay: 0 },
+	{ id: 2, label: 'Processing', description: 'Order is being processed', delay: 0 },
+	{ id: 3, label: 'Shipped', description: 'Order has been shipped', delay: 0 },
+	{ id: 4, label: 'Delayed', description: 'Order is delayed', delay: 2 }
+];
+const orders: WarehouseOrder[] = [
+	{ id: 1, parts: [{ id: 1, sku: '02-L-W-00', quantity: 20000 }], status: statuses[2] },
+	{ id: 2, parts: [{ id: 2, sku: '03-M-B-00', quantity: 1 }], status: statuses[1] },
+	{ id: 3, parts: [{ id: 3, sku: '01-S-P-00', quantity: 5 }], status: statuses[3] }
+];
+const stock: StockLevel[] = [
+	{ sku: '01-S-P-00', quantity: 25000, threshold: 10000 },
+	{ sku: '02-L-W-01', quantity: 0, threshold: 8216 },
+	{ sku: '03-M-B-01', quantity: 62, threshold: 3340 },
+	{ sku: 'NO-THRESHOLD', quantity: 4, threshold: null }
+];
+const products = [
+	{ sku: '02-L-W-00', title: 'Mug · Large · White' },
+	{ sku: '03-M-B-00', title: 'Shirt · Medium · Black' },
+	{ sku: '01-S-P-00', title: 'Teddy bear · Small · Pink' },
+	{ sku: '02-L-W-01', title: '"Best Boss" mug' }
+];
+
+type Answers = Record<string, { status?: number; data?: unknown }>;
+const everything: Answers = {
+	'/warehouse/orders': { data: orders },
+	'/warehouse/statuses': { data: statuses },
+	'/warehouse/stock': { data: stock },
+	'/webshop/products': { data: products }
+};
+
+// A fetch that answers like the API gateway, { meta, data }, for the given paths
+function fakeGateway(answers: Answers) {
+	return vi.fn(async (url: string | URL | Request) => {
+		const answer = answers[String(url).replace(API_URL, '')];
+		if (!answer) return new Response(JSON.stringify({ error: { code: 'NOT_FOUND' } }), { status: 404 });
+		return new Response(JSON.stringify({ meta: {}, data: answer.data }), { status: answer.status ?? 200 });
+	});
+}
+
+// Runs a page's load function against a fake gateway; the load functions only use the event's fetch
+const loadWith = <E, T>(load: (event: E) => Promise<T>, answers: Answers | ReturnType<typeof fakeGateway>) =>
+	load({ fetch: typeof answers === 'function' ? answers : fakeGateway(answers) } as unknown as E);
+
+const renderOrders = (data: OrdersData) => render(Orders, { props: { data } }).body;
+const renderStock = (data: StockData) => render(Stock, { props: { data } }).body;
 
 describe('Warehouse pages', () => {
-	it('renders the orders table with order numbers, SKUs, quantities and statuses', () => {
-		const html = render(Orders).body;
-		for (const heading of ['Order', 'SKU', 'Quantity', 'Status']) expect(html).toContain(heading);
-		for (const order of orders) expect(html).toContain(String(order.id));
+	it('renders the orders table with order numbers, SKUs, products, quantities and statuses', async () => {
+		const html = renderOrders(await loadWith(loadOrders, everything));
+		for (const heading of ['Order', 'SKU', 'Product', 'Quantity', 'Status']) expect(html).toContain(heading);
+		for (const order of orders) expect(html).toContain(order.parts[0].sku);
+		expect(html).toContain('20000');
+		expect(html).toContain('Mug · Large · White');
 		expect(html).toContain('Processing');
+		// A status with a delay shows it
+		expect(html).toContain('+2 days delay');
+		// One chip per status from the backend, with its count
+		expect(html).toContain('Shipped · 1');
+		expect(html).toContain('All · 3');
 	});
 
-	it('renders the stock table with the quantity in stock per SKU', () => {
-		const html = render(Stock).body;
+	it('renders the stock table with the quantity in stock per SKU', async () => {
+		const html = renderStock(await loadWith(loadStock, everything));
 		for (const item of stock) expect(html).toContain(item.sku);
 		expect(html).toContain('In stock');
 		expect(html).toContain('Out of stock');
+		expect(html).toContain('"Best Boss" mug');
+		expect(html).toContain('Below reorder point · 2');
 		// Review feedback: one stock quantity per SKU, no separate available and reserved stock
 		expect(html).not.toContain('Reserved');
 		expect(html).not.toContain('Available');
@@ -40,18 +102,82 @@ describe('Warehouse pages', () => {
 	});
 });
 
-describe('Filters', () => {
-	it('shows only the orders with the chosen status', () => {
-		expect(ordersWithStatus('All')).toHaveLength(orders.length);
-		const processing = ordersWithStatus('Processing');
-		expect(processing.length).toBeGreaterThan(0);
-		expect(processing.every((order) => order.status === 'Processing')).toBe(true);
+describe('Backend', () => {
+	it('asks the warehouse-service and the webshop through the API gateway', async () => {
+		const fetchFn = fakeGateway(everything);
+		await loadWith(loadOrders, fetchFn);
+		for (const path of ['/warehouse/orders', '/warehouse/statuses', '/webshop/products']) {
+			expect(fetchFn).toHaveBeenCalledWith(`${API_URL}${path}`);
+		}
 	});
 
-	it('gives the right stock status and lists the SKUs below their reorder point', () => {
-		expect(stockStatus({ sku: 'A', product: 'A', quantity: 0, threshold: 10 })).toBe('Out of stock');
-		expect(stockStatus({ sku: 'B', product: 'B', quantity: 5, threshold: 10 })).toBe('Low stock');
-		expect(stockStatus({ sku: 'C', product: 'C', quantity: 50, threshold: 10 })).toBe('OK');
-		expect(belowReorderPoint().map((item) => item.sku)).toEqual(['02 L W', '03 M W', '06 M B', '03 M P']);
+	it('opens the pages empty and says so when the warehouse can not be reached', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const down = { ...everything, '/warehouse/orders': { status: 502 }, '/warehouse/stock': { status: 502 } };
+
+		const ordersData = await loadWith(loadOrders, down);
+		expect(ordersData).toMatchObject({ orders: [], loadFailed: true });
+		expect(renderOrders(ordersData)).toContain('could not be reached');
+
+		const stockData = await loadWith(loadStock, down);
+		expect(stockData).toMatchObject({ stock: [], loadFailed: true });
+		expect(renderStock(stockData)).toContain('could not be reached');
+	});
+
+	it('still shows the orders and stock, without product names, when the webshop can not be reached', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const noWebshop = { ...everything, '/webshop/products': { status: 502 } };
+
+		const ordersData = await loadWith(loadOrders, noWebshop);
+		expect(ordersData.orders).toHaveLength(3);
+		expect(ordersData.orders.every((order) => order.product === null)).toBe(true);
+		expect(renderOrders(ordersData)).toContain('product names are not shown');
+
+		const stockData = await loadWith(loadStock, noWebshop);
+		expect(stockData.stock).toHaveLength(4);
+		expect(renderStock(stockData)).toContain('product names are not shown');
+	});
+});
+
+describe('Order parts', () => {
+	it('shows one row per part for an order with several products', async () => {
+		const twoParts: WarehouseOrder = {
+			id: 4,
+			parts: [
+				{ id: 4, sku: '02-L-W-00', quantity: 2 },
+				{ id: 5, sku: '03-M-B-00', quantity: 3 }
+			],
+			status: statuses[0]
+		};
+		const data = await loadWith(loadOrders, { ...everything, '/warehouse/orders': { data: [twoParts] } });
+		expect(data.orders.map((row) => [row.id, row.partId, row.sku, row.quantity])).toEqual([
+			[4, 4, '02-L-W-00', 2],
+			[4, 5, '03-M-B-00', 3]
+		]);
+		const html = renderOrders(data);
+		expect(html).toContain('Mug · Large · White');
+		expect(html).toContain('Shirt · Medium · Black');
+	});
+});
+
+describe('Filters', () => {
+	it('shows only the orders with the chosen status', async () => {
+		const { orders: rows } = await loadWith(loadOrders, everything);
+		expect(ordersWithStatus(rows, 'All')).toHaveLength(rows.length);
+		const processing = ordersWithStatus(rows, 'Processing');
+		expect(processing.map((order) => order.id)).toEqual([2]);
+	});
+
+	it('gives the right stock status and lists the SKUs below their reorder point', async () => {
+		const item = (quantity: number, threshold: number | null) => ({ sku: 'A', product: null, quantity, threshold });
+		expect(stockStatus(item(0, 10))).toBe('Out of stock');
+		expect(stockStatus(item(5, 10))).toBe('Low stock');
+		expect(stockStatus(item(50, 10))).toBe('OK');
+		// Without a reorder point it is only out of stock at 0
+		expect(stockStatus(item(4, null))).toBe('OK');
+		expect(stockStatus(item(0, null))).toBe('Out of stock');
+
+		const { stock: items } = await loadWith(loadStock, everything);
+		expect(belowReorderPoint(items).map((i) => i.sku)).toEqual(['02-L-W-01', '03-M-B-01']);
 	});
 });

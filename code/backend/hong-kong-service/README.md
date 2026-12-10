@@ -1,8 +1,8 @@
 # Hong Kong service
 
 Express + Prisma/SQLite foundation for the Hong Kong API data model. It includes
-database models for orders (the purchase orders from GIFTS-4-U), order statuses, and stock,
-plus validation schemas and sample seed data.
+database models for orders, order statuses, and stock, plus validation schemas
+and sample seed data.
 
 > Part of the GIFTS-4-U backend. Clients reach this service through the
 > [api-gateway-service](../api-gateway-service) under `/hong-kong`
@@ -21,8 +21,8 @@ npm run dev
 The service listens on port `4002` by default. Routes live in `src/routes/`, the
 database logic in `src/services/`, and both are registered in `src/server.ts`.
 
-Run `npm run build` for a production build. `npm test` runs the unit tests (no database
-needed). With the service running and the database seeded, `npm run test:api` checks every route.
+Run `npm run build` for a production build. With the service running and the database
+seeded, `npm run test:api` checks every route. `npm test` checks the expected arrival calculation.
 
 ## API
 
@@ -33,19 +33,19 @@ List routes accept `?limit=` (at most 100) and `?offset=`.
 | Method | Route | Description |
 | --- | --- | --- |
 | GET | `/health` | Service health check |
-| GET | `/orders` | All purchase orders with their latest status and `late` flag |
-| GET | `/orders/:id` | One purchase order with its latest status and `late` flag |
-| POST | `/orders` | Create a purchase order: `{ "gfuOrderId": 100010, "sku": "HK-ITEM-001", "quantity": 200, "expectedArrival": "2026-12-24", "statusId": 1 }` |
+| GET | `/orders` | All orders with their status |
+| GET | `/orders/:id` | One order with its status |
+| POST | `/orders` | Create an order: `{ "gfuOrderId": 100004, "sku": "02-L-W-00", "quantity": 3, "statusId": 1, "requestedDate": "2026-12-10T12:00:00Z" }` (the SKU must exist in stock) |
 | POST | `/orders/:id/status` | Change an order's status: `{ "statusId": 3 }` |
-| GET | `/statuses` | All order statuses |
+| POST | `/orders/:id/delay` | Report a delay: `{ "days": 3 }`. The days are added to the delay already reported and the expected arrival is calculated again |
+| POST | `/orders/:id/exceptions` | Report an exception: `{ "type": "Incident", "description": "Fire in the factory", "delayDays": 5 }`. The type must be `Out of stock`, `Unable to fulfil` or `Incident`; the delay is added to the order like a reported delay |
+| GET | `/statuses` | All order statuses: Confirmed, Preparing and Ready for pickup |
 | GET | `/stock` | All stock items |
-| GET | `/stock/:sku` | One stock item, e.g. `/stock/HK-ITEM-001` |
-
-Each order has `gfuOrderId` (the purchase order number), `sku`, `quantity`, `expectedArrival`
-(midnight UTC of that day), `statusId` and `status`. `late` is not stored but worked out on every
-read: it is `true` when the expected arrival date (in CET) has passed and the status is not one
-with `received: true` (`Received at warehouse`). The statuses are the ones from FR14: Ordered,
-Shipped, In customs (Hong Kong), In customs (Netherlands) and Received at warehouse.
+| GET | `/stock/:sku` | One stock item, e.g. `/stock/02-L-W-00` |
 
 Errors: `400` for invalid input, `404` for an unknown order, status or SKU, and `409`
 when an order with the same `gfuOrderId` already exists.
+
+Every order has an `expectedArrival` in CET: the requested date + 14 days shipping + 1 day turnaround + the reported `delayDays`.
+
+Every time an order is created, its status changes or a delay is reported, Hong Kong sends the status and the expected arrival with the time in CET to the Control Tower (`CONTROL_TOWER_SERVICE_URL`, default `http://localhost:4000`) and to DHL (`DHL_SERVICE_URL`, default `http://localhost:4004`). Every exception is sent to both too, with its CET time and the new expected arrival.

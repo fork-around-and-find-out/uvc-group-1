@@ -7,27 +7,15 @@ const adapter = new PrismaBetterSqlite3({
 });
 const prisma = new PrismaClient({ adapter });
 
-// Midnight UTC of the day `days` from today, the way expected arrival dates are stored
-function daysFromNow(days: number) {
-  const date = new Date();
-  date.setUTCHours(0, 0, 0, 0);
-  date.setUTCDate(date.getUTCDate() + days);
-  return date;
-}
-
 async function main() {
   console.log('Starting Hong Kong service database seed...');
 
-  // The purchase order statuses from FR14. Upserted from the last id to the first: older databases
-  // had 'Shipped' as id 3, so id 3 has to be renamed before id 2 can take that label
   const statuses = [
-    { id: 1, label: 'Ordered', description: 'Purchase order sent to Hong Kong Novelty Goods', delay: 0, received: false },
-    { id: 2, label: 'Shipped', description: 'Shipped from Hong Kong', delay: 0, received: false },
-    { id: 3, label: 'In customs (Hong Kong)', description: 'Waiting for customs clearance in Hong Kong', delay: 0, received: false },
-    { id: 4, label: 'In customs (Netherlands)', description: 'Waiting for customs clearance in the Netherlands', delay: 0, received: false },
-    { id: 5, label: 'Received at warehouse', description: 'Received at the warehouse in Middelburg', delay: 0, received: true },
+    { id: 1, label: 'Confirmed', description: 'Hong Kong has confirmed the purchase order', delay: 0 },
+    { id: 2, label: 'Preparing', description: 'The goods are being prepared', delay: 0 },
+    { id: 3, label: 'Ready for pickup', description: 'The goods are ready for DHL to pick up', delay: 0 },
   ];
-  for (const status of [...statuses].reverse()) {
+  for (const status of statuses) {
     await prisma.orderStatus.upsert({
       where: { id: status.id },
       update: status,
@@ -35,38 +23,47 @@ async function main() {
     });
   }
 
-  // Expected arrival dates relative to today, so there is always one late order to show:
-  // 100002 is late (date passed, not received), 100003 is not (date passed, but received)
-  const purchaseOrder = (gfuOrderId: number, sku: string, quantity: number, statusId: number, daysFromToday: number) => ({
-    gfuOrderId,
-    sku,
-    quantity,
-    statusId,
-    expectedArrival: daysFromNow(daysFromToday),
-  });
-  const orders = [
-    purchaseOrder(100001, 'HK-ITEM-001', 200, 2, 5),
-    purchaseOrder(100002, 'HK-ITEM-002', 150, 1, -3),
-    purchaseOrder(100003, 'HK-ITEM-001', 100, 5, -6),
-    purchaseOrder(100004, 'HK-ITEM-002', 240, 4, 1),
-  ];
-  for (const order of orders) {
-    await prisma.order.upsert({
-      where: { gfuOrderId: order.gfuOrderId },
-      update: order,
-      create: order,
-    });
-  }
-
+  // Stock must exist before orders, since orders reference a stock SKU.
+  // The SKUs are the webshop's (and the warehouse's), so the frontend can look up the product names.
   const stockItems = [
-    { sku: 'HK-ITEM-001', quantity: 25 },
-    { sku: 'HK-ITEM-002', quantity: 12 },
+    { sku: '01-S-P-00', quantity: 40000 },
+    { sku: '01-S-P-01', quantity: 15000 },
+    { sku: '02-L-B-00', quantity: 30000 },
+    { sku: '02-L-W-00', quantity: 60000 },
+    { sku: '02-L-W-01', quantity: 20000 },
+    { sku: '03-L-W-00', quantity: 25000 },
+    { sku: '03-M-B-00', quantity: 45000 },
+    { sku: '03-M-B-01', quantity: 10000 },
+    { sku: '03-M-P-00', quantity: 18000 },
+    { sku: '03-M-W-00', quantity: 35000 },
+    { sku: '06-M-B-00', quantity: 22000 },
+    { sku: '06-M-W-00', quantity: 16000 },
   ];
   for (const item of stockItems) {
     await prisma.stock.upsert({
       where: { sku: item.sku },
       update: { quantity: item.quantity },
       create: item,
+    });
+  }
+
+  // Expected arrival = today + 14 days + 1 day turnaround, in CET (the sample orders have no delay)
+  const arrival = new Date();
+  arrival.setUTCDate(arrival.getUTCDate() + 15);
+  const dutchTime = arrival.toLocaleString('sv-SE', { timeZone: 'Europe/Amsterdam', timeZoneName: 'longOffset' });
+  const expectedArrival = dutchTime.replace(' ', 'T').replace(' GMT', '');
+
+  const orders = [
+    { gfuOrderId: 100001, sku: '02-L-W-01', quantity: 8216, statusId: 1, expectedArrival: expectedArrival },
+    { gfuOrderId: 100002, sku: '06-M-W-00', quantity: 7140, statusId: 2, expectedArrival: expectedArrival },
+    { gfuOrderId: 100003, sku: '03-M-B-01', quantity: 3340, statusId: 3, expectedArrival: expectedArrival },
+  ];
+  for (const order of orders) {
+    const { gfuOrderId, ...data } = order;
+    await prisma.order.upsert({
+      where: { gfuOrderId },
+      update: data,
+      create: order,
     });
   }
 

@@ -286,6 +286,17 @@ const tests = [
       && typeof dataOf(res).orderParts[0].product?.title === 'string',
   },
   {
+    name: 'An order shows its production orders at PRINTZ', expect: 200,
+    fn: () => request('GET', '/orders/1'),
+    check: (res) => {
+      const order = res.data?.data;
+      if (!order || !('productionOrders' in order)) return false;
+      if (order.productionOrders === null) return true;
+      return order.productionOrders.length > 0
+        && order.productionOrders.every((p) => p.gfuOrderId === order.id && typeof p.sku === 'string' && p.status?.label);
+    },
+  },
+  {
     name: 'Unknown order', expect: 404,
     fn: () => request('GET', '/orders/999999'),
     check: isError('NOT_FOUND'),

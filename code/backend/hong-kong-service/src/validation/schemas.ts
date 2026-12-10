@@ -13,13 +13,18 @@ export const paginationQuerySchema = z.object({
   offset: z.coerce.number().int().min(0, 'Offset cannot be negative').default(0),
 });
 
+export const orderFilterQuerySchema = z.object({
+  gfuOrderId: idSchema('GFU order id').optional(),
+});
+
 // Order validation schemas
 export const createOrderInputSchema = z.object({
   gfuOrderId: z.number().int().min(1, "GFU order id is mandatory"),
   sku: z.string().trim().min(1, "SKU is mandatory"),
   quantity: z.number().int().min(1, "Quantity must be at least 1"),
-  // A calendar day, e.g. "2026-12-24"; stored as midnight UTC of that day
-  expectedArrival: z.string().date("Expected arrival must be a date like 2026-12-24").transform((day) => new Date(day)),
+  requestedDate: z.string().refine((val) => !isNaN(Date.parse(val)), {
+    message: "Invalid date format for requested date"
+  }),
   statusId: z.number().int().min(1, "Selecting a status is mandatory"),
 });
 
@@ -28,19 +33,33 @@ export const updateOrderInputSchema = z.object({
   statusId: z.number().int().min(1, "Selecting a status is mandatory"),
 });
 
+// Hong Kong reports a delay on an order, POST /orders/:id/delay
+export const orderDelayInputSchema = z.object({
+  days: z.number().int().min(1, "Delay must be at least 1 day"),
+});
+
+const EXCEPTION_TYPES = ['Out of stock', 'Unable to fulfil', 'Incident'];
+
+// Hong Kong reports an exception on an order, POST /orders/:id/exceptions
+export const orderExceptionInputSchema = z.object({
+  type: z.string().refine((value) => EXCEPTION_TYPES.includes(value), {
+    message: "Type must be Out of stock, Unable to fulfil or Incident"
+  }),
+  description: z.string().trim().min(1, "Description is mandatory"),
+  delayDays: z.number().int().min(0, "Delay cannot be negative"),
+});
+
 // Order status validation schemas
 export const createOrderStatusInputSchema = z.object({
   label: z.string().trim().min(1, "Label is mandatory"),
   description: z.string().trim().min(1, "Description is mandatory"),
   delay: z.number().int().min(0, "Delay cannot be negative"),
-  received: z.boolean().default(false),
 });
 
 export const updateOrderStatusInputSchema = z.object({
   label: z.string().trim().min(1).optional(),
   description: z.string().trim().min(1).optional(),
   delay: z.number().int().min(0).optional(),
-  received: z.boolean().optional(),
 });
 
 // Stock validation schemas
@@ -61,3 +80,5 @@ export type UpdateOrderStatusInput = z.infer<typeof updateOrderStatusInputSchema
 export type CreateStockInput = z.infer<typeof createStockInputSchema>;
 export type UpdateStockInput = z.infer<typeof updateStockInputSchema>;
 export type PaginationQuery = z.infer<typeof paginationQuerySchema>;
+export type OrderFilterQuery = z.infer<typeof orderFilterQuerySchema>;
+export type OrderExceptionInput = z.infer<typeof orderExceptionInputSchema>;

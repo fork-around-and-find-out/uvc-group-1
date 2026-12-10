@@ -1,10 +1,16 @@
 <script lang="ts">
-	import { cart, cartTotalCents, emptyCart } from '#lib/cart.svelte.ts';
-	import { DELIVERY_CENTS, formatPrice, paymentMethods } from '#lib/sampleData.ts';
+	import DeliveryTime from '#lib/components/DeliveryTime.svelte';
+	import { cart, cartQuantityOf, cartTotalCents, changeQuantity, emptyCart } from '#lib/cart.svelte.ts';
+	import { DELIVERY_CENTS, MAX_QUANTITY, formatPrice, paymentMethods } from '#lib/sampleData.ts';
+
+	let { data } = $props();
 
 	const countries = ['Netherlands', 'Belgium', 'Germany', 'France', 'United Kingdom'];
 
 	let subtotal = $derived(cartTotalCents());
+
+	// How many of a product the warehouse has (asked when the page opened); null when it didn't answer
+	const inStock = (sku: string) => (data.stockOf ? data.stockOf(sku) : null);
 
 	// There is no backend yet, so placing an order only empties the cart and says thank you.
 	// The browser only submits the form once every required field is filled in.
@@ -78,10 +84,30 @@
 
 			<div class="card">
 				<h2>Order summary</h2>
+				<!-- Each product with its quantity and estimated delivery; changing the quantity updates both straight away -->
 				{#each cart as item, index (index)}
-					<div class="row">
-						<span>{item.quantity} × {item.product.title}</span>
-						<span>{formatPrice(item.product.priceCents * item.quantity)}</span>
+					<div class="order-line">
+						<div class="row">
+							<span>
+								{item.product.title}
+								{#if item.text}
+									<span class="muted">· “{item.text}” in {item.textColour.toLowerCase()}</span>
+								{/if}
+							</span>
+							<span>{formatPrice(item.product.priceCents * item.quantity)}</span>
+						</div>
+						<label class="quantity">
+							Quantity
+							<input
+								type="number"
+								value={item.quantity}
+								min="1"
+								max={MAX_QUANTITY}
+								required
+								oninput={(event) => changeQuantity(index, event.currentTarget.valueAsNumber)}
+							/>
+						</label>
+						<DeliveryTime ordered={cartQuantityOf(item.product.sku)} inStock={inStock(item.product.sku)} />
 					</div>
 				{/each}
 				<div class="row"><span>Standard delivery</span><span>{formatPrice(DELIVERY_CENTS)}</span></div>

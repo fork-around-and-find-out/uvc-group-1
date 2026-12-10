@@ -7,6 +7,7 @@ vi.mock('$app/state', () => ({ page }));
 
 import {
 	PURCHASE_ORDERS_URL,
+	isLate,
 	latePurchaseOrders,
 	loadPurchaseOrders,
 	sortByExpectedArrival
@@ -32,14 +33,15 @@ const rowOf = (html: string, poNumber: string) => {
 const fakeFetch = (status: number, body: unknown) =>
 	vi.fn(async () => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }));
 
-describe('The section receives its data from the Hong Kong service API', () => {
-	it('loads the purchase orders from /hong-kong/orders on the gateway', async () => {
+// Hong Kong reports every status and expected arrival to the Control Tower, which the section reads
+describe('The section receives the data Hong Kong reports, through the API gateway', () => {
+	it('loads the purchase orders from /control-tower/purchase-orders on the gateway', async () => {
 		const fetch = fakeFetch(200, { meta: {}, data: purchaseOrders });
 
 		const result = await loadPurchaseOrders(fetch);
 
 		expect(fetch).toHaveBeenCalledWith(PURCHASE_ORDERS_URL);
-		expect(PURCHASE_ORDERS_URL).toMatch(/\/hong-kong\/orders$/);
+		expect(PURCHASE_ORDERS_URL).toMatch(/\/control-tower\/purchase-orders$/);
 		expect(result).toEqual({ purchaseOrders, error: null });
 	});
 
@@ -66,7 +68,7 @@ describe('The section receives its data from the Hong Kong service API', () => {
 
 	it('shows an error when the gateway cannot be reached at all', async () => {
 		const result = await loadPurchaseOrders(vi.fn(async () => Promise.reject(new TypeError('Failed to fetch'))));
-		expect(result).toEqual({ purchaseOrders: [], error: 'The Hong Kong service could not be reached.' });
+		expect(result).toEqual({ purchaseOrders: [], error: 'The Control Tower could not be reached.' });
 	});
 });
 
@@ -78,10 +80,20 @@ describe('Each purchase order shows its number, SKU, quantity, status and expect
 		}
 
 		const row = rowOf(html, 'PO-100001');
-		expect(row).toContain('HK-ITEM-001');
+		expect(row).toContain('02-L-W-01');
 		expect(row).toContain('200');
-		expect(row).toContain('Shipped');
-		expect(row).toContain('14 Dec 2026');
+		expect(row).toContain('Preparing');
+		expect(row).toContain('14 Jan 2099');
+	});
+
+	it('shows a purchase order Hong Kong has not reported on yet, without an expected arrival, last', () => {
+		const notSent = { id: 100005, sku: '03-M-W-00', quantity: 10, sent: false, status: null, expectedArrival: null };
+		const html = renderHongKong({ purchaseOrders: [notSent, ...purchaseOrders], error: null });
+		const row = rowOf(html, 'PO-100005');
+		expect(row).toContain('Not sent');
+		expect(row).toContain('–');
+		expect(row).not.toContain('Late');
+		expect(html.indexOf('PO-100005')).toBeGreaterThan(html.indexOf('PO-100001'));
 	});
 });
 
@@ -89,11 +101,12 @@ describe('The Control Tower shows the latest status of each purchase order', () 
 	it('shows the status the API returns for each purchase order', () => {
 		const html = renderHongKong(loaded);
 		for (const po of purchaseOrders) {
-			expect(rowOf(html, `PO-${po.gfuOrderId}`)).toContain(po.status.label);
+			expect(rowOf(html, `PO-${po.id}`)).toContain(po.status);
 		}
 	});
 });
 
+// Late: the expected arrival has passed and Hong Kong hasn't reached its last status, Ready for pickup
 describe('A purchase order past its expected arrival date without being received is flagged "late"', () => {
 	it('highlights a late purchase order and labels it "Late"', () => {
 		const row = rowOf(renderHongKong(loaded), 'PO-100002');
@@ -101,9 +114,9 @@ describe('A purchase order past its expected arrival date without being received
 		expect(row).toContain('Late');
 	});
 
-	it('does not flag a purchase order that was already received', () => {
+	it('does not flag a purchase order Hong Kong has ready for pickup', () => {
 		const row = rowOf(renderHongKong(loaded), 'PO-100003');
-		expect(row).toContain('Received at warehouse');
+		expect(row).toContain('Ready for pickup');
 		expect(row).not.toContain('late');
 		expect(row).not.toContain('Late');
 	});
@@ -127,20 +140,20 @@ describe('A late purchase order is shown on the dashboard and in the Hong Kong s
 	});
 
 	it('says so on the dashboard when no purchase order is late', () => {
-		const html = renderDashboard({ purchaseOrders: purchaseOrders.filter((po) => !po.late), error: null });
+		const html = renderDashboard({ purchaseOrders: purchaseOrders.filter((po) => !isLate(po)), error: null });
 		expect(html).toContain('No late purchase orders.');
 	});
 
 	it('picks the late purchase orders, the longest overdue first', () => {
-		const second = { ...purchaseOrders[0], id: 9, gfuOrderId: 100009, expectedArrival: '2026-12-01T00:00:00.000Z', late: true };
-		expect(latePurchaseOrders([...purchaseOrders, second]).map((po) => po.gfuOrderId)).toEqual([100009, 100002]);
+		const second = { ...purchaseOrders[1], id: 100009, expectedArrival: '2019-06-01T13:00:00+02:00' };
+		expect(latePurchaseOrders([...purchaseOrders, second]).map((po) => po.id)).toEqual([100009, 100002]);
 	});
 });
 
 describe('I can sort by expected arrival date', () => {
 	it('sorts earliest first or latest first', () => {
 		const numbers = (direction: 'asc' | 'desc') =>
-			sortByExpectedArrival(purchaseOrders, direction).map((po) => po.gfuOrderId);
+			sortByExpectedArrival(purchaseOrders, direction).map((po) => po.id);
 		expect(numbers('asc')).toEqual([100003, 100002, 100004, 100001]);
 		expect(numbers('desc')).toEqual([100001, 100004, 100002, 100003]);
 	});

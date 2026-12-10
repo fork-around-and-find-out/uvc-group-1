@@ -28,8 +28,11 @@ export const updateControlTowerStaffInputSchema = z.object({
 
 // Order validation schemas
 export const createOrderInputSchema = z.object({
+  // The webshop sends its own order id, so the order has the same id in every service
+  id: z.number().int().min(1, "Order id must be a positive whole number").optional(),
   customer: z.number().int().min(1, "Customer ID is mandatory"),
-  currentOwner: z.number().int().min(1, "Current owner is mandatory"),
+  // Without a currentOwner the order starts at the Webshop
+  currentOwner: z.number().int().min(1, "Current owner must be a positive whole number").optional(),
   status: z.string().trim().min(1, "Status is mandatory"),
   estimatedDeliveryTime: z.string().refine((val) => !isNaN(Date.parse(val)), {
     message: "Invalid date format for estimated delivery time"
@@ -56,16 +59,21 @@ export const updateTaskInputSchema = z.object({
 });
 
 // Status Change validation schemas
+// author is the sending organization's name, exactly as stored in the control tower (e.g. "DHL")
 export const createStatusChangeInputSchema = z.object({
   orderId: z.number().int().min(1, "Selecting an Order is mandatory"),
-  author: z.number().int().min(1, "Selecting an author organization is mandatory"),
+  author: z.string({
+    required_error: "Author organization name is mandatory",
+    invalid_type_error: "Author must be an organization name",
+  }).trim().min(1, "Author organization name is mandatory"),
   lastStatus: z.string().trim().min(1, "Last status is mandatory"),
   newStatus: z.string().trim().min(1, "New status is mandatory"),
+  delayDays: z.number().int().min(0, "Delay cannot be negative").optional(),
 });
 
 export const updateStatusChangeInputSchema = z.object({
   orderId: z.number().int().min(1).optional(),
-  author: z.number().int().min(1).optional(),
+  author: z.string({ invalid_type_error: "Author must be an organization name" }).trim().min(1).optional(),
   lastStatus: z.string().trim().min(1).optional(),
   newStatus: z.string().trim().min(1).optional(),
 });
@@ -77,6 +85,42 @@ export const createOrganizationInputSchema = z.object({
 
 export const updateOrganizationInputSchema = z.object({
   name: z.string().trim().min(1).optional(),
+});
+
+// Purchase order validation schema
+export const createPurchaseOrderInputSchema = z.object({
+  sku: z.string().trim().min(1, "SKU is mandatory"),
+  quantity: z.number().int().min(1, "Quantity must be at least 1"),
+});
+
+// The only statuses a purchase order can have at Hong Kong
+const PURCHASE_ORDER_STATUSES = ['Confirmed', 'Preparing', 'Ready for pickup'];
+
+export const purchaseOrderStatusInputSchema = z.object({
+  status: z.string().refine((value) => PURCHASE_ORDER_STATUSES.includes(value), {
+    message: "Status must be Confirmed, Preparing or Ready for pickup"
+  }),
+  changedAt: z.string().refine((val) => !isNaN(Date.parse(val)), {
+    message: "Invalid date format for changed at"
+  }),
+  // Hong Kong's expected arrival; null for orders Hong Kong had before it started calculating it
+  expectedArrival: z.string().nullable(),
+});
+
+const EXCEPTION_TYPES = ['Out of stock', 'Unable to fulfil', 'Incident'];
+
+// Hong Kong reports an exception on a purchase order, POST /purchase-orders/:id/exceptions
+export const purchaseOrderExceptionInputSchema = z.object({
+  type: z.string().refine((value) => EXCEPTION_TYPES.includes(value), {
+    message: "Type must be Out of stock, Unable to fulfil or Incident"
+  }),
+  description: z.string().trim().min(1, "Description is mandatory"),
+  delayDays: z.number().int().min(0, "Delay cannot be negative"),
+  reportedAt: z.string().refine((val) => !isNaN(Date.parse(val)), {
+    message: "Invalid date format for reported at"
+  }),
+  // The expected arrival with this delay included
+  expectedArrival: z.string().nullable(),
 });
 
 
@@ -92,3 +136,6 @@ export type UpdateStatusChangeInput = z.infer<typeof updateStatusChangeInputSche
 export type CreateOrganizationInput = z.infer<typeof createOrganizationInputSchema>;
 export type UpdateOrganizationInput = z.infer<typeof updateOrganizationInputSchema>;
 export type PaginationQuery = z.infer<typeof paginationQuerySchema>;
+export type CreatePurchaseOrderInput = z.infer<typeof createPurchaseOrderInputSchema>;
+export type PurchaseOrderStatusInput = z.infer<typeof purchaseOrderStatusInputSchema>;
+export type PurchaseOrderExceptionInput = z.infer<typeof purchaseOrderExceptionInputSchema>;

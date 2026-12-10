@@ -3,18 +3,19 @@
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Pill from '#lib/components/Pill.svelte';
 	import Problems from '#lib/components/Problems.svelte';
-	import { formatDate, partners } from '#lib/sampleData.ts';
-	import { arrivalDay, poNumber, sortByExpectedArrival, type SortDirection } from '#lib/purchaseOrders.ts';
+	import { formatDay } from '#lib/controlTower.svelte.ts';
+	import { partners } from '#lib/sampleData.ts';
+	import { isLate, poNumber, sortByExpectedArrival, statusOf, type SortDirection } from '#lib/purchaseOrders.ts';
 	import type { PageProps } from './$types';
 
-	// What matters about Hong Kong is what it sends us: the purchase orders, from the Hong Kong service.
+	// What matters about Hong Kong is what it sends us: the purchase orders, with what Hong Kong reported on them.
 	// Stock levels are on the Stock page.
 	let { data }: PageProps = $props();
 
 	// Earliest arrival first; the Expected arrival header switches the direction
 	let direction: SortDirection = $state('asc');
 	let purchaseOrders = $derived(sortByExpectedArrival(data.purchaseOrders, direction));
-	let lateCount = $derived(data.purchaseOrders.filter((po) => po.late).length);
+	let lateCount = $derived(data.purchaseOrders.filter((po) => isLate(po)).length);
 
 	const toggleSort = () => (direction = direction === 'asc' ? 'desc' : 'asc');
 </script>
@@ -50,17 +51,17 @@
 				</thead>
 				<tbody>
 					{#each purchaseOrders as po (po.id)}
-						<tr class:late={po.late}>
+						<tr class:late={isLate(po)}>
 							<td>{poNumber(po)}</td>
 							<td>{po.sku}</td>
 							<td>{po.quantity}</td>
 							<td>
-								<Pill text={po.status.label} />
-								{#if po.late}
+								<Pill text={statusOf(po)} />
+								{#if isLate(po)}
 									<Pill text="Late" />
 								{/if}
 							</td>
-							<td>{formatDate(arrivalDay(po))}</td>
+							<td>{po.expectedArrival ? formatDay(po.expectedArrival) : '–'}</td>
 						</tr>
 					{:else}
 						<tr><td colspan="5" class="empty">No purchase orders.</td></tr>

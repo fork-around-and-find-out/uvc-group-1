@@ -20,11 +20,25 @@ model OrderStatus {
 }
 
 model Order {
+  // The id is the GFU (webshop) order id, so it is the same across services
   id       Int         @id @default(autoincrement())
   statusId Int         @map("status_id")
   status   OrderStatus @relation(fields: [statusId], references: [id])
+  // One part per product in the webshop order
+  parts    OrderPart[]
 
   @@map("orders")
+}
+
+model OrderPart {
+  // The id is the webshop's order part id
+  id       Int    @id
+  orderId  Int    @map("order_id")
+  order    Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  sku      String
+  quantity Int
+
+  @@map("order_parts")
 }
 
 model Stock {

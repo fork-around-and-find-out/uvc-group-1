@@ -248,9 +248,9 @@ List endpoints marked *paged* accept `?limit=` and `?offset=`. Dates are sent as
 | GET | `/products/:sku` | One product; `?quantity=` (default 1) gives the delivery time for that many |
 | POST | `/products` | Add a product; the title is at most 50 characters (NFR9) and the summary at most 100 (NFR10) |
 | PATCH | `/products/:sku` | Change a product's title, summary, price, image or `customizable`; the SKU stays |
-| GET | `/orders` | All orders with customer and status, *paged* |
-| GET | `/orders/:id` | One order with its customer, status, and parts with product, text, image and reports (FR20) |
-| POST | `/orders` | Place an order; without `estimatedDelivery` it gets the standard delivery time |
+| GET | `/orders` | All orders with customer, status and parts (SKU, quantity, product), *paged*; the Control Tower shows these |
+| GET | `/orders/:id` | One order with its customer, status, and parts with product, text, image and reports (FR20), plus its `productionOrders` at PRINTZ with SKU and current status (US-012; `null` when PRINTZ can't be reached) |
+| POST | `/orders` | Place an order; without `estimatedDelivery` it gets the standard delivery time; the new order is also sent to the Control Tower |
 | PATCH | `/orders/:id` | Update an order; moving `estimatedDelivery` later needs a `delayReason` and emails the customer (FR21) |
 | POST | `/orders/:id/confirm-receipt` | Confirm a shipped order arrived correctly (FR25) |
 | POST | `/orders/:id/return` | Return a delivered order, in full or `parts` of it (FR28) |
@@ -571,6 +571,8 @@ These are optional and not in `.env.example`:
 | Variable | Default | Used for |
 | --- | --- | --- |
 | `WAREHOUSE_SERVICE_URL` | `http://localhost:4003` | Where stock levels are read (`GET /stock/:sku`). In Docker Compose use the service name, e.g. `http://warehouse-service:4003` |
+| `PRINTZ_SERVICE_URL` | `http://localhost:4005` | Where an order's production orders are read (`GET /orders?gfuOrderId=`). In Docker Compose: `http://printz-service:4005` |
+| `CONTROL_TOWER_SERVICE_URL` | `http://localhost:4000` | Where new orders are sent (`POST /orders`). In Docker Compose: `http://control-tower-service:4000` |
 | `SUPPLIER_DELAY_DAYS` | `0` | Days Hong Kong is running late, added to the restocking time |
 | `STAFF_EMAIL` | `hello@gifts-4-u.com` | Where alerts about reports on B2B orders go |
 

@@ -3,7 +3,6 @@ export interface OrderStatus {
   label: string;
   description: string;
   delay: number;
-  received: boolean;
 }
 
 export interface Order {
@@ -11,10 +10,8 @@ export interface Order {
   gfuOrderId: number;
   sku: string;
   quantity: number;
-  expectedArrival: Date;
+  requestedDate: Date;
   statusId: number;
-  // Not stored: worked out on every read (see src/lib/late.ts)
-  late: boolean;
 }
 
 export interface Stock {

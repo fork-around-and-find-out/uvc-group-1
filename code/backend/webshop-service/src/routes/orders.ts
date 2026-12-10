@@ -22,7 +22,7 @@ ordersRouter.get('/', asyncHandler(async (req, res) => {
 // GET /orders/:id
 ordersRouter.get('/:id', asyncHandler(async (req, res) => {
   const id = idSchema('Order id').parse(req.params.id);
-  const order = await orderService.getById(id);
+  const order = await orderService.getWithProductionOrders(id);
   sendData(req, res, order);
 }));
 

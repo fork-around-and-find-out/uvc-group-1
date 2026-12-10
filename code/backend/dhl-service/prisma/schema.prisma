@@ -19,7 +19,9 @@ model Order {
   heightMillimeters      Int @map("height_millimeters")
   widthMillimeters       Int @map("width_millimeters")
   depthMillimeters       Int @map("depth_millimeters")
-  orderStatus            Status  @relation(fields: [statusId], references: [id])
+  // Handle with care; shown as a tag in the DHL portal
+  fragile                Boolean @default(false)
+  orderStatus           Status  @relation(fields: [statusId], references: [id])
 
   @@map("orders")
 }
@@ -32,4 +34,33 @@ model Status {
   orders      Order[]
 
   @@map("statuses")
+}
+
+// The status updates Hong Kong sends about its purchase orders, so DHL knows when to pick up
+model PurchaseOrderUpdate {
+  id         Int    @id @default(autoincrement())
+  // The GIFTS-4-U restock order number
+  gfuOrderId Int    @map("gfu_order_id")
+  status     String
+  // As Hong Kong sent it, in CET
+  changedAt  String @map("changed_at")
+  // As Hong Kong calculated it, in CET, e.g. "2026-12-25T13:00:00+01:00"
+  expectedArrival String? @map("expected_arrival")
+  @@map("purchase_order_updates")
+}
+
+// A problem Hong Kong reported on a purchase order DHL will pick up
+model PurchaseOrderException {
+  id              Int     @id @default(autoincrement())
+  // The GIFTS-4-U restock order number
+  gfuOrderId      Int     @map("gfu_order_id")
+  // Out of stock, Unable to fulfil or Incident
+  type            String
+  description     String
+  delayDays       Int     @map("delay_days")
+  // As Hong Kong sent it, in CET
+  reportedAt      String  @map("reported_at")
+  // The expected arrival with this delay included
+  expectedArrival String? @map("expected_arrival")
+  @@map("purchase_order_exceptions")
 }

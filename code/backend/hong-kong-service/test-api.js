@@ -36,24 +36,16 @@ async function main() {
   const orders = await get('/orders');
   check('List orders', orders.status === 200 && Array.isArray(orders.body.data), orders);
 
-  // US-017: every purchase order has its number, SKU, quantity, latest status, expected arrival and late flag
-  const hasPurchaseOrderFields = (po) =>
-    Number.isInteger(po.gfuOrderId) &&
-    typeof po.sku === 'string' &&
-    Number.isInteger(po.quantity) &&
-    typeof po.status?.label === 'string' &&
-    !Number.isNaN(Date.parse(po.expectedArrival)) &&
-    typeof po.late === 'boolean';
-  check('Orders have number, SKU, quantity, status, expected arrival and late flag',
-    orders.body.data.length > 0 && orders.body.data.every(hasPurchaseOrderFields), orders);
+  const gfuOrderId = orders.body.data[0].gfuOrderId;
+  const filtered = await get('/orders?gfuOrderId=' + gfuOrderId);
+  check('Filter on a GFU order', filtered.status === 200 && filtered.body.data.length === 1 && filtered.body.data[0].gfuOrderId === gfuOrderId, filtered);
 
-  // The seed has 100002 past its date and not received, and 100003 past its date but received
-  const byNumber = (gfuOrderId) => orders.body.data.find((po) => po.gfuOrderId === gfuOrderId);
-  check('Order past its expected arrival and not received is late', byNumber(100002)?.late === true, byNumber(100002));
-  check('Order past its expected arrival but received is not late', byNumber(100003)?.late === false, byNumber(100003));
+  const badFilter = await get('/orders?gfuOrderId=abc');
+  check('Invalid GFU order filter returns 400', badFilter.status === 400, badFilter);
 
   const order = await get('/orders/1');
-  check('Get order 1', order.status === 200 && order.body.data.status && typeof order.body.data.late === 'boolean', order);
+  check('Get order 1', order.status === 200 && order.body.data.status, order);
+  check('Order has an expected arrival', typeof order.body.data.expectedArrival === 'string', order);
 
   const unknownOrder = await get('/orders/999999');
   check('Unknown order returns 404', unknownOrder.status === 404, unknownOrder);
@@ -66,14 +58,40 @@ async function main() {
   const invalidStatus = await post('/orders/1/status', { statusId: 0 });
   check('Invalid status id returns 400', invalidStatus.status === 400, invalidStatus);
 
+  const invalidDelay = await post('/orders/1/delay', { days: 0 });
+  check('Delay of 0 days returns 400', invalidDelay.status === 400, invalidDelay);
+
+  const unknownDelay = await post('/orders/999999/delay', { days: 1 });
+  check('Delay on an unknown order returns 404', unknownDelay.status === 404, unknownDelay);
+
+  // 0 days, so the order's expected arrival stays the same
+  const exception = await post('/orders/1/exceptions', { type: 'Incident', description: 'Test incident', delayDays: 0 });
+  check('Report an exception', exception.status === 201 && exception.body.data.type === 'Incident' && exception.body.data.reportedAt, exception);
+
+  const wrongType = await post('/orders/1/exceptions', { type: 'Flood', description: 'x', delayDays: 1 });
+  check('Unknown exception type returns 400', wrongType.status === 400, wrongType);
+
+  const noDescription = await post('/orders/1/exceptions', { type: 'Incident', description: ' ', delayDays: 1 });
+  check('Exception without description returns 400', noDescription.status === 400, noDescription);
+
+  const unknownException = await post('/orders/999999/exceptions', { type: 'Incident', description: 'x', delayDays: 1 });
+  check('Exception on an unknown order returns 404', unknownException.status === 404, unknownException);
+
+  const withoutDate = await post('/orders', { gfuOrderId: 999999, sku: '02-L-W-00', quantity: 1, statusId: 1 });
+  check('Order without requested date returns 400', withoutDate.status === 400, withoutDate);
+
   const statuses = await get('/statuses');
   check('List statuses', statuses.status === 200 && Array.isArray(statuses.body.data), statuses);
+
+  // Only these three statuses are allowed
+  const labels = statuses.body.data.map((status) => status.label).join(', ');
+  check('Statuses are Confirmed, Preparing and Ready for pickup', labels === 'Confirmed, Preparing, Ready for pickup', statuses);
 
   const stock = await get('/stock');
   check('List stock', stock.status === 200 && Array.isArray(stock.body.data), stock);
 
-  const item = await get('/stock/HK-ITEM-001');
-  check('Get stock item by SKU', item.status === 200 && item.body.data.sku === 'HK-ITEM-001', item);
+  const item = await get('/stock/02-L-W-00');
+  check('Get stock item by SKU', item.status === 200 && item.body.data.sku === '02-L-W-00', item);
 
   console.log('Hong Kong service API checks passed.');
 }

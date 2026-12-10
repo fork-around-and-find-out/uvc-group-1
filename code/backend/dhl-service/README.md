@@ -83,7 +83,7 @@ erDiagram
 
 | Table | Purpose |
 | --- | --- |
-| `orders` | A shipment for a GFU order, travelling along a route leg (e.g. `Hong Kong - warehouse`) |
+| `orders` | A shipment for a GFU order, travelling along a route leg (e.g. `Hong Kong - warehouse`), with its weight, dimensions and whether it is `fragile` |
 | `statuses` | The lifecycle steps an order goes through; `delayDays` is the simulated time (in days) before the next step |
 
 ---
@@ -170,9 +170,27 @@ Every order is returned with its full status in `orderStatus`.
 | --- | --- | --- |
 | GET | `/orders` | All orders, *paged* |
 | GET | `/orders/:id` | One order |
-| POST | `/orders` | Create an order; it starts at the initial status (the one with the lowest id): `{ "gfuOrderId": 42, "route": "warehouse - PRINTZ", "weightGrams": 1500, "heightMillimeters": 200, "widthMillimeters": 300, "depthMillimeters": 100 }` |
+| POST | `/orders` | Create an order; it starts at the initial status (the one with the lowest id): `{ "gfuOrderId": 42, "route": "warehouse - PRINTZ", "weightGrams": 1500, "heightMillimeters": 200, "widthMillimeters": 300, "depthMillimeters": 100, "fragile": true }`; `fragile` is optional and false by default |
 | POST | `/orders/:id/status` | Move an order to another status: `{ "statusId": 2 }` |
 | GET | `/statuses` | All statuses |
+
+### Purchase order updates
+
+Hong Kong sends every status change of a purchase order here.
+
+| Method | Route | Description |
+| --- | --- | --- |
+| GET | `/purchase-order-updates` | All purchase order updates |
+| POST | `/purchase-order-updates` | Record an update: `{ "gfuOrderId": 1, "status": "Ready for pickup", "changedAt": "2026-12-10T13:20:00+01:00", "expectedArrival": "2026-12-25T13:00:00+01:00" }`. The status must be `Confirmed`, `Preparing` or `Ready for pickup` |
+
+### Purchase order exceptions
+
+Hong Kong sends every exception on a purchase order here, e.g. a fire in the factory.
+
+| Method | Route | Description |
+| --- | --- | --- |
+| GET | `/purchase-order-exceptions` | All purchase order exceptions |
+| POST | `/purchase-order-exceptions` | Record an exception: `{ "gfuOrderId": 1, "type": "Incident", "description": "Fire in the factory", "delayDays": 5, "reportedAt": "2026-12-10T13:20:00+01:00", "expectedArrival": "2026-12-30T13:00:00+01:00" }`. The type must be `Out of stock`, `Unable to fulfil` or `Incident` |
 
 ### Validation rules
 
@@ -180,7 +198,7 @@ The request bodies are defined in `src/validation/schema.ts`:
 
 | Schema | Fields |
 | --- | --- |
-| `createOrderInputSchema` | `gfuOrderId`, `route`, `weightGrams`, `heightMillimeters`, `widthMillimeters`, `depthMillimeters` (all required, whole numbers) |
+| `createOrderInputSchema` | `gfuOrderId`, `route`, `weightGrams`, `heightMillimeters`, `widthMillimeters`, `depthMillimeters` (all required, whole numbers); `fragile` (optional, true or false) |
 | `changeOrderStatusInputSchema` | `statusId` (required) |
 | `updateOrderInputSchema` | same as create minus `gfuOrderId`, plus `statusId`, all optional (no route uses it yet) |
 | `createStatusInputSchema` | `label`, `description`, `delayDays` (all required; no route uses it yet) |

@@ -9,5 +9,6 @@ export interface PrintzOrder {
   id: number;
   // Order id in the webshop service
   gfuOrderId: number;
+  sku: string;
   statusId: number;
 }

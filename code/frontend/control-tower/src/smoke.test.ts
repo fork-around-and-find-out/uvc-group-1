@@ -1,14 +1,16 @@
-// Smoke tests: every page renders without crashing and shows the main parts from the prototype.
+// Smoke tests: every page renders without crashing and shows the main parts from the prototype,
+// with the orders, tasks and status changes the control-tower-service sends.
 import { createRawSnippet, type Component } from 'svelte';
 import { render } from 'svelte/server';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // The pages read the current URL from SvelteKit's `page`; in the tests we set it ourselves
 const page = vi.hoisted(() => ({ url: new URL('http://localhost/') }));
 vi.mock('$app/state', () => ({ page }));
 
-import { formatParcel, orders } from '#lib/sampleData.ts';
-import { resolveTask, tasks } from '#lib/tasks.svelte.ts';
+import { API_URL, type ControlTowerData, type WebshopData } from '#lib/api.ts';
+import { controlTower, loadControlTower, resolveTask, showData } from '#lib/controlTower.svelte.ts';
+import { formatParcel } from '#lib/sampleData.ts';
 import { loaded } from './purchaseOrders.fixtures.ts';
 import Layout from './routes/+layout.svelte';
 import Dashboard from './routes/+page.svelte';
@@ -20,6 +22,72 @@ import OrganisationsLayout from './routes/organisations/+layout.svelte';
 import HongKong from './routes/organisations/hong-kong/+page.svelte';
 import Printz from './routes/organisations/printz/+page.svelte';
 import Dhl from './routes/organisations/dhl/+page.svelte';
+
+// What the control-tower-service sends (its seed data), on 9 Dec 2026 at noon
+const NOW = new Date('2026-12-09T12:00:00Z');
+const backendData: ControlTowerData = {
+	organizations: [
+		{ id: 1, name: 'Hong Kong' },
+		{ id: 2, name: 'Warehouse' },
+		{ id: 3, name: 'Webshop' },
+		{ id: 4, name: 'DHL' },
+		{ id: 5, name: 'PRINTZ' }
+	],
+	orders: [
+		{ id: 1, customer: 1, currentOwner: 2, status: 'PICKING', estimatedDeliveryTime: '2026-12-11T12:00:00.000Z' },
+		// Two days past its delivery time
+		{ id: 2, customer: 3, currentOwner: 4, status: 'IN_TRANSIT', estimatedDeliveryTime: '2026-12-07T12:00:00.000Z' },
+		{ id: 3, customer: 4, currentOwner: 1, status: 'IN_PRODUCTION', estimatedDeliveryTime: '2026-12-19T12:00:00.000Z' },
+		// Delivered, so never late
+		{ id: 4, customer: 2, currentOwner: 4, status: 'DELIVERED', estimatedDeliveryTime: '2026-12-08T12:00:00.000Z' },
+		{ id: 5, customer: 5, currentOwner: 5, status: 'PRINTING', estimatedDeliveryTime: '2026-12-13T12:00:00.000Z' }
+	],
+	tasks: [
+		{ id: 1, orderId: 1, description: 'Pick items from aisle 4', action: 'PICK' },
+		{ id: 2, orderId: 2, description: 'Deliver to customer address', action: 'DELIVER' },
+		{ id: 3, orderId: 3, description: 'Produce items at Hong Kong facility', action: 'PRODUCE' },
+		{ id: 4, orderId: 5, description: 'Print custom design on items', action: 'PRINT' }
+	],
+	statusChanges: [
+		{ id: 1, orderId: 2, author: 3, lastStatus: 'NONE', newStatus: 'CREATED', changedAt: '2026-12-07T08:00:00.000Z' },
+		{ id: 2, orderId: 2, author: 4, lastStatus: 'PICKING', newStatus: 'IN_TRANSIT', changedAt: '2026-12-09T08:38:00.000Z' }
+	]
+};
+
+// What the webshop-service sends (its seed data): the customers, and orders 1-3 with their products
+const webshopData: WebshopData = {
+	customers: [
+		{ id: 1, username: 'Lukas', email: 'studentlukas@hz.nl', phone: '+310613371337', type: 'B2B' },
+		{ id: 2, username: 'Tyrone', email: 'studenttyrone@hz.nl', phone: '+310613371337', type: 'B2C' },
+		{ id: 3, username: 'Andrei', email: 'studentandrei@hz.nl', phone: '+310613371337', type: 'B2C' },
+		{ id: 4, username: 'Darina', email: 'studentdarina@hz.nl', phone: '+310613371337', type: 'B2C' },
+		{ id: 5, username: 'Ula', email: 'studentula@hz.nl', phone: '+310613371337', type: 'B2C' }
+	],
+	orders: [
+		{ id: 1, customerId: 1, orderParts: [{ sku: '02-L-W-00', quantity: 20000, product: { title: 'Mug · Large · White' } }] },
+		{ id: 2, customerId: 3, orderParts: [{ sku: '03-M-B-00', quantity: 1, product: { title: 'Shirt · Medium · Black' } }] },
+		{ id: 3, customerId: 4, orderParts: [{ sku: '01-S-P-00', quantity: 5, product: { title: 'Teddy bear · Small · Pink' } }] }
+	]
+};
+
+// A fetch that answers like the API gateway, { meta, data }, for the given paths (e.g. /control-tower/orders)
+function fakeGateway(answers: Record<string, { status?: number; data?: unknown }>) {
+	return vi.fn(async (url: string | URL | Request, _init?: RequestInit) => {
+		const answer = answers[String(url).replace(API_URL, '')];
+		if (!answer) return new Response(JSON.stringify({ error: { code: 'NOT_FOUND' } }), { status: 404 });
+		return new Response(JSON.stringify({ meta: {}, data: answer.data }), { status: answer.status ?? 200 });
+	});
+}
+
+const controlTowerAnswers = {
+	'/control-tower/organizations': { data: backendData.organizations },
+	'/control-tower/orders': { data: backendData.orders },
+	'/control-tower/tasks': { data: backendData.tasks },
+	'/control-tower/status-changes': { data: backendData.statusChanges }
+};
+
+// Every test starts with the data from the backend, so a resolved task comes back
+beforeEach(() => showData(structuredClone(backendData), structuredClone(webshopData), NOW));
 
 // Any page component, whatever props it takes
 type Page = Component<never>;
@@ -36,16 +104,16 @@ function renderAt(path: string, pageComponent: Page) {
 
 const pageContent = createRawSnippet(() => ({ render: () => '<p>page content</p>' }));
 
-// URL, page, and some text from the prototype that must be on it
+// URL, page, and some text that must be on it
 const pages: [string, Page, string[]][] = [
-		['/', Dashboard, ['Dashboard', 'Late purchase orders', 'Orders by status', 'Stock watch', 'Stock running low']],
-		['/orders', Orders, ['All orders', 'ORD-1850', 'Northstar Ltd']],
-		['/tasks', Tasks, ['Tasks &amp; exceptions', 'Open tasks (B2B first)', 'Check stock']],
-		['/stock', Stock, ['Blank product inventory', '02 L W', 'Out of stock']],
-		['/stock/inbound', Inbound, ['Purchase orders on the way', 'PO-101', 'HKN-58209']],
-		['/organisations/hong-kong', HongKong, ['Purchase orders', 'PO-100002', 'Problems', 'Hong Kong operations']],
-		['/organisations/printz', Printz, ['Production orders', 'PRZ-001847', 'Printer fault']],
-		['/organisations/dhl', Dhl, ['Active shipments', 'DHL-INT-880', 'DHL Netherlands']]
+	['/', Dashboard, ['Dashboard', 'Late purchase orders', 'Orders by status', 'Stock watch', 'Stock running low', 'Order #2 moved to in transit']],
+	['/orders', Orders, ['All orders', '#1', 'Lukas', '02-L-W-00', '20000 × Mug · Large · White', 'Warehouse']],
+	['/tasks', Tasks, ['Tasks &amp; exceptions', 'Open tasks (B2B first)', 'Pick items from aisle 4', 'Lukas · B2B']],
+	['/stock', Stock, ['Blank product inventory', '02 L W', 'Out of stock']],
+	['/stock/inbound', Inbound, ['Purchase orders on the way', 'PO-101', 'HKN-58209']],
+	['/organisations/hong-kong', HongKong, ['Purchase orders', 'PO-100002', 'Problems', 'Hong Kong operations']],
+	['/organisations/printz', Printz, ['Production orders', 'PRZ-001847', 'Printer fault']],
+	['/organisations/dhl', Dhl, ['Active shipments', 'DHL-INT-880', 'DHL Netherlands']]
 ];
 
 describe('Control Tower pages', () => {
@@ -55,29 +123,126 @@ describe('Control Tower pages', () => {
 	});
 
 	it('filters the orders with the search from the header', () => {
-		const html = renderAt('/orders?q=Emma', Orders);
+		const html = renderAt('/orders?q=printz', Orders);
 		expect(html).toContain('Results for');
-		expect(html).toContain('ORD-1842');
-		expect(html).not.toContain('ORD-1850');
+		expect(html).toContain('Ula');
+		expect(html).not.toContain('Andrei');
+		// The search also looks in the SKUs and products from the webshop
+		expect(renderAt('/orders?q=teddy', Orders)).toContain('Darina');
+		expect(renderAt('/orders?q=03-M-B', Orders)).toContain('Andrei');
 	});
 
-	it('lists B2B tasks before B2C tasks', () => {
+	it('shows the customer details and products from the webshop on the orders page', () => {
+		const html = renderAt('/orders', Orders);
+		expect(html).toContain('SKU');
+		expect(html).toContain('mailto:studentlukas@hz.nl');
+		expect(html).toContain('B2B');
+		// Order 5 has no webshop order, so no products
+		expect(html).toContain('–');
+	});
+
+	it('filters the orders on B2B and B2C customers', () => {
+		const html = renderAt('/orders', Orders);
+		expect(html).toContain('B2C');
+		const b2b = controlTower.orders.filter((order) => order.customer?.type === 'B2B');
+		expect(b2b.map((order) => order.id)).toEqual([1]);
+	});
+
+	it('shows the current owner, the status and how late an order is', () => {
+		const html = renderAt('/orders', Orders);
+		expect(html).toContain('Current owner');
+		expect(html).toContain('In transit');
+		expect(html).toContain('+2 days late');
+		// Delivered orders are never late, even past their delivery time
+		expect(html.match(/days? late/g)).toHaveLength(1);
+		// Owners with an organisation page link to it
+		expect(html).toContain('href="/organisations/dhl"');
+	});
+
+	it('lists B2B tasks first, then the tasks of late orders', () => {
+		expect(controlTower.tasks.map((task) => task.description)).toEqual([
+			'Pick items from aisle 4', // Lukas, B2B
+			'Deliver to customer address', // late
+			'Produce items at Hong Kong facility',
+			'Print custom design on items'
+		]);
 		const html = renderAt('/tasks', Tasks);
 		expect(html.indexOf('B2B')).toBeLessThan(html.indexOf('B2C'));
+	});
+
+	it("shows an organisation's tasks in its Problems box", () => {
+		const html = renderAt('/organisations/printz', Printz);
+		expect(html).toContain('Print custom design on items');
+		expect(html).not.toContain('Deliver to customer address');
+	});
+
+	it('counts open, late and delivered orders on the Dashboard', () => {
+		const html = renderAt('/', Dashboard);
+		expect(html).toContain('4 open orders');
+		expect(html).toContain('View all 4 →');
+	});
+});
+
+describe('Backend', () => {
+	it('loads the control tower data and the webshop customers and orders through the API gateway', async () => {
+		const fetchFn = fakeGateway({
+			...controlTowerAnswers,
+			'/control-tower/tasks': { data: backendData.tasks.slice(0, 1) },
+			'/webshop/customers': { data: webshopData.customers },
+			'/webshop/orders': { data: webshopData.orders }
+		});
+		await loadControlTower(fetchFn);
+		expect(fetchFn).toHaveBeenCalledWith(`${API_URL}/control-tower/orders`);
+		expect(fetchFn).toHaveBeenCalledWith(`${API_URL}/webshop/orders`);
+		expect(controlTower.status).toBe('ready');
+		expect(controlTower.error).toBeNull();
+		expect(controlTower.orders).toHaveLength(5);
+		expect(controlTower.orders.find((order) => order.id === 2)?.customer?.name).toBe('Andrei');
+		expect(controlTower.tasks).toHaveLength(1);
+		expect(controlTower.updates[0].newStatus).toBe('In transit');
+	});
+
+	it('still shows the orders and tasks, without customers and products, when the webshop can not be reached', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		await loadControlTower(fakeGateway({ ...controlTowerAnswers, '/webshop/customers': { status: 502 } }));
+		expect(controlTower.status).toBe('ready');
+		expect(controlTower.orders).toHaveLength(5);
+		expect(controlTower.orders.every((order) => order.customer === null && order.items.length === 0)).toBe(true);
+		expect(controlTower.error).toContain('webshop could not be reached');
+		expect(renderAt('/orders', Orders)).toContain('Customer #3');
+	});
+
+	it('still opens the pages, empty, and says so when the backend can not be reached', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		await loadControlTower(vi.fn(async () => Promise.reject(new TypeError('Failed to fetch'))));
+		expect(controlTower.status).toBe('failed');
+		expect(controlTower.orders).toHaveLength(0);
+		page.url = new URL('http://localhost/orders');
+		expect(render(Layout, { props: { children: pageContent } }).body).toContain('could not be reached');
+		expect(renderAt('/orders', Orders)).toContain('No orders match this filter.');
+	});
+
+	it('deletes a resolved task in the backend and removes it from every page', async () => {
+		const fetchFn = fakeGateway({ '/control-tower/tasks/4': { data: backendData.tasks[3] } });
+		expect(renderAt('/organisations/printz', Printz)).toContain('Print custom design on items');
+
+		await resolveTask(4, fetchFn);
+		expect(fetchFn).toHaveBeenCalledWith(`${API_URL}/control-tower/tasks/4`, { method: 'DELETE' });
+		expect(renderAt('/tasks', Tasks)).not.toContain('Print custom design on items');
+		expect(renderAt('/tasks', Tasks)).toContain('All · 3');
+		expect(renderAt('/', Dashboard)).toContain('View all 3 →');
+		expect(renderAt('/organisations/printz', Printz)).not.toContain('Print custom design on items');
+	});
+
+	it('keeps a task that the backend could not resolve', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		await resolveTask(4, fakeGateway({ '/control-tower/tasks/4': { status: 500 } }));
+		expect(controlTower.tasks).toHaveLength(4);
+		expect(controlTower.error).toContain('could not be resolved');
 	});
 });
 
 describe('Review feedback', () => {
-	it('shows the SKU, the current owner and the delay on the orders page', () => {
-		const html = renderAt('/orders', Orders);
-		expect(html).toContain('SKU');
-		expect(html).toContain('03 M W');
-		expect(html).toContain('Current owner');
-		expect(html).not.toContain('Partner');
-		const delayed = orders.find((order) => order.id === 'ORD-1845')!;
-		expect(html).toContain(`+${delayed.delayDays} days delay`);
-	});
-
 	it('shows DHL parcels with their dimensions instead of a box size', () => {
 		const html = renderAt('/organisations/dhl', Dhl);
 		expect(html).toContain('60 × 40 × 40 cm · 24 kg');
@@ -90,22 +255,6 @@ describe('Review feedback', () => {
 		const html = renderAt('/organisations/hong-kong', HongKong);
 		expect(html).toContain('Purchase orders');
 		expect(html).not.toContain('Stock availability');
-	});
-
-	it('removes a resolved task from the Tasks page, the Dashboard and the Problems box', () => {
-		const task = tasks.find((t) => t.id === 1)!;
-		const before = tasks.length;
-		expect(renderAt('/tasks', Tasks)).toContain('Resolve');
-
-		resolveTask(task.id);
-		expect(tasks).toHaveLength(before - 1);
-		expect(renderAt('/tasks', Tasks)).not.toContain(task.description);
-		expect(renderAt('/tasks', Tasks)).toContain(`All · ${before - 1}`);
-		expect(renderAt('/', Dashboard)).toContain(`View all ${before - 1} →`);
-		expect(renderAt('/organisations/hong-kong', HongKong)).not.toContain(task.description);
-
-		// Put the task back, so the other tests see the full list
-		tasks.unshift(task);
 	});
 });
 

@@ -39,6 +39,16 @@ const newOrder = {
   depthMillimeters: 100,
 };
 
+// An exception as Hong Kong sends it
+const purchaseOrderException = {
+  gfuOrderId: 1,
+  type: 'Incident',
+  description: 'Fire in the factory',
+  delayDays: 5,
+  reportedAt: '2026-12-10T13:20:00+01:00',
+  expectedArrival: '2026-12-30T13:00:00+01:00',
+};
+
 const tests = [
   {
     name: 'Health check', expect: 200,
@@ -71,6 +81,16 @@ const tests = [
   },
   { name: 'Limit above maximum is rejected', expect: 400, fn: () => request('GET', '/orders?limit=1000') },
   {
+    name: 'Filter on a GFU order gives only its DHL orders', expect: 200,
+    fn: async () => {
+      const first = (await request('GET', '/orders?limit=1')).data?.data?.[0];
+      return request('GET', `/orders?gfuOrderId=${first?.gfuOrderId}`);
+    },
+    check: (res) => Array.isArray(res.data?.data) && res.data.data.length > 0
+      && res.data.data.every((order) => order.gfuOrderId === res.data.data[0].gfuOrderId),
+  },
+  { name: 'Invalid GFU order filter returns 400', expect: 400, fn: () => request('GET', '/orders?gfuOrderId=abc') },
+  {
     name: 'Get order by id', expect: 200,
     fn: async () => request('GET', `/orders/${await firstOrderId()}`),
     check: (res) => res.data?.data?.id === orderId && res.data.data.orderStatus?.id === res.data.data.statusId,
@@ -80,7 +100,17 @@ const tests = [
   {
     name: 'Create order starts at the initial status', expect: 201,
     fn: () => request('POST', '/orders', { body: newOrder }),
-    check: (res) => res.data?.data?.gfuOrderId === 42 && res.data.data.statusId === 1 && res.data.data.orderStatus?.id === 1,
+    check: (res) => res.data?.data?.gfuOrderId === 42 && res.data.data.statusId === 1 && res.data.data.orderStatus?.id === 1
+      && res.data.data.fragile === false,
+  },
+  {
+    name: 'Create fragile order', expect: 201,
+    fn: () => request('POST', '/orders', { body: { ...newOrder, fragile: true } }),
+    check: (res) => res.data?.data?.fragile === true,
+  },
+  {
+    name: 'Create order with invalid fragile returns 400', expect: 400,
+    fn: () => request('POST', '/orders', { body: { ...newOrder, fragile: 'yes' } }),
   },
   {
     name: 'Create order without route returns 400', expect: 400,
@@ -102,6 +132,38 @@ const tests = [
   {
     name: 'Change status without statusId returns 400', expect: 400,
     fn: async () => request('POST', `/orders/${await firstOrderId()}/status`, { body: {} }),
+  },
+
+  // Purchase order updates from Hong Kong
+  {
+    name: 'Record a purchase order update', expect: 201,
+    fn: () => request('POST', '/purchase-order-updates', { body: { gfuOrderId: 1, status: 'Preparing', changedAt: '2026-12-10T13:20:00+01:00', expectedArrival: '2026-12-25T13:00:00+01:00' } }),
+    check: (res) => res.data?.data?.status === 'Preparing' && res.data.data.expectedArrival === '2026-12-25T13:00:00+01:00',
+  },
+  {
+    name: 'Unknown purchase order status returns 400', expect: 400,
+    fn: () => request('POST', '/purchase-order-updates', { body: { gfuOrderId: 1, status: 'Shipped', changedAt: '2026-12-10T13:20:00+01:00', expectedArrival: '2026-12-25T13:00:00+01:00' } }),
+  },
+  {
+    name: 'List purchase order updates', expect: 200,
+    fn: () => request('GET', '/purchase-order-updates'),
+    check: (res) => Array.isArray(res.data?.data) && res.data.data.length > 0,
+  },
+
+  // Purchase order exceptions from Hong Kong
+  {
+    name: 'Record a purchase order exception', expect: 201,
+    fn: () => request('POST', '/purchase-order-exceptions', { body: purchaseOrderException }),
+    check: (res) => res.data?.data?.type === 'Incident' && res.data.data.delayDays === 5,
+  },
+  {
+    name: 'Unknown exception type returns 400', expect: 400,
+    fn: () => request('POST', '/purchase-order-exceptions', { body: { ...purchaseOrderException, type: 'Flood' } }),
+  },
+  {
+    name: 'List purchase order exceptions', expect: 200,
+    fn: () => request('GET', '/purchase-order-exceptions'),
+    check: (res) => Array.isArray(res.data?.data) && res.data.data.length > 0,
   },
 ];
 

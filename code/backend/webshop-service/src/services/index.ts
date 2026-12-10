@@ -7,3 +7,4 @@ export { orderReportService } from './OrderReportService.js';
 export { orderService } from './OrderService.js';
 export { orderStatusService } from './OrderStatusService.js';
 export { productService } from './ProductService.js';
+export { productionOrderService } from './ProductionOrderService.js';

@@ -15,7 +15,7 @@
     "prisma:seed": "tsx prisma/seed.ts",
     "type-check": "tsc --noEmit",
     "lint": "eslint .",
-    "test": "tsx --test \"src/**/*.test.ts\"",
+    "test": "tsx --test test/*.test.ts",
     "test:api": "node test-api.js"
   },
   "dependencies": {
