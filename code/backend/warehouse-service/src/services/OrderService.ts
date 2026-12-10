@@ -18,21 +18,21 @@ const CONTROL_TOWER_SERVICE_URL = process.env.CONTROL_TOWER_SERVICE_URL || 'http
 const WAREHOUSE_ORGANIZATION = 'Warehouse';
 
 export class OrderService {
-  // Get all orders, each with its status
+  // Get all orders, each with its status and parts
   async getAll(pagination: PaginationQuery) {
     return prisma.order.findMany({
-      include: { status: true },
+      include: { status: true, parts: true },
       orderBy: { id: 'asc' },
       skip: pagination.offset,
       take: pagination.limit,
     });
   }
 
-  // Get one order with its status
+  // Get one order with its status and parts
   async getById(id: number) {
     const order = await prisma.order.findUnique({
       where: { id: id },
-      include: { status: true },
+      include: { status: true, parts: true },
     });
 
     if (!order) {
@@ -42,7 +42,8 @@ export class OrderService {
     return order;
   }
 
-  // Create a new order, then either ship it from stock with DHL or reorder it through the Control Tower
+  // Create a new order with its parts. When the stock covers every part the order is shipped with DHL,
+  // otherwise the parts that are short are reordered through the Control Tower
   async create(input: CreateOrderInput) {
     const existingOrder = await prisma.order.findUnique({
       where: { id: input.id },
@@ -52,29 +53,50 @@ export class OrderService {
       throw new HttpError(409, 'An order with this GFU order id already exists');
     }
 
-    // Throws a 404 error if the SKU is unknown
-    await stockService.getBySku(input.sku);
+    const partIds = input.parts.map((part) => part.id);
+    if (new Set(partIds).size !== partIds.length) {
+      throw new HttpError(400, 'Each order part can be in the order only once');
+    }
+
+    const existingPart = await prisma.orderPart.findFirst({
+      where: { id: { in: partIds } },
+    });
+
+    if (existingPart) {
+      throw new HttpError(409, `Order part ${existingPart.id} already belongs to an order`);
+    }
+
+    // Throws a 404 error if one of the SKUs is unknown, before anything is saved
+    for (const part of input.parts) {
+      await stockService.getBySku(part.sku);
+    }
     const receivedStatus = await this.getStatusByLabel(RECEIVED_STATUS_LABEL);
 
     const order = await prisma.order.create({
-      data: { ...input, statusId: receivedStatus.id },
-      include: { status: true },
+      data: { id: input.id, statusId: receivedStatus.id, parts: { create: input.parts } },
+      include: { status: true, parts: true },
     });
 
-    // Take the order out of stock only if the stock covers it; checking and subtracting
+    // Take each part out of stock only if the stock covers it; checking and subtracting
     // in one update stops two orders at the same time from both taking the same stock
-    const taken = await prisma.stock.updateMany({
-      where: { sku: input.sku, quantity: { gte: input.quantity } },
-      data: { quantity: { decrement: input.quantity } },
-    });
-    const inStock = taken.count === 1;
+    const shortParts = [];
+    for (const part of input.parts) {
+      const taken = await prisma.stock.updateMany({
+        where: { sku: part.sku, quantity: { gte: part.quantity } },
+        data: { quantity: { decrement: part.quantity } },
+      });
+      if (taken.count === 0) {
+        shortParts.push(part);
+      }
+    }
 
     // The order stays in the warehouse even if the other service cannot be reached
     try {
-      if (inStock) {
+      if (shortParts.length === 0) {
         await this.sendToDhl(order.id);
-      } else {
-        await this.reorderStock(input.sku, input.quantity);
+      }
+      for (const part of shortParts) {
+        await this.reorderStock(part.sku, part.quantity);
       }
     } catch (error) {
       console.error(`Order ${order.id} was created, but could not be passed on:`, error);
@@ -129,7 +151,7 @@ export class OrderService {
     const updated = await prisma.order.update({
       where: { id: id },
       data: { statusId: statusId },
-      include: { status: true },
+      include: { status: true, parts: true },
     });
 
     await this.sendStatusChange(updated.id, order.status.label, updated.status.label);

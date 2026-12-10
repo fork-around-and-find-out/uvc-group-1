@@ -56,9 +56,13 @@ export const updateTaskInputSchema = z.object({
 });
 
 // Status Change validation schemas
+// author is the sending organization's name, exactly as stored in the control tower (e.g. "DHL")
 export const createStatusChangeInputSchema = z.object({
   orderId: z.number().int().min(1, "Selecting an Order is mandatory"),
-  author: z.string().trim().min(1, "Selecting an author organization is mandatory"),
+  author: z.string({
+    required_error: "Author organization name is mandatory",
+    invalid_type_error: "Author must be an organization name",
+  }).trim().min(1, "Author organization name is mandatory"),
   lastStatus: z.string().trim().min(1, "Last status is mandatory"),
   newStatus: z.string().trim().min(1, "New status is mandatory"),
   delayDays: z.number().int().min(0, "Delay cannot be negative").optional(),
@@ -66,7 +70,7 @@ export const createStatusChangeInputSchema = z.object({
 
 export const updateStatusChangeInputSchema = z.object({
   orderId: z.number().int().min(1).optional(),
-  author: z.number().int().min(1).optional(),
+  author: z.string({ invalid_type_error: "Author must be an organization name" }).trim().min(1).optional(),
   lastStatus: z.string().trim().min(1).optional(),
   newStatus: z.string().trim().min(1).optional(),
 });
