@@ -17,7 +17,7 @@
 <header class="header">
 	<a class="logo" href="/">GIFTS-4-U</a>
 	<nav class="nav" aria-label="Main">
-		<a href="/" class:active={path === '/' || path.startsWith('/products')}>Shop</a>
+		<a href="/" class:active={path === '/' || path.startsWith('/products') || path.startsWith('/personalise')}>Shop</a>
 		<a href="/orders" class:active={path.startsWith('/orders')}>My orders</a>
 		<a href="/cart" class:active={path === '/cart'}>Cart ({cartCount})</a>
 		<a href="/login" class:active={path === '/login' || path === '/register'}>Account</a>
