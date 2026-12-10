@@ -84,7 +84,7 @@ This service uses native ESM, so relative imports end in `.js` (TypeScript resol
 | `/auth/*` | `auth-service` (`AUTH_SERVICE_URL`), path unchanged | `POST /auth/login` → `POST /auth/login` |
 | `/control-tower/*` | `control-tower-service` (`CONTROL_TOWER_SERVICE_URL`) | `GET /control-tower/tasks` → `GET /tasks` |
 | `/hong-kong/*` | `hong-kong-service` (`HONG_KONG_SERVICE_URL`) | `GET /hong-kong/stock` → `GET /stock` |
-| `/warehouse/*` | `warehouse-service` (`WAREHOUSE_SERVICE_URL`) | `GET /warehouse/stock/WH-ITEM-001` → `GET /stock/WH-ITEM-001` |
+| `/warehouse/*` | `warehouse-service` (`WAREHOUSE_SERVICE_URL`) | `GET /warehouse/stock/02-L-W-00` → `GET /stock/02-L-W-00` |
 | `/dhl/*` | `dhl-service` (`DHL_SERVICE_URL`) | `GET /dhl/orders?limit=5` → `GET /orders?limit=5` |
 | `/printz/*` | `printz-service` (`PRINTZ_SERVICE_URL`) | `GET /printz/orders` → `GET /orders` |
 | `/webshop/*` | `webshop-service` (`WEBSHOP_SERVICE_URL`) | `GET /webshop/products` → `GET /products` |

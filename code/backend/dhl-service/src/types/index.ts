@@ -7,6 +7,7 @@ export interface Order {
   heightMillimeters: number;
   widthMillimeters: number;
   depthMillimeters: number;
+  fragile: boolean;
 }
 
 export interface Status {

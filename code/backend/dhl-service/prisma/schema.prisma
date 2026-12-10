@@ -19,7 +19,9 @@ model Order {
   heightMillimeters      Int @map("height_millimeters")
   widthMillimeters       Int @map("width_millimeters")
   depthMillimeters       Int @map("depth_millimeters")
-  orderStatus            Status  @relation(fields: [statusId], references: [id])
+  // Handle with care; shown as a tag in the DHL portal
+  fragile                Boolean @default(false)
+  orderStatus           Status  @relation(fields: [statusId], references: [id])
 
   @@map("orders")
 }

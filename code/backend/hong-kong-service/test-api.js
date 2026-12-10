@@ -63,8 +63,8 @@ async function main() {
   const stock = await get('/stock');
   check('List stock', stock.status === 200 && Array.isArray(stock.body.data), stock);
 
-  const item = await get('/stock/HK-ITEM-001');
-  check('Get stock item by SKU', item.status === 200 && item.body.data.sku === 'HK-ITEM-001', item);
+  const item = await get('/stock/02-L-W-00');
+  check('Get stock item by SKU', item.status === 200 && item.body.data.sku === '02-L-W-00', item);
 
   console.log('Hong Kong service API checks passed.');
 }

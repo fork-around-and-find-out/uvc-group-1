@@ -167,8 +167,17 @@ async function main() {
   const updatedStatusChange = await patch(`/status-changes/${statusChangeId}`, { newStatus: statusChange.body.data.newStatus });
   check('Update status change', updatedStatusChange.status === 200, updatedStatusChange);
 
-  const unknownAuthor = await post('/status-changes', { orderId: orderId, author: 'Unknown organization', lastStatus: 'CREATED', newStatus: 'PICKING' });
+  const unknownAuthor = await post('/status-changes', { orderId: orderId, author: 'No Such Organization', lastStatus: 'CREATED', newStatus: 'PICKING' });
   check('Status change by unknown author returns 404', unknownAuthor.status === 404, unknownAuthor);
+
+  const missingAuthor = await post('/status-changes', { orderId: orderId, lastStatus: 'CREATED', newStatus: 'PICKING' });
+  check('Status change without author returns 400', missingAuthor.status === 400, missingAuthor);
+
+  const blankAuthor = await post('/status-changes', { orderId: orderId, author: '   ', lastStatus: 'CREATED', newStatus: 'PICKING' });
+  check('Status change with blank author returns 400', blankAuthor.status === 400, blankAuthor);
+
+  const numericAuthor = await post('/status-changes', { orderId: orderId, author: orgId, lastStatus: 'CREATED', newStatus: 'PICKING' });
+  check('Status change with an id as author returns 400', numericAuthor.status === 400, numericAuthor);
 
   const invalidStatusChange = await post('/status-changes', { orderId: orderId, author: orgName, lastStatus: 'CREATED', newStatus: '' });
   check('Empty new status returns 400', invalidStatusChange.status === 400, invalidStatusChange);
