@@ -63,6 +63,10 @@ async function main() {
   const statuses = await get('/statuses');
   check('List statuses', statuses.status === 200 && Array.isArray(statuses.body.data), statuses);
 
+  // Only these three statuses are allowed
+  const labels = statuses.body.data.map((status) => status.label).join(', ');
+  check('Statuses are Confirmed, Preparing and Ready for pickup', labels === 'Confirmed, Preparing, Ready for pickup', statuses);
+
   const stock = await get('/stock');
   check('List stock', stock.status === 200 && Array.isArray(stock.body.data), stock);
 

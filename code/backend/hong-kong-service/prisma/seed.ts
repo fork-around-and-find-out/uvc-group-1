@@ -11,9 +11,9 @@ async function main() {
   console.log('Starting Hong Kong service database seed...');
 
   const statuses = [
-    { id: 1, label: 'Received', description: 'Order received', delay: 0 },
-    { id: 2, label: 'Processing', description: 'Order is being processed', delay: 0 },
-    { id: 3, label: 'Shipped', description: 'Order has been shipped', delay: 0 },
+    { id: 1, label: 'Confirmed', description: 'Hong Kong has confirmed the purchase order', delay: 0 },
+    { id: 2, label: 'Preparing', description: 'The goods are being prepared', delay: 0 },
+    { id: 3, label: 'Ready for pickup', description: 'The goods are ready for DHL to pick up', delay: 0 },
   ];
   for (const status of statuses) {
     await prisma.orderStatus.upsert({
