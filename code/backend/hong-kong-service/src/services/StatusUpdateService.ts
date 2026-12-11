@@ -1,19 +1,42 @@
 import { cetTimestamp } from '../lib/dates.js';
 
 const CONTROL_TOWER_SERVICE_URL = process.env.CONTROL_TOWER_SERVICE_URL || 'http://localhost:4000';
+// Only used on Ready for pickup, to hand the order to DHL as a normal DHL order
 const DHL_SERVICE_URL = process.env.DHL_SERVICE_URL || 'http://localhost:4004';
 const TIMEOUT_MS = 2000;
+// Hong Kong's name in the Control Tower seed, spelled exactly the same
+const HONG_KONG_ORGANIZATION = 'Hong Kong';
+// The DHL route from Hong Kong to the warehouse
+const DHL_ROUTE = 'Hong Kong - warehouse';
 
 export class StatusUpdateService {
-  // Sends a purchase order's status to the Control Tower and to DHL, with the same CET time.
+  // Sends a purchase order's status to the Control Tower, with the time in CET.
   // A service that can't be reached only gets a warning in the log; the status change itself still counts.
-  async report(gfuOrderId: number, status: string, expectedArrival: string | null) {
+  async report(gfuOrderId: number, status: string, delayDays: number, expectedArrival: string | null) {
     const changedAt = cetTimestamp();
-    await this.post(`${CONTROL_TOWER_SERVICE_URL}/purchase-orders/${gfuOrderId}/status`, { status, changedAt, expectedArrival });
-    await this.post(`${DHL_SERVICE_URL}/purchase-order-updates`, { gfuOrderId, status, changedAt, expectedArrival });
+    await this.post(`${CONTROL_TOWER_SERVICE_URL}/purchase-orders/${gfuOrderId}/status`, {
+      author: HONG_KONG_ORGANIZATION,
+      status,
+      delayDays,
+      changedAt,
+      expectedArrival,
+    });
   }
 
-  // Sends an exception to the Control Tower and to DHL, with the expected arrival that includes its delay
+  // On the last status Hong Kong hands the order to DHL, which ships it to the warehouse.
+  // Hong Kong doesn't track weight or size, so it sends one standard pallet.
+  async passToDhl(gfuOrderId: number) {
+    await this.post(`${DHL_SERVICE_URL}/orders`, {
+      gfuOrderId: gfuOrderId,
+      route: DHL_ROUTE,
+      weightGrams: 250000,
+      heightMillimeters: 1000,
+      widthMillimeters: 800,
+      depthMillimeters: 1200,
+    });
+  }
+
+  // Sends an exception to the Control Tower, with the expected arrival that includes its delay
   async reportException(
     gfuOrderId: number,
     exception: { type: string; description: string; delayDays: number; reportedAt: string },
@@ -27,7 +50,6 @@ export class StatusUpdateService {
       expectedArrival: expectedArrival,
     };
     await this.post(`${CONTROL_TOWER_SERVICE_URL}/purchase-orders/${gfuOrderId}/exceptions`, body);
-    await this.post(`${DHL_SERVICE_URL}/purchase-order-exceptions`, { gfuOrderId: gfuOrderId, ...body });
   }
 
   private async post(url: string, body: object) {

@@ -57,39 +57,6 @@ export const updateStatusInputSchema = z.object({
   delayDays: z.number().int().min(0).optional(),
 });
 
-// The only statuses a purchase order can have at Hong Kong
-const PURCHASE_ORDER_STATUSES = ['Confirmed', 'Preparing', 'Ready for pickup'];
-
-// Body of POST /purchase-order-updates, sent by Hong Kong
-export const createPurchaseOrderUpdateInputSchema = z.object({
-  gfuOrderId: z.number().int().min(1, "GFU order id is mandatory"),
-  status: z.string().refine((value) => PURCHASE_ORDER_STATUSES.includes(value), {
-    message: "Status must be Confirmed, Preparing or Ready for pickup"
-  }),
-  changedAt: z.string().refine((val) => !isNaN(Date.parse(val)), {
-    message: "Invalid date format for changed at"
-  }),
-  // Hong Kong's expected arrival; null for orders Hong Kong had before it started calculating it
-  expectedArrival: z.string().nullable(),
-});
-
-const EXCEPTION_TYPES = ['Out of stock', 'Unable to fulfil', 'Incident'];
-
-// Body of POST /purchase-order-exceptions, sent by Hong Kong
-export const createPurchaseOrderExceptionInputSchema = z.object({
-  gfuOrderId: z.number().int().min(1, "GFU order id is mandatory"),
-  type: z.string().refine((value) => EXCEPTION_TYPES.includes(value), {
-    message: "Type must be Out of stock, Unable to fulfil or Incident"
-  }),
-  description: z.string().trim().min(1, "Description is mandatory"),
-  delayDays: z.number().int().min(0, "Delay cannot be negative"),
-  reportedAt: z.string().refine((val) => !isNaN(Date.parse(val)), {
-    message: "Invalid date format for reported at"
-  }),
-  // The expected arrival with this delay included
-  expectedArrival: z.string().nullable(),
-});
-
 // export
 export type CreateOrderInput = z.infer<typeof createOrderInputSchema>;
 export type UpdateOrderInput = z.infer<typeof updateOrderInputSchema>;
@@ -98,5 +65,3 @@ export type UpdateStatusInput = z.infer<typeof updateStatusInputSchema>;
 export type ChangeOrderStatusInput = z.infer<typeof changeOrderStatusInputSchema>;
 export type PaginationQuery = z.infer<typeof paginationQuerySchema>;
 export type OrderFilterQuery = z.infer<typeof orderFilterQuerySchema>;
-export type CreatePurchaseOrderUpdateInput = z.infer<typeof createPurchaseOrderUpdateInputSchema>;
-export type CreatePurchaseOrderExceptionInput = z.infer<typeof createPurchaseOrderExceptionInputSchema>;

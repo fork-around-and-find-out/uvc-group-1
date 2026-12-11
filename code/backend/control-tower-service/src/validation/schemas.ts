@@ -97,12 +97,14 @@ export const createPurchaseOrderInputSchema = z.object({
 const PURCHASE_ORDER_STATUSES = ['Confirmed', 'Preparing', 'Ready for pickup'];
 
 export const purchaseOrderStatusInputSchema = z.object({
+  author: z.string().trim().min(1, "Author organization name is mandatory"),
   status: z.string().refine((value) => PURCHASE_ORDER_STATUSES.includes(value), {
     message: "Status must be Confirmed, Preparing or Ready for pickup"
   }),
   changedAt: z.string().refine((val) => !isNaN(Date.parse(val)), {
     message: "Invalid date format for changed at"
   }),
+  delayDays: z.number().int().min(0, "Delay cannot be negative"),
   // Hong Kong's expected arrival; null for orders Hong Kong had before it started calculating it
   expectedArrival: z.string().nullable(),
 });

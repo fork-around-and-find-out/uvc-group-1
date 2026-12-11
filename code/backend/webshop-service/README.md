@@ -251,6 +251,7 @@ List endpoints marked *paged* accept `?limit=` and `?offset=`. Dates are sent as
 | GET | `/orders` | All orders with customer, status and parts (SKU, quantity, product), *paged*; the Control Tower shows these |
 | GET | `/orders/:id` | One order with its customer, status, and parts with product, text, image and reports (FR20), plus its `productionOrders` at PRINTZ with SKU and current status (US-012; `null` when PRINTZ can't be reached) |
 | POST | `/orders` | Place an order; without `estimatedDelivery` it gets the standard delivery time; the new order is also sent to the Control Tower |
+| POST | `/orders/place` | Place an order with all its parts at once (FR27): customized parts need `customization` (color, size, text) and can have an `imagePath` (FR19). The order starts as `processed` and gets its price and estimated delivery from the products. It is sent to the Control Tower first (`POST /orders` with the same id, as `CREATED`), then to the warehouse as `POST /orders { id, parts: [{ id, sku, quantity }] }`; if either can't be reached the order is kept and the error is logged |
 | PATCH | `/orders/:id` | Update an order; moving `estimatedDelivery` later needs a `delayReason` and emails the customer (FR21) |
 | POST | `/orders/:id/confirm-receipt` | Confirm a shipped order arrived correctly (FR25) |
 | POST | `/orders/:id/return` | Return a delivered order, in full or `parts` of it (FR28) |
@@ -287,6 +288,7 @@ POST /products
 { "sku": "02-L-W-02", "title": "\"World's Best Dad\" mug", "summary": "A white 330 ml mug with a ready-made \"World's Best Dad\" print.", "priceCents": 1600, "imagePath": "images/products/02lw02.jpg", "customizable": false }
 
 POST /orders                 { "customerId": 6, "statusId": 3, "paymentMethod": "wero", "priceCents": 1800 }
+POST /orders/place           { "customerId": 6, "paymentMethod": "wero", "parts": [{ "sku": "02-L-W-00", "quantity": 1, "customization": { "color": "white", "size": "L", "text": "Emma's morning magic" } }, { "sku": "02-L-W-01", "quantity": 2 }] }
 POST /order-parts            { "orderId": 4, "sku": "02-L-W-00", "quantity": 1 }
 POST /order-part-texts       { "orderPartId": 4, "color": "white", "size": "L", "text": "Emma's morning magic" }
 PATCH /orders/4              { "estimatedDelivery": "2026-12-30", "delayReason": "Printer fault at PRINTZ" }
