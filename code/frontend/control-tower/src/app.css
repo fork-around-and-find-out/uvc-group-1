@@ -165,11 +165,13 @@ th {
 td { padding: 14px 24px; border-top: 1px solid var(--border); vertical-align: middle; }
 .sub { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
 .empty { padding: 24px; color: var(--muted); text-align: center; }
-/* The sales trends table scrolls sideways on a narrow screen; a line separates each period */
+/* The sales trends table: compact rows, scrolls sideways on a narrow screen */
 .table-scroll { overflow-x: auto; }
-.trend-table th, .trend-table td { padding: 10px 12px; white-space: nowrap; }
+.trend-table th, .trend-table td { padding: 8px 12px; white-space: nowrap; }
 .trend-table th:first-child, .trend-table td:first-child { padding-left: 24px; }
-.trend-table .period-start { border-left: 1px solid var(--border); }
+.trend-table th:last-child, .trend-table td:last-child { padding-right: 24px; }
+.trend-table .avg { color: var(--muted); font-size: 12px; margin-left: 6px; }
+.trend-toggle { padding-top: 12px; }
 .num { text-align: right; font-variant-numeric: tabular-nums; }
 
 /* Status pills: colour + text, never colour alone */

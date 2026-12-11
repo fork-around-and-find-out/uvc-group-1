@@ -177,7 +177,7 @@ src/
 │   └── prisma/            # Generated Prisma client (git-ignored, do not edit)
 ├── lib/
 │   ├── apiResponse.ts     # sendData / sendError: the { meta, data } and { meta, error } envelopes
-│   ├── salesTrends.ts     # Units sold per product in the last 4 weeks, 3 months and 12 months (salesTrends.test.ts: npm test)
+│   ├── salesTrends.ts     # Units sold per product in the last 4 weeks, 3 months and 12 months (tests/salesTrends.test.ts: npm test)
 │   └── prisma.ts          # Shared Prisma client (SQLite adapter)
 ├── middleware/
 │   └── errorHandling.ts   # HttpError, asyncHandler wrapper, 404 handler, central error handler
@@ -279,7 +279,7 @@ List endpoints marked *paged* accept `?limit=` and `?offset=`. Dates are sent as
 | GET | `/order-reports/:orderPartId/:orderDefectId` | One report |
 | POST | `/order-reports` | Report a part as damaged, not received or the wrong quantity (FR26) |
 | PATCH | `/order-reports/:orderPartId/:orderDefectId` | Change a report's `additionalInfo` |
-| GET | `/reports/sales-trends` | Units sold per product in the last 4 weeks, 3 months and 12 months: total and average (FR9) |
+| GET | `/reports/sales-trends` | Units sold per product in the last 4 weeks, 3 months and 12 months: total, average and trend (FR9) |
 
 ```http
 GET /health
@@ -330,7 +330,7 @@ GET /products/02-L-W-00?quantity=100
 
 All six statuses come from the seed (see [Sample Data](#sample-data)). The order flow finds them by label, so their label and description can't be changed (`PATCH` returns 409), and if one is missing these actions fail with a 500 until the database is reseeded. The same goes for the four defects `Damaged`, `Not Received`, `Incorrect Quantity` and `Return`: they come from the seed and their label can't be changed (`PATCH` returns 409); returns fail with a 500 if `Return` is missing. Reports and their status change are saved in one transaction, so a failed save leaves the order as it was. Reports on orders of a Business account have `priority: true`, are listed first, and email an alert to `STAFF_EMAIL` (NFR1).
 
-**Sales trends (FR9, US-031).** `GET /reports/sales-trends` is calculated from the orders every time it is called, so there is nothing to enter by hand. Every order line counts as units sold on the day the order was placed (`createdAt`), whatever the order's status. For every product it gives the `total` units sold and the `average` for three periods, counted back from now: the last 4 weeks (28 days, average per week), the last 3 months and the last 12 months (both since the same date that many months ago, average per month). Averages are rounded to 1 decimal. Every product is listed, also one that didn't sell (0 everywhere), best sellers of the last 4 weeks first:
+**Sales trends (FR9, US-031).** `GET /reports/sales-trends` is calculated from the orders every time it is called, so there is nothing to enter by hand. Every order line counts as units sold on the day the order was placed (`createdAt`), whatever the order's status. For every product it gives the `total` units sold and the `average` for three periods, counted back from now: the last 4 weeks (28 days, average per week), the last 3 months and the last 12 months (both since the same date that many months ago, average per month). Averages are rounded to 1 decimal. Each product also gets a `trend`: `up` when it sold more per week in the last 4 weeks than its weekly average over the last 12 months (total / 52), `down` when less, `flat` when the same (both rounded to 1 decimal). Every product is listed, also one that didn't sell (0 everywhere, `flat`), most sold in the last 12 months first:
 
 ```http
 GET /reports/sales-trends
@@ -341,7 +341,8 @@ GET /reports/sales-trends
       "sku": "02-L-W-01", "title": "\"Best Boss\" mug",
       "last4Weeks": { "total": 11, "average": 2.8 },
       "last3Months": { "total": 36, "average": 12 },
-      "last12Months": { "total": 140, "average": 11.7 }
+      "last12Months": { "total": 140, "average": 11.7 },
+      "trend": "up"
     }, ...]
   }
 ```
@@ -568,7 +569,7 @@ npm run prisma:generate  # Regenerate Prisma client after schema changes
 npm run prisma:studio    # Open Prisma Studio GUI
 npm run type-check       # TypeScript check without building
 npm run lint             # Lint with ESLint
-npm test                 # Run unit tests (src/**/*.test.ts, with tsx and node:test)
+npm test                 # Run the unit tests in tests/ with Jest (ts-jest, ESM), the same setup as the other services
 npm run test:api         # Smoke-test every endpoint against a running, seeded server
 ```
 

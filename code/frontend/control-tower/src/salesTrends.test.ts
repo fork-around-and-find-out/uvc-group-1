@@ -20,12 +20,27 @@ import { load } from './routes/+page.ts';
 const renderCard = (result: SalesTrendsResult) => render(SalesTrends, { props: { result } }).body;
 const renderDashboard = (data: SalesTrendsResult) => render(Dashboard, { props: { data, params: {} } }).body;
 
-// The numbers in the table row of one product, as shown: total and average for each period
-const numbersOf = (html: string, sku: string) => {
-	const start = html.lastIndexOf('<tr', html.indexOf(sku));
-	const row = html.slice(start, html.indexOf('</tr>', start));
-	return [...row.matchAll(/<td class="num[^"]*">(?:<strong>)?([\d.,]+)/g)].map((match) => match[1]);
+// The table row of one product (its SKU is the tooltip of its name)
+const rowOf = (html: string, sku: string) => {
+	const start = html.lastIndexOf('<tr', html.indexOf(`title="${sku}"`));
+	return html.slice(start, html.indexOf('</tr>', start));
 };
+
+// Each period cell of a product, as shown: "total average/unit"
+const periodsOf = (html: string, sku: string) =>
+	[...rowOf(html, sku).matchAll(/<strong>([\d,]+)<\/strong>[\s\S]*?<span class="avg">([^<]+)<\/span>/g)].map(
+		(match) => `${match[1]} ${match[2]}`
+	);
+
+// The trend of a product, as shown: arrow and word
+const trendOf = (html: string, sku: string) =>
+	rowOf(html, sku)
+		.match(/<span class="pill ([a-z]+)">[\s\S]*?<\/span>\s*([A-Za-z]+)/)
+		?.slice(1, 3)
+		.join(' ');
+
+// How many product rows the table shows
+const rowCount = (html: string) => html.match(/<td title=/g)?.length ?? 0;
 
 // The column headers of the table, in order
 const headersOf = (html: string) => [...html.matchAll(/<th[^>]*>([^<]+)<\/th>/g)].map((match) => match[1]);
@@ -70,37 +85,46 @@ describe('Statistics are calculated automatically from recent orders', () => {
 	});
 });
 
-describe('Total and average per product for the last 4 weeks, 3 months and 12 months', () => {
-	it('has one column group per period, each with a total and an average', () => {
-		expect(headersOf(renderCard(loaded))).toEqual([
-			'Product',
-			'Last 4 weeks',
-			'Last 3 months',
-			'Last 12 months',
-			'Total',
-			'Per week',
-			'Total',
-			'Per month',
-			'Total',
-			'Per month'
-		]);
+describe('A compact summary: one row per product', () => {
+	it('has few columns: product, the three periods and the trend', () => {
+		expect(headersOf(renderCard(loaded))).toEqual(['Product', 'Last 4 weeks', 'Last 3 months', 'Last 12 months', 'Trend']);
 	});
 
-	it('shows one row per product: totals as whole numbers, averages with 1 decimal', () => {
+	it('shows per period the total as a whole number and the average with 1 decimal', () => {
 		const html = renderCard(loaded);
-		expect(numbersOf(html, '02-L-W-01')).toEqual(['11', '2.8', '36', '12.0', '1,234', '102.8']);
-		expect(numbersOf(html, '03-M-B-01')).toEqual(['8', '2.0', '30', '10.0', '95', '7.9']);
+		expect(periodsOf(html, '02-L-W-01')).toEqual(['30 7.5/wk', '36 12.0/mo', '1,234 102.8/mo']);
+		expect(periodsOf(html, '03-M-B-01')).toEqual(['8 2.0/wk', '30 10.0/mo', '520 43.3/mo']);
 	});
 
-	it('shows 0 for a product that did not sell', () => {
-		expect(numbersOf(renderCard(loaded), '01-S-P-00')).toEqual(['0', '0.0', '0', '0.0', '0', '0.0']);
+	it('shows whether a product sells more or less than usual, with an arrow and a word', () => {
+		const html = renderCard(loaded);
+		expect(trendOf(html, '02-L-W-01')).toBe('ok Up');
+		expect(trendOf(html, '03-M-B-01')).toBe('danger Down');
+		expect(html).toContain('↑');
+		expect(html).toContain('↓');
 	});
 
-	it('lists every product with its name, best sellers first', () => {
+	it('lists the most sold products first, by name', () => {
 		const html = renderCard(loaded);
 		expect(html).toContain('"Best Boss" mug');
 		expect(html.indexOf('02-L-W-01')).toBeLessThan(html.indexOf('03-M-B-01'));
-		expect(html.indexOf('03-M-B-01')).toBeLessThan(html.indexOf('01-S-P-00'));
+	});
+
+	it('shows only the top 10, with a button to show all products', () => {
+		const html = renderCard(loaded);
+		expect(rowCount(html)).toBe(10);
+		expect(html).toContain('Top 10 by units sold in the last 12 months');
+		expect(html).toContain('Show all 12 products');
+		// The 12th product, the teddy bear that didn't sell, is only in the full list
+		expect(html).not.toContain('Teddy bear');
+	});
+
+	it('shows 0 and a steady trend for a product that did not sell', () => {
+		const html = renderCard({ trends: { ...trends, products: trends.products.slice(-1) }, error: null });
+		expect(periodsOf(html, '01-S-P-00')).toEqual(['0 0.0/wk', '0 0.0/mo', '0 0.0/mo']);
+		expect(trendOf(html, '01-S-P-00')).toBe('neutral Steady');
+		// Nothing to hide with only one product
+		expect(html).not.toContain('Show all');
 	});
 
 	it('has no period picker or week/month switch anymore', () => {

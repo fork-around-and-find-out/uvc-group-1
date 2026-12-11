@@ -21,17 +21,23 @@ export interface PeriodSales {
   average: number;
 }
 
+// Selling more, less or the same per week in the last 4 weeks than on average over the last 12 months
+export type Trend = 'up' | 'down' | 'flat';
+
 export interface ProductSales extends ProductInfo {
   last4Weeks: PeriodSales;
   last3Months: PeriodSales;
   last12Months: PeriodSales;
+  trend: Trend;
 }
+
+const WEEKS_PER_YEAR = 52;
 
 export interface SalesTrends {
   // When the summary was calculated, and the first moment each period counts
   to: string;
   from: { last4Weeks: string; last3Months: string; last12Months: string };
-  // Every product, best sellers of the last 4 weeks first
+  // Every product, most sold in the last 12 months first
   products: ProductSales[];
 }
 
@@ -47,6 +53,13 @@ export function monthsBefore(date: Date, months: number) {
 }
 
 const round1 = (value: number) => Math.round(value * 10) / 10;
+
+// The weekly average of the last 4 weeks against the weekly average of the last 12 months, both rounded to 1 decimal
+export function trendOf(last4WeeksTotal: number, last12MonthsTotal: number): Trend {
+  const recent = round1(last4WeeksTotal / 4);
+  const usual = round1(last12MonthsTotal / WEEKS_PER_YEAR);
+  return recent > usual ? 'up' : recent < usual ? 'down' : 'flat';
+}
 
 export function calculateSalesTrends(products: ProductInfo[], parts: SoldPart[], now: Date = new Date()): SalesTrends {
   const periods = {
@@ -85,9 +98,10 @@ export function calculateSalesTrends(products: ProductInfo[], parts: SoldPart[],
           last4Weeks: summary(t.last4Weeks, 'last4Weeks'),
           last3Months: summary(t.last3Months, 'last3Months'),
           last12Months: summary(t.last12Months, 'last12Months'),
+          trend: trendOf(t.last4Weeks, t.last12Months),
         };
       })
       .sort((a, b) =>
-        b.last4Weeks.total - a.last4Weeks.total || b.last12Months.total - a.last12Months.total || a.sku.localeCompare(b.sku)),
+        b.last12Months.total - a.last12Months.total || b.last4Weeks.total - a.last4Weeks.total || a.sku.localeCompare(b.sku)),
   };
 }

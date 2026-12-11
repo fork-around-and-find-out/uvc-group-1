@@ -556,7 +556,10 @@ const tests = [
       const isSummary = (s) => Number.isInteger(s?.total) && typeof s.average === 'number';
       return hasMeta(res) && trends?.products.length >= 12 &&
         trends.products.every((p) => isSummary(p.last4Weeks) && isSummary(p.last3Months) && isSummary(p.last12Months) &&
-          p.last4Weeks.total <= p.last3Months.total && p.last3Months.total <= p.last12Months.total);
+          p.last4Weeks.total <= p.last3Months.total && p.last3Months.total <= p.last12Months.total &&
+          ['up', 'down', 'flat'].includes(p.trend)) &&
+        // Most sold in the last 12 months first
+        trends.products.every((p, i, all) => i === 0 || all[i - 1].last12Months.total >= p.last12Months.total);
     },
     save: (res, ctx) => { ctx.trendsBefore = dataOf(res).products.find((p) => p.sku === PRE_MADE_SKU); },
   },
