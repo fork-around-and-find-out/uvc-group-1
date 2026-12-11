@@ -25,10 +25,12 @@ export class StatusUpdateService {
 
   // On the last status Hong Kong hands the order to DHL, which ships it to the warehouse.
   // Hong Kong doesn't track weight or size, so it sends one standard pallet.
-  async passToDhl(gfuOrderId: number) {
+  // Fragile comes from the order's SKU in Hong Kong's stock.
+  async passToDhl(gfuOrderId: number, fragile: boolean) {
     await this.post(`${DHL_SERVICE_URL}/orders`, {
       gfuOrderId: gfuOrderId,
       route: DHL_ROUTE,
+      fragile: fragile,
       weightGrams: 250000,
       heightMillimeters: 1000,
       widthMillimeters: 800,

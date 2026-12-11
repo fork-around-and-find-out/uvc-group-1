@@ -39,7 +39,7 @@ List routes accept `?limit=` (at most 100) and `?offset=`.
 | POST | `/orders/:id/status` | Change an order's status: `{ "statusId": 3 }`. A delay is reported with it: `{ "statusId": 2, "delayDays": 3 }`. The days are added to the delay already reported and the expected arrival is calculated again |
 | POST | `/orders/:id/exceptions` | Report an exception: `{ "type": "Incident", "description": "Fire in the factory", "delayDays": 5 }`. The type must be `Out of stock`, `Unable to fulfil` or `Incident`; the delay is added to the order like a reported delay |
 | GET | `/statuses` | All order statuses: Confirmed, Preparing and Ready for pickup |
-| GET | `/stock` | All stock items |
+| GET | `/stock` | All stock items, each with `sku`, `quantity` and `fragile` (only the mugs, `02-*`, are fragile in the seed). On Ready for pickup the order's SKU decides whether DHL gets it as fragile |
 | GET | `/stock/:sku` | One stock item, e.g. `/stock/02-L-W-00` |
 
 Errors: `400` for invalid input, `404` for an unknown order, status or SKU, and `409`

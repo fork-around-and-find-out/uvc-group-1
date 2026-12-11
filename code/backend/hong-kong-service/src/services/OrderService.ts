@@ -83,7 +83,9 @@ export class OrderService {
     statusUpdateService.report(order.gfuOrderId, order.status.label, delayDays, order.expectedArrival);
     // Only when the order moves into the last status, so choosing it twice doesn't create two DHL orders
     if (order.status.label === LAST_STATUS && existingOrder.status.label !== LAST_STATUS) {
-      statusUpdateService.passToDhl(order.gfuOrderId);
+      // Whether the shipment is fragile comes from its SKU
+      const stock = await prisma.stock.findUnique({ where: { sku: order.sku }, select: { fragile: true } });
+      statusUpdateService.passToDhl(order.gfuOrderId, stock?.fragile ?? false);
     }
     return order;
   }
