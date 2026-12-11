@@ -8,6 +8,10 @@
 		Packed: 'info',
 		'Ready for pickup': 'ok',
 		Delayed: 'warning',
+		// Purchase order statuses
+		Confirmed: 'info',
+		Preparing: 'info',
+		'Not sent': 'warning',
 		OK: 'ok',
 		'Low stock': 'warning',
 		'Out of stock': 'danger'

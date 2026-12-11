@@ -8,13 +8,23 @@ import { describe, expect, it, vi } from 'vitest';
 const page = vi.hoisted(() => ({ url: new URL('http://localhost/') }));
 vi.mock('$app/state', () => ({ page }));
 
-import { API_URL, changeStatus, type StockLevel, type WarehouseOrder, type WarehouseStatus } from '#lib/api.ts';
+import {
+	API_URL,
+	changeStatus,
+	confirmReception,
+	type PurchaseOrder,
+	type StockLevel,
+	type WarehouseOrder,
+	type WarehouseStatus
+} from '#lib/api.ts';
 import { belowReorderPoint, ordersWithStatus, stockStatus } from '#lib/warehouse.ts';
 import Layout from './routes/+layout.svelte';
 import Orders from './routes/+page.svelte';
 import { load as loadOrders, type OrdersData } from './routes/+page.ts';
 import Stock from './routes/stock/+page.svelte';
 import { load as loadStock, type StockData } from './routes/stock/+page.ts';
+import PurchaseOrders from './routes/purchase-orders/+page.svelte';
+import { load as loadPurchaseOrders, type PurchaseOrdersData } from './routes/purchase-orders/+page.ts';
 
 // What the warehouse-service and the webshop-service send (their seed data)
 const statuses: WarehouseStatus[] = [
@@ -41,12 +51,19 @@ const products = [
 	{ sku: '02-L-W-01', title: '"Best Boss" mug' }
 ];
 
+// What the Control Tower sends: one on its way, one already received
+const purchaseOrders: PurchaseOrder[] = [
+	{ id: 1, sku: '02-L-W-01', quantity: 8216, sent: true, status: 'Received', expectedArrival: '2026-12-08T13:00:00+01:00' },
+	{ id: 2, sku: '03-M-B-01', quantity: 3340, sent: true, status: 'Ready for pickup', expectedArrival: '2026-12-20T13:00:00+01:00' }
+];
+
 type Answers = Record<string, { status?: number; data?: unknown }>;
 const everything: Answers = {
 	'/warehouse/orders': { data: orders },
 	'/warehouse/statuses': { data: statuses },
 	'/warehouse/stock': { data: stock },
-	'/webshop/products': { data: products }
+	'/webshop/products': { data: products },
+	'/control-tower/purchase-orders': { data: purchaseOrders }
 };
 
 // A fetch that answers like the API gateway, { meta, data }, for the given paths
@@ -199,5 +216,42 @@ describe('Filters', () => {
 
 		const { stock: items } = await loadWith(loadStock, everything);
 		expect(belowReorderPoint(items).map((i) => i.sku)).toEqual(['02-L-W-01', '03-M-B-01']);
+	});
+});
+
+describe('Purchase orders', () => {
+	const renderPurchaseOrders = (data: PurchaseOrdersData) => render(PurchaseOrders, { props: { data } }).body;
+
+	it('loads the purchase orders from the Control Tower, newest first', async () => {
+		const fetchFn = fakeGateway(everything);
+		const data = await loadWith(loadPurchaseOrders, fetchFn);
+		expect(fetchFn).toHaveBeenCalledWith(`${API_URL}/control-tower/purchase-orders`);
+		expect(data.purchaseOrders.map((po) => po.id)).toEqual([2, 1]);
+		expect(data.purchaseOrders[1].product).toBe('"Best Boss" mug');
+	});
+
+	it('shows a confirm button only for the purchase orders that are not received yet', async () => {
+		const html = renderPurchaseOrders(await loadWith(loadPurchaseOrders, everything));
+		expect(html).toContain('PO-2');
+		expect(html).toContain('20 Dec 2026');
+		expect(html.match(/Confirm reception/g)).toHaveLength(1);
+	});
+
+	it('says so when the Control Tower can not be reached', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const data = await loadWith(loadPurchaseOrders, { ...everything, '/control-tower/purchase-orders': { status: 502 } });
+		expect(data).toMatchObject({ purchaseOrders: [], loadFailed: true });
+		expect(renderPurchaseOrders(data)).toContain('could not be reached');
+	});
+
+	it('sends the reception to the warehouse through the gateway', async () => {
+		const sent: { url: string; method?: string }[] = [];
+		vi.stubGlobal('fetch', async (url: string, options: RequestInit) => {
+			sent.push({ url: url, method: options.method });
+			return new Response(JSON.stringify({ meta: {}, data: {} }), { status: 200 });
+		});
+		await confirmReception(2);
+		vi.unstubAllGlobals();
+		expect(sent).toEqual([{ url: `${API_URL}/warehouse/purchase-orders/2/receive`, method: 'POST' }]);
 	});
 });
