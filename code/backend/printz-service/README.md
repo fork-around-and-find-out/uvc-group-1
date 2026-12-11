@@ -152,6 +152,20 @@ GET /health
 → { "status": "ok", "service": "printz-service", "environment": "development" }
 ```
 
+### Incoming blank items (US-039)
+
+PRINTZ doesn't store or fetch shipments: DHL owns them. A production order and the DHL shipment of its blank items share the GFU order id, so a client reads both through the gateway:
+
+```http
+GET /printz/orders?gfuOrderId=1
+→ [{ "id": 1, "gfuOrderId": 1, "status": { "label": "Delayed", ... } }]
+
+GET /dhl/orders?route=warehouse - PRINTZ&gfuOrderId=1
+→ [{ "gfuOrderId": 1, "orderStatus": { "label": "staff shortage", ... }, "pickupDate": "...", "expectedDeliveryDate": "..." }]
+```
+
+DHL calculates `expectedDeliveryDate`, and a delay is a DHL status with a delay, such as `staff shortage`; see the [DHL README](../dhl-service/README.md).
+
 Every response uses the envelope from `src/lib/apiResponse.ts`:
 
 ```json
