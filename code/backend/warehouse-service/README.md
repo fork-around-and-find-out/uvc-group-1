@@ -22,5 +22,10 @@ The service listens on port `4003` by default and exposes `GET /health`, `/order
 `/statuses` and `/stock`. Unknown paths return a JSON 404 response. Routes live in
 `src/routes/` and are registered in `src/server.ts`.
 
+An order goes through Received → Picking → Packed → Ready for pickup. `POST /orders/:id/status`
+with `{ "statusId": 5 }` changes the status and sends it to the Control Tower (author `Warehouse`,
+with the delay of the new status). At Ready for pickup the order is sent to DHL. `Delayed` (2 days) can be
+set at any point; its delay is added to the order's expected delivery in the Control Tower.
+
 Run `npm run build` for a production build. With the service running, `npm run test:api`
 checks its health and not-found responses.
