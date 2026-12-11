@@ -219,7 +219,7 @@ DHL_SERVICE_URL=http://localhost:4004
 
 ## Sample Data
 
-The seed script creates the 4 statuses with fixed ids (1 Received, 2 In Production, 3 Delayed with a delay of 2, 4 Ready for Pickup) and 6 orders (webshop order ids 1–6), each with a status and a SKU. Orders 1–3 match the webshop seed's orders and products.
+The seed script creates the 4 statuses with fixed ids (1 Received, 2 In Production, 3 Delayed with a delay of 2, 4 Ready for Pickup) and 3 orders, the same as the Control Tower seed (webshop order ids 1–3, with the webshop seed's products): 1 and 3 are `Delayed` (they haven't reached PRINTZ yet: the Control Tower still has them at the warehouse and in Hong Kong; DHL delivering them sets them to `Received`), 2 is `Ready for Pickup` (the Control Tower has it with DHL on its way to the customer).
 
 ---
 

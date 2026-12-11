@@ -1,7 +1,10 @@
 // The purchase orders GIFTS-4-U sent to Hong Kong Novelty Goods Inc., as the page shows them.
 // Orders and statuses come from the hong-kong-service; product names come from the webshop, matched on SKU.
 // Stock is not shown: as Mike said, we only model what is connected to GIFTS-4-U.
-import type { ApiOrder, ApiProduct } from './api.ts';
+import type { ApiOrder, ApiProduct, ApiStatus } from './api.ts';
+
+// The exceptions Hong Kong can report on an order
+export const EXCEPTION_TYPES = ['Out of stock', 'Unable to fulfil', 'Incident'];
 
 export interface PurchaseOrder {
 	// Hong Kong's own order number
@@ -12,15 +15,18 @@ export interface PurchaseOrder {
 	// null when the webshop does not know the SKU or could not be reached
 	product: string | null;
 	quantity: number;
+	statusId: number;
 	status: string;
-	// Extra days the order takes because of its status
+	// Extra days Hong Kong reported on top of the normal delivery time
 	delayDays: number;
+	// In CET, e.g. "2026-12-25T13:00:00+01:00"; null for orders from before it was calculated
+	expectedArrival: string | null;
 }
 
 export interface HongKongData {
 	orders: PurchaseOrder[];
-	// Every status label, in the order of the backend
-	statuses: string[];
+	// Every status, in the order of the backend
+	statuses: ApiStatus[];
 	loadedAt: Date;
 	// The hong-kong-service could not be reached: the page has no orders to show
 	loadFailed: boolean;
@@ -35,8 +41,10 @@ export function toPurchaseOrder(order: ApiOrder, products: ApiProduct[]): Purcha
 		sku: order.sku,
 		product: products.find((product) => product.sku === order.sku)?.title ?? null,
 		quantity: order.quantity,
+		statusId: order.statusId,
 		status: order.status.label,
-		delayDays: order.status.delay
+		delayDays: order.delayDays,
+		expectedArrival: order.expectedArrival
 	};
 }
 
@@ -65,4 +73,12 @@ export function formatLoadedAt(date: Date) {
 		timeZone: 'Europe/Amsterdam'
 	});
 	return `${text.replace(', ', ' · ')} CET`;
+}
+
+// "2026-12-25T13:00:00+01:00" → "25 Dec 2026 · 13:00 CET"; "—" when there is no date yet
+export function formatExpectedArrival(expectedArrival: string | null) {
+	if (expectedArrival === null) {
+		return '—';
+	}
+	return formatLoadedAt(new Date(expectedArrival));
 }

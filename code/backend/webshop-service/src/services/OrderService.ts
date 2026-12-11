@@ -1,13 +1,15 @@
 import type { OrderInclude } from '../generated/prisma/models.js';
 import { prisma } from '../lib/prisma.js';
 import { HttpError } from '../middleware/errorHandling.js';
-import type { CreateOrderInput, PaginationQuery, UpdateOrderInput } from '../validation/schemas.js';
+import type { CreateOrderInput, PaginationQuery, PlaceOrderInput, UpdateOrderInput } from '../validation/schemas.js';
 import { customerService, omitPassword } from './CustomerService.js';
 import { deliveryService } from './DeliveryService.js';
 import { notificationService } from './NotificationService.js';
 import { ORDER_DEFECT, orderDefectService } from './OrderDefectService.js';
 import { ORDER_STATUS, hasLabel, orderStatusService } from './OrderStatusService.js';
 import { productionOrderService } from './ProductionOrderService.js';
+import { productService } from './ProductService.js';
+import { warehouseOrderService } from './WarehouseOrderService.js';
 import { orderTrackingService } from './OrderTrackingService.js';
 
 // Everything the order page shows: the customer, the status, and each part with its product, customization and reports
@@ -68,6 +70,66 @@ export class OrderService {
     });
     await orderTrackingService.reportNewOrder(order);
     return order;
+  }
+
+  // The customer places an order with all its parts at once (FR27, Order Custom Product steps 7-8).
+  // The order starts at 'processed', the first status of the webshop's flow, is reported to the Control Tower,
+  // and then goes to the warehouse, which takes each part out of stock or orders it from Hong Kong.
+  async place({ customerId, paymentMethod, parts }: PlaceOrderInput) {
+    await customerService.getById(customerId);
+
+    const products = await Promise.all(parts.map(({ sku }) => productService.findBySku(sku)));
+    parts.forEach(({ sku, customization, imagePath }, index) => {
+      // B1: a customized product can only be ordered once its color, size and text are chosen
+      if (products[index].customizable && !customization) {
+        throw new HttpError(400, `${sku} is customizable; choose its color, size and text first`);
+      }
+      if (!products[index].customizable && (customization || imagePath)) {
+        throw new HttpError(400, `${sku} is a pre-made product and can't be customized`);
+      }
+    });
+
+    const processed = await orderStatusService.getByLabel(ORDER_STATUS.processed);
+    // Asked before the warehouse takes the order out of stock, so the estimate sees the stock the customer saw
+    const estimatedDelivery = await this.estimateDelivery(parts);
+    const priceCents = parts.reduce((sum, { quantity }, index) => sum + products[index].priceCents * quantity, 0);
+
+    // One nested create, so the order is saved with all its parts, texts and images or not at all
+    const order = await prisma.order.create({
+      data: {
+        customerId,
+        paymentMethod,
+        priceCents,
+        statusId: processed.id,
+        estimatedDelivery,
+        orderParts: {
+          create: parts.map(({ sku, quantity, customization, imagePath }) => ({
+            sku,
+            quantity,
+            orderPartText: customization ? { create: customization } : undefined,
+            image: imagePath ? { create: { path: imagePath } } : undefined,
+          })),
+        },
+      },
+      include: orderDetails,
+    });
+
+    // The Control Tower first: the warehouse reports its status changes to the Control Tower's order with this id
+    await orderTrackingService.reportNewOrder(order);
+    await warehouseOrderService.send(order.id, order.orderParts);
+    return order;
+  }
+
+  // An order arrives when its slowest product does (US-082). Parts with the same SKU (e.g. two mugs with
+  // different texts) come out of the same stock, so their quantities are estimated together.
+  private async estimateDelivery(parts: { sku: string; quantity: number }[]) {
+    const quantities = new Map<string, number>();
+    for (const { sku, quantity } of parts) quantities.set(sku, (quantities.get(sku) ?? 0) + quantity);
+
+    const estimates = await Promise.all(
+      [...quantities].map(([sku, quantity]) => deliveryService.estimate(sku, quantity)),
+    );
+    return new Date(Math.max(...estimates.map(({ estimatedDelivery }) => estimatedDelivery.getTime())));
   }
 
   // FR21: moving the estimated delivery later is a delay, so the customer is emailed the reason and the new date

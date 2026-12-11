@@ -1,7 +1,18 @@
 <script lang="ts">
 	import FilterChips from '#lib/components/FilterChips.svelte';
 	import Pill from '#lib/components/Pill.svelte';
-	import { formatDimensions, formatLoadedAt, formatWeight, isInternational, ordersFor } from '#lib/dhl.ts';
+	import { invalidateAll } from '$app/navigation';
+	import { changeOrderStatus } from '#lib/api.ts';
+	import {
+		capitalise,
+		formatDimensions,
+		formatLoadedAt,
+		formatWeight,
+		isInternational,
+		ordersFor,
+		statusOptionLabel,
+		type DhlOrder
+	} from '#lib/dhl.ts';
 	import type { OrdersData } from './+page.ts';
 
 	let { data }: { data: OrdersData } = $props();
@@ -17,6 +28,28 @@
 			['fragile', 'Fragile']
 		].map(([value, label]) => ({ value, label: `${label} · ${ordersFor(data.orders, value).length}` }))
 	);
+
+	// The order whose status is being saved, and what happened to the last change
+	let savingId: number | null = $state(null);
+	let message: { ok: boolean; text: string } | null = $state(null);
+
+	// Saves the new status straight away, then reloads the orders; delivered orders leave the list
+	async function changeStatus(order: DhlOrder, select: HTMLSelectElement) {
+		const statusId = Number(select.value);
+		savingId = order.id;
+		message = null;
+		try {
+			const updated = await changeOrderStatus(order.id, statusId);
+			message = { ok: true, text: `DHL order ${order.id} is now ${capitalise(updated.orderStatus.label)}.` };
+			await invalidateAll();
+		} catch (err) {
+			// Put the picker back on the status the order still has
+			select.value = String(order.statusId);
+			message = { ok: false, text: `The status of DHL order ${order.id} could not be changed: ${(err as Error).message}` };
+		} finally {
+			savingId = null;
+		}
+	}
 </script>
 
 <div class="page-head">
@@ -29,6 +62,10 @@
 
 {#if data.loadFailed}
 	<div class="notice" role="alert">The DHL backend could not be reached, so no orders are shown. Is the backend running?</div>
+{/if}
+
+{#if message}
+	<div class={message.ok ? 'notice ok' : 'notice'} role={message.ok ? 'status' : 'alert'}>{message.text}</div>
 {/if}
 
 <FilterChips bind:value={filter} {options} />
@@ -55,7 +92,19 @@
 						{formatDimensions(order)}
 						<span class="sub">{formatWeight(order.weightGrams)}</span>
 					</td>
-					<td><Pill text={order.status} /></td>
+					<td>
+						<select
+							class="status-select"
+							aria-label="Status of DHL order {order.id}"
+							value={String(order.statusId)}
+							disabled={savingId !== null}
+							onchange={(event) => changeStatus(order, event.currentTarget)}
+						>
+							{#each data.statuses as status (status.id)}
+								<option value={String(status.id)}>{statusOptionLabel(status)}</option>
+							{/each}
+						</select>
+					</td>
 					<td>
 						<div class="tags">
 							<Pill text={isInternational(order) ? 'International' : 'Domestic'} />
