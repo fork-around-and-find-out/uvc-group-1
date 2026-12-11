@@ -4,50 +4,60 @@
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Pill from '#lib/components/Pill.svelte';
 	import Problems from '#lib/components/Problems.svelte';
-	import { formatDate, formatParcel, partners, shipments } from '#lib/sampleData.ts';
+	import { controlTower, formatDay } from '#lib/controlTower.svelte.ts';
+	import { partners } from '#lib/sampleData.ts';
 
-	// DHL International (overseas) and DHL Netherlands (domestic) are shown separately (demo feedback)
-	let network = $state('International');
-	let visible = $derived(shipments.filter((shipment) => shipment.network === network));
+	// The shipments come from the dhl-service, on all three routes goods travel
+	const routes = ['Hong Kong → Warehouse', 'Warehouse → PRINTZ', 'PRINTZ → Customer'];
+
+	let route = $state('all');
+	let visible = $derived(
+		route === 'all' ? controlTower.shipments : controlTower.shipments.filter((shipment) => shipment.route === route)
+	);
 </script>
 
 <PageHeader title="Organisations / DHL" subtitle={partners.dhl.description} />
 
 <FilterChips
-	bind:value={network}
-	options={[
-		{ value: 'International', label: 'DHL International' },
-		{ value: 'Netherlands', label: 'DHL Netherlands' }
-	]}
+	bind:value={route}
+	options={[{ value: 'all', label: 'All routes' }, ...routes.map((name) => ({ value: name, label: name }))]}
 />
 
+{#if controlTower.shipmentsFailed}
+	<div class="notice" role="alert">DHL could not be reached, so no shipments are shown.</div>
+{/if}
+
 <div class="grid-2">
-	<Card title="Active shipments · DHL {network}" meta="{visible.length} records" footer="All dates shown in CET.">
+	<Card
+		title="Shipments · {route === 'all' ? 'All routes' : route}"
+		meta="{visible.length} records"
+		footer="Expected delivery dates in CET, from the Control Tower order."
+	>
 		<table>
 			<thead>
 				<tr>
-					<th>Shipment</th>
 					<th>Order</th>
-					<th>Service · Dimensions</th>
-					<th>Delivery</th>
-					<th>Status</th>
+					<th>Route</th>
+					<th>DHL status</th>
+					<th>Expected delivery</th>
+					<th>International</th>
 				</tr>
 			</thead>
 			<tbody>
 				{#each visible as shipment (shipment.id)}
 					<tr>
-						<td>{shipment.id}</td>
-						<td>{shipment.orderId}</td>
-						<td>
-							{shipment.service}
-							<span class="sub">{formatParcel(shipment.parcel)}</span>
-						</td>
-						<td>{formatDate(shipment.delivery)}</td>
+						<td>#{shipment.orderId}</td>
+						<td>{shipment.route}</td>
 						<td><Pill text={shipment.status} /></td>
+						<td>{shipment.expectedDelivery ? formatDay(shipment.expectedDelivery) : 'Not known'}</td>
+						<td>{shipment.international ? 'Yes' : 'No'}</td>
 					</tr>
 				{/each}
 			</tbody>
 		</table>
+		{#if visible.length === 0}
+			<div class="empty">No shipments on this route.</div>
+		{/if}
 	</Card>
 
 	<Problems partnerId="dhl" />

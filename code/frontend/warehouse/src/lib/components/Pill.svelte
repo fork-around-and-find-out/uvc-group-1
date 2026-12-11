@@ -4,8 +4,10 @@
 	// The colour of each status. The text is always shown too, so colour is never the only signal.
 	const tones: Record<string, string> = {
 		Received: 'neutral',
-		Processing: 'info',
-		Shipped: 'ok',
+		Picking: 'info',
+		Packed: 'info',
+		'Ready for pickup': 'ok',
+		Delayed: 'warning',
 		OK: 'ok',
 		'Low stock': 'warning',
 		'Out of stock': 'danger'

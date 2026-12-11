@@ -68,5 +68,38 @@ model PurchaseOrder {
   requestedDate DateTime @default(now()) @map("requested_date")
   // false while Hong Kong hasn't received it, so it can be resent
   sent          Boolean  @default(false)
+  // The latest status Hong Kong reported; null until Hong Kong has it
+  status        String?
+  // As Hong Kong calculated it, in CET, e.g. "2026-12-25T13:00:00+01:00"
+  expectedArrival String?   @map("expected_arrival")
+  statusChanges PurchaseOrderStatusChange[]
+  exceptions    PurchaseOrderException[]
   @@map("purchase_orders")
+}
+
+// A problem Hong Kong reported on a purchase order
+model PurchaseOrderException {
+  id              Int           @id @default(autoincrement())
+  purchaseOrderId Int           @map("purchase_order_id")
+  purchaseOrder   PurchaseOrder @relation(fields: [purchaseOrderId], references: [id])
+  // Out of stock, Unable to fulfil or Incident
+  type            String
+  description     String
+  delayDays       Int           @map("delay_days")
+  // As Hong Kong sent it, in CET
+  reportedAt      String        @map("reported_at")
+  @@map("purchase_order_exceptions")
+}
+
+model PurchaseOrderStatusChange {
+  id              Int           @id @default(autoincrement())
+  purchaseOrderId Int           @map("purchase_order_id")
+  purchaseOrder   PurchaseOrder @relation(fields: [purchaseOrderId], references: [id])
+  status          String
+  // As Hong Kong sent it, in CET, e.g. "2026-12-10T13:20:00+01:00"
+  changedAt       String        @map("changed_at")
+  // The organization that changed the status, as named in the seed
+  author          String        @default("Hong Kong")
+  delayDays       Int           @default(0) @map("delay_days")
+  @@map("purchase_order_status_changes")
 }
