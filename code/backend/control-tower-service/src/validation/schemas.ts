@@ -93,13 +93,13 @@ export const createPurchaseOrderInputSchema = z.object({
   quantity: z.number().int().min(1, "Quantity must be at least 1"),
 });
 
-// The only statuses a purchase order can have at Hong Kong
-const PURCHASE_ORDER_STATUSES = ['Confirmed', 'Preparing', 'Ready for pickup'];
+// The statuses Hong Kong reports, then Received once the warehouse has the purchase order
+const PURCHASE_ORDER_STATUSES = ['Confirmed', 'Preparing', 'Ready for pickup', 'Received'];
 
 export const purchaseOrderStatusInputSchema = z.object({
   author: z.string().trim().min(1, "Author organization name is mandatory"),
   status: z.string().refine((value) => PURCHASE_ORDER_STATUSES.includes(value), {
-    message: "Status must be Confirmed, Preparing or Ready for pickup"
+    message: "Status must be Confirmed, Preparing, Ready for pickup or Received"
   }),
   changedAt: z.string().refine((val) => !isNaN(Date.parse(val)), {
     message: "Invalid date format for changed at"
