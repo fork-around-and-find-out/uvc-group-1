@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { invalidateAll } from '$app/navigation';
-	import { changeStatus, reportDelay } from '#lib/api.ts';
+	import { changeStatus } from '#lib/api.ts';
 	import FilterChips from '#lib/components/FilterChips.svelte';
 	import Pill from '#lib/components/Pill.svelte';
 	import { formatExpectedArrival, formatLoadedAt, gfuNumber, hongKongNumber, ordersWithStatus, type HongKongData, type PurchaseOrder } from '#lib/hongKong.ts';
@@ -43,8 +43,9 @@
 			saveError = 'A delay must be a whole number of days, at least 1.';
 			return;
 		}
+		// The delay is a status change that keeps the current status
 		try {
-			await reportDelay(order.id, days);
+			await changeStatus(order.id, order.statusId, days);
 			saveError = '';
 		} catch {
 			saveError = `The delay of ${hongKongNumber(order)} could not be saved. Try again.`;

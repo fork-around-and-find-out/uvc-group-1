@@ -3,7 +3,7 @@
 import { createRawSnippet } from 'svelte';
 import { render } from 'svelte/server';
 import { describe, expect, it, vi } from 'vitest';
-import { API_URL, changeStatus, reportDelay } from '#lib/api.ts';
+import { API_URL, changeStatus } from '#lib/api.ts';
 import { formatExpectedArrival, gfuNumber, hongKongNumber, ordersWithStatus, type HongKongData } from '#lib/hongKong.ts';
 import Layout from './routes/+layout.svelte';
 import Orders from './routes/+page.svelte';
@@ -166,11 +166,11 @@ describe('Changing an order', () => {
 			return ok({});
 		});
 		await changeStatus(1, 2);
-		await reportDelay(1, 3);
+		await changeStatus(1, 2, 3);
 		vi.unstubAllGlobals();
 		expect(sent).toEqual([
 			{ url: `${API_URL}/hong-kong/orders/1/status`, body: '{"statusId":2}' },
-			{ url: `${API_URL}/hong-kong/orders/1/delay`, body: '{"days":3}' }
+			{ url: `${API_URL}/hong-kong/orders/1/status`, body: '{"statusId":2,"delayDays":3}' }
 		]);
 	});
 });

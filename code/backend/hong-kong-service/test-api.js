@@ -58,10 +58,10 @@ async function main() {
   const invalidStatus = await post('/orders/1/status', { statusId: 0 });
   check('Invalid status id returns 400', invalidStatus.status === 400, invalidStatus);
 
-  const invalidDelay = await post('/orders/1/delay', { days: 0 });
+  const invalidDelay = await post('/orders/1/status', { statusId: currentStatusId, delayDays: 0 });
   check('Delay of 0 days returns 400', invalidDelay.status === 400, invalidDelay);
 
-  const unknownDelay = await post('/orders/999999/delay', { days: 1 });
+  const unknownDelay = await post('/orders/999999/status', { statusId: currentStatusId, delayDays: 1 });
   check('Delay on an unknown order returns 404', unknownDelay.status === 404, unknownDelay);
 
   const withoutDate = await post('/orders', { gfuOrderId: 999999, sku: '02-L-W-00', quantity: 1, statusId: 1 });

@@ -9,7 +9,7 @@ The page reads its data through the API gateway (`http://localhost:3000`, or `VI
 
 When the hong-kong-service is down the page says so. When only the webshop is down, the orders are still shown, with just their SKU.
 
-Every order shows its expected arrival in CET and any delay Hong Kong reported ("+5 days delay"). Each order has a status dropdown (Confirmed, Preparing, Ready for pickup) and a Report delay button; both save straight to the hong-kong-service (`POST /hong-kong/orders/:id/status`, `POST /hong-kong/orders/:id/delay`), which works out the new expected arrival.
+Every order shows its expected arrival in CET and any delay Hong Kong reported ("+5 days delay"). Each order has a status dropdown (Confirmed, Preparing, Ready for pickup) and a Report delay button; both save straight to the hong-kong-service (`POST /hong-kong/orders/:id/status`; a delay is sent as `delayDays` with the status change), which works out the new expected arrival.
 
 Stock is not shown: as Mike said, we only model what is connected to GIFTS-4-U.
 

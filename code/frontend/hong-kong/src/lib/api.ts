@@ -57,12 +57,8 @@ async function post(path: string, body: object) {
 	await readData(response);
 }
 
-// POST /hong-kong/orders/:id/status
-export async function changeStatus(orderId: number, statusId: number) {
-	await post(`/hong-kong/orders/${orderId}/status`, { statusId: statusId });
-}
-
-// POST /hong-kong/orders/:id/delay; the days are added to the delay already reported
-export async function reportDelay(orderId: number, days: number) {
-	await post(`/hong-kong/orders/${orderId}/delay`, { days: days });
+// POST /hong-kong/orders/:id/status; a delay is sent with the status change,
+// and its days are added to the delay already reported
+export async function changeStatus(orderId: number, statusId: number, delayDays?: number) {
+	await post(`/hong-kong/orders/${orderId}/status`, { statusId: statusId, delayDays: delayDays });
 }
