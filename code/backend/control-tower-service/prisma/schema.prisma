@@ -98,5 +98,8 @@ model PurchaseOrderStatusChange {
   status          String
   // As Hong Kong sent it, in CET, e.g. "2026-12-10T13:20:00+01:00"
   changedAt       String        @map("changed_at")
+  // The organization that changed the status, as named in the seed
+  author          String        @default("Hong Kong")
+  delayDays       Int           @default(0) @map("delay_days")
   @@map("purchase_order_status_changes")
 }

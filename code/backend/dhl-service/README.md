@@ -174,24 +174,6 @@ Every order is returned with its full status in `orderStatus`.
 | POST | `/orders/:id/status` | Move an order to another status: `{ "statusId": 2 }` |
 | GET | `/statuses` | All statuses |
 
-### Purchase order updates
-
-Hong Kong sends every status change of a purchase order here.
-
-| Method | Route | Description |
-| --- | --- | --- |
-| GET | `/purchase-order-updates` | All purchase order updates |
-| POST | `/purchase-order-updates` | Record an update: `{ "gfuOrderId": 1, "status": "Ready for pickup", "changedAt": "2026-12-10T13:20:00+01:00", "expectedArrival": "2026-12-25T13:00:00+01:00" }`. The status must be `Confirmed`, `Preparing` or `Ready for pickup` |
-
-### Purchase order exceptions
-
-Hong Kong sends every exception on a purchase order here, e.g. a fire in the factory.
-
-| Method | Route | Description |
-| --- | --- | --- |
-| GET | `/purchase-order-exceptions` | All purchase order exceptions |
-| POST | `/purchase-order-exceptions` | Record an exception: `{ "gfuOrderId": 1, "type": "Incident", "description": "Fire in the factory", "delayDays": 5, "reportedAt": "2026-12-10T13:20:00+01:00", "expectedArrival": "2026-12-30T13:00:00+01:00" }`. The type must be `Out of stock`, `Unable to fulfil` or `Incident` |
-
 ### Validation rules
 
 The request bodies are defined in `src/validation/schema.ts`:
@@ -320,8 +302,11 @@ In Docker, `SEED_DATABASE=true` additionally seeds the database on start (see [D
 
 The seed script creates:
 
-- **5 statuses**: `received`, `processing`, `shipped`, `delivered`, `cancelled`, with fixed ids 1–5
-- **25 orders** with GFU order ids `100001`–`100025`, each on a random route leg (`Hong Kong - warehouse`, `warehouse - PRINTZ`, `PRINTZ - customer`), a random status and random dimensions
+- **7 statuses**: `picked up`, `processing`, `in transit`, `staff shortage` (2 days delay), `road accident` (1 day), `stuck in customs` (1 day), `delivered`, with fixed ids 1–7
+- **3 orders**, the same as the Control Tower seed (GFU order ids `1`–`3`), so every status change shows up in the Control Tower:
+  - `1`: `warehouse - PRINTZ`, `picked up` (the Control Tower has it at the warehouse)
+  - `2`: `PRINTZ - customer`, `in transit` (the Control Tower has it with DHL)
+  - `3`: `Hong Kong - warehouse`, `picked up` (the Control Tower has it in production in Hong Kong)
 
 ---
 

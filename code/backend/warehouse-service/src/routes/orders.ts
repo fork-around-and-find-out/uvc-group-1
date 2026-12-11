@@ -31,6 +31,6 @@ ordersRouter.post('/', asyncHandler(async (req, res) => {
 ordersRouter.post('/:id/status', asyncHandler(async (req, res) => {
   const id = idSchema('Order id').parse(req.params.id);
   const input = updateOrderInputSchema.parse(req.body);
-  const order = await orderService.changeStatus(id, input.statusId, input.delayDays);
+  const order = await orderService.changeStatus(id, input.statusId);
   sendData(req, res, order);
 }));

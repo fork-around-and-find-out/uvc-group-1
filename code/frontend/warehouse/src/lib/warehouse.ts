@@ -11,6 +11,7 @@ export interface Order {
 	// From the webshop; null when the webshop doesn't know the SKU or can't be reached
 	product: string | null;
 	quantity: number;
+	statusId: number;
 	status: string;
 	// Extra days the order's current status takes; 0 when it is on schedule
 	delayDays: number;
