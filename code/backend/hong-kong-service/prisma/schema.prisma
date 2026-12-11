@@ -32,8 +32,25 @@ model Order {
   expectedArrival String?     @map("expected_arrival")
   statusId   Int         @map("status_id")
   status     OrderStatus @relation(fields: [statusId], references: [id])
+  exceptions OrderException[]
 
   @@map("orders")
+}
+
+// A problem Hong Kong reports on an order, e.g. a fire in the factory
+model OrderException {
+  id          Int    @id @default(autoincrement())
+  orderId     Int    @map("order_id")
+  order       Order  @relation(fields: [orderId], references: [id])
+  // Out of stock, Unable to fulfil or Incident
+  type        String
+  description String
+  // How many days later the order will be because of this
+  delayDays   Int    @map("delay_days")
+  // In CET, e.g. "2026-12-10T13:20:00+01:00"
+  reportedAt  String @map("reported_at")
+
+  @@map("order_exceptions")
 }
 
 model Stock {

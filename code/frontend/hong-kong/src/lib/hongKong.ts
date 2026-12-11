@@ -3,6 +3,9 @@
 // Stock is not shown: as Mike said, we only model what is connected to GIFTS-4-U.
 import type { ApiOrder, ApiProduct, ApiStatus } from './api.ts';
 
+// The exceptions Hong Kong can report on an order
+export const EXCEPTION_TYPES = ['Out of stock', 'Unable to fulfil', 'Incident'];
+
 export interface PurchaseOrder {
 	// Hong Kong's own order number
 	id: number;

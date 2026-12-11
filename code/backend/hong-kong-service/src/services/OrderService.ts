@@ -1,7 +1,7 @@
 import { prisma } from '../lib/prisma.js';
-import { calculateExpectedArrival } from '../lib/dates.js';
+import { calculateExpectedArrival, cetTimestamp } from '../lib/dates.js';
 import { HttpError } from '../middleware/errorHandling.js';
-import { CreateOrderInput, OrderFilterQuery, PaginationQuery } from '../validation/schemas.js';
+import { CreateOrderInput, OrderExceptionInput, OrderFilterQuery, PaginationQuery } from '../validation/schemas.js';
 import { statusUpdateService } from './StatusUpdateService.js';
 
 export class OrderService {
@@ -79,6 +79,25 @@ export class OrderService {
     // Not awaited, so Hong Kong answers straight away and the status is sent in the background
     statusUpdateService.report(order.gfuOrderId, order.status.label, order.expectedArrival);
     return order;
+  }
+
+  // Hong Kong reports an exception: save it and add its delay to the order, so the expected arrival moves too
+  async reportException(id: number, input: OrderExceptionInput) {
+    const existingOrder = await this.getById(id);
+
+    const exception = await prisma.orderException.create({
+      data: { orderId: id, ...input, reportedAt: cetTimestamp() },
+    });
+
+    const delayDays = existingOrder.delayDays + input.delayDays;
+    const order = await prisma.order.update({
+      where: { id: id },
+      data: { delayDays: delayDays, expectedArrival: calculateExpectedArrival(existingOrder.requestedDate, delayDays) },
+    });
+    // Not awaited, so Hong Kong answers straight away and the exception is sent in the background
+    statusUpdateService.reportException(order.gfuOrderId, exception, order.expectedArrival);
+
+    return exception;
   }
 
   // Get all order statuses

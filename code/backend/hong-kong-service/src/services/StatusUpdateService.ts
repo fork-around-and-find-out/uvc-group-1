@@ -11,6 +11,22 @@ export class StatusUpdateService {
     await this.post(`${CONTROL_TOWER_SERVICE_URL}/purchase-orders/${gfuOrderId}/status`, { status, changedAt, expectedArrival });
   }
 
+  // Sends an exception to the Control Tower, with the expected arrival that includes its delay
+  async reportException(
+    gfuOrderId: number,
+    exception: { type: string; description: string; delayDays: number; reportedAt: string },
+    expectedArrival: string | null
+  ) {
+    const body = {
+      type: exception.type,
+      description: exception.description,
+      delayDays: exception.delayDays,
+      reportedAt: exception.reportedAt,
+      expectedArrival: expectedArrival,
+    };
+    await this.post(`${CONTROL_TOWER_SERVICE_URL}/purchase-orders/${gfuOrderId}/exceptions`, body);
+  }
+
   private async post(url: string, body: object) {
     try {
       const res = await fetch(url, {
@@ -20,10 +36,10 @@ export class StatusUpdateService {
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
       if (!res.ok) {
-        console.warn(`Status update could not be sent to ${url}: it answered ${res.status}`);
+        console.warn(`Update could not be sent to ${url}: it answered ${res.status}`);
       }
     } catch (error) {
-      console.warn(`Status update could not be sent to ${url}`, error);
+      console.warn(`Update could not be sent to ${url}`, error);
     }
   }
 }

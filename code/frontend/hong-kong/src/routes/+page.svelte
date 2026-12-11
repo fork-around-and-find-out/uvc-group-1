@@ -1,9 +1,18 @@
 <script lang="ts">
 	import { invalidateAll } from '$app/navigation';
-	import { changeStatus } from '#lib/api.ts';
+	import { changeStatus, reportException } from '#lib/api.ts';
 	import FilterChips from '#lib/components/FilterChips.svelte';
 	import Pill from '#lib/components/Pill.svelte';
-	import { formatExpectedArrival, formatLoadedAt, gfuNumber, hongKongNumber, ordersWithStatus, type HongKongData, type PurchaseOrder } from '#lib/hongKong.ts';
+	import {
+		EXCEPTION_TYPES,
+		formatExpectedArrival,
+		formatLoadedAt,
+		gfuNumber,
+		hongKongNumber,
+		ordersWithStatus,
+		type HongKongData,
+		type PurchaseOrder
+	} from '#lib/hongKong.ts';
 
 	let { data }: { data: HongKongData } = $props();
 
@@ -52,6 +61,42 @@
 		}
 		await invalidateAll();
 	}
+
+	// The order the exception form is open for; null when the form is closed
+	let exceptionOrder = $state<PurchaseOrder | null>(null);
+	let exceptionType = $state(EXCEPTION_TYPES[0]);
+	let exceptionDescription = $state('');
+	let exceptionDelay = $state(0);
+
+	function openExceptionForm(order: PurchaseOrder) {
+		exceptionOrder = order;
+		exceptionType = EXCEPTION_TYPES[0];
+		exceptionDescription = '';
+		exceptionDelay = 0;
+	}
+
+	async function sendException(event: SubmitEvent) {
+		// Stop the browser from reloading the page
+		event.preventDefault();
+		// A copy, so TypeScript knows it is still set after the await below
+		const order = exceptionOrder;
+		if (order === null) {
+			return;
+		}
+		try {
+			await reportException(order.id, {
+				type: exceptionType,
+				description: exceptionDescription,
+				delayDays: exceptionDelay
+			});
+			saveError = '';
+			exceptionOrder = null;
+		} catch {
+			saveError = `The exception on ${hongKongNumber(order)} could not be saved. Try again.`;
+		}
+		// Load the orders again, so the new delay and expected arrival show up
+		await invalidateAll();
+	}
 </script>
 
 <div class="page-head">
@@ -70,6 +115,32 @@
 
 {#if saveError}
 	<div class="notice" role="alert">{saveError}</div>
+{/if}
+
+{#if exceptionOrder}
+	<form class="card exception-form" onsubmit={sendException}>
+		<h2>Report an exception on {hongKongNumber(exceptionOrder)}</h2>
+		<label>
+			Type
+			<select bind:value={exceptionType}>
+				{#each EXCEPTION_TYPES as type (type)}
+					<option value={type}>{type}</option>
+				{/each}
+			</select>
+		</label>
+		<label>
+			Description
+			<textarea bind:value={exceptionDescription} required placeholder="e.g. A fire in the factory"></textarea>
+		</label>
+		<label>
+			Expected delay in days
+			<input type="number" min="0" step="1" bind:value={exceptionDelay} required />
+		</label>
+		<div class="actions">
+			<button type="submit">Send exception</button>
+			<button type="button" onclick={() => (exceptionOrder = null)}>Cancel</button>
+		</div>
+	</form>
 {/if}
 
 <FilterChips bind:value={filter} {options} />
@@ -118,6 +189,7 @@
 								{/each}
 							</select>
 							<button onclick={() => askDelay(order)}>Report delay</button>
+							<button onclick={() => openExceptionForm(order)}>Report exception</button>
 						</div>
 					</td>
 				</tr>

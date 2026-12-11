@@ -73,7 +73,22 @@ model PurchaseOrder {
   // As Hong Kong calculated it, in CET, e.g. "2026-12-25T13:00:00+01:00"
   expectedArrival String?   @map("expected_arrival")
   statusChanges PurchaseOrderStatusChange[]
+  exceptions    PurchaseOrderException[]
   @@map("purchase_orders")
+}
+
+// A problem Hong Kong reported on a purchase order
+model PurchaseOrderException {
+  id              Int           @id @default(autoincrement())
+  purchaseOrderId Int           @map("purchase_order_id")
+  purchaseOrder   PurchaseOrder @relation(fields: [purchaseOrderId], references: [id])
+  // Out of stock, Unable to fulfil or Incident
+  type            String
+  description     String
+  delayDays       Int           @map("delay_days")
+  // As Hong Kong sent it, in CET
+  reportedAt      String        @map("reported_at")
+  @@map("purchase_order_exceptions")
 }
 
 model PurchaseOrderStatusChange {
