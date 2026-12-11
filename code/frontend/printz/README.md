@@ -21,7 +21,7 @@ Then the frontend:
 cd code/frontend/printz
 npm install
 npm run dev      # http://localhost:5177
-npm test         # smoke tests: the page renders, the filters work, loading from the backend works
+npm test         # smoke tests: the page renders, the filters work, loading from the backend works, a status change is sent
 npm run check    # type check
 npm run build    # production build into build/
 ```
@@ -32,11 +32,13 @@ The frontend calls the gateway at `http://localhost:3000`. To use another addres
 
 | URL | Page |
 | --- | --- |
-| `/` | Orders sent to PRINTZ: PRINTZ and GFU order number, SKU and product, quantity, customisation and status, with filters for at PRINTZ, picked up, and customised |
+| `/` | Orders sent to PRINTZ: PRINTZ and GFU order number, SKU and product, quantity, customisation and status, a dropdown to change the status, and filters for to do, ready for pickup, and customised |
 
 - PRINTZ prints every product of an order: a GFU order with several products has one row per product, all with the same PRINTZ order number and status.
 - Ready-made products are sent too, shown as "No customisation (ready-made)".
-- An order is at PRINTZ until its status is "Picked up" (collected by DHL).
+- PRINTZ's statuses, in order: Received (waiting to be produced) → In Production → Ready for Pickup, with Delayed (+2 days) when something holds an order up. "To do" is every order that isn't Ready for Pickup yet.
+- The "Change status" dropdown (one per PRINTZ order, on its first row) sends `POST /printz/orders/:id/status` with `{ "statusId" }` and loads the orders again. The printz-service stores the change, sends it to the Control Tower with its delay, and books DHL when the last order of a GFU order is Ready for Pickup. When saving fails, the page says so.
+- The filter chips only filter the table on the page; they don't call the backend.
 
 ## Where things are
 
@@ -45,7 +47,7 @@ src/
   routes/            +page.ts loads the orders from the backend, +page.svelte is the orders page;
                      +layout.svelte is the PRINTZ header
   lib/components/    Pill (status label) and FilterChips
-  lib/api.ts         the requests to the printz- and webshop-service, through the API gateway
+  lib/api.ts         the requests to the printz- and webshop-service, through the API gateway (orders, statuses, status change)
   lib/printz.ts      the rows the page shows (one per product) and the filter function
   app.css            the styles in PRINTZ's purple
   smoke.test.ts      the smoke tests

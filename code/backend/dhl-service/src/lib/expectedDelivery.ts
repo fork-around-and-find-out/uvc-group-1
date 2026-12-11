@@ -1,14 +1,17 @@
 // The expected delivery date is not stored: it is calculated from the pickup date every time an order is read.
 // expected delivery = pickup date + transit days of the route + the delay days of the current status
 
-// How many days DHL needs for each route leg
+// How many days DHL needs for each route leg. Hong Kong - warehouse is 2 weeks of transport (FR32, UVC-Requirements.md);
+// the 1 day of turnaround in Hong Kong is before DHL picks the order up, so it isn't part of the transit
 export const TRANSIT_DAYS: Record<string, number> = {
-  'Hong Kong - warehouse': 30,
+  'Hong Kong - warehouse': 14,
   'warehouse - PRINTZ': 1,
   'PRINTZ - customer': 2,
 };
 
-// The first time an order gets this status, DHL has picked it up and it is on its way
+// The first time an order gets this status, DHL has picked it up and it is on its way.
+// Not 'picked up': that is the status every new order starts at when it is booked (the lowest id in the seed),
+// before DHL has collected it, so it can't tell when the parcel really left.
 export const PICKED_UP_STATUS_LABEL = 'in transit';
 
 const addDays = (date: Date, days: number) => {
