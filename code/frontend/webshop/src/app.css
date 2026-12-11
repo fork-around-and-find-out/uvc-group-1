@@ -47,6 +47,10 @@ button { cursor: pointer; }
 }
 .nav a:hover { text-decoration: none; color: var(--accent); }
 .nav a.active { color: var(--accent); font-weight: 600; border-bottom-color: var(--accent); }
+/* The logged-in customer, and Log out */
+.nav-user { display: flex; align-items: center; padding-left: 24px; }
+.nav-button { border: none; border-bottom: 3px solid transparent; background: none; padding: 0 24px; color: var(--text); cursor: pointer; }
+.nav-button:hover { color: var(--accent); }
 
 /* Page layout */
 .page { max-width: 1200px; margin: 0 auto; padding: 32px 48px; }
@@ -62,6 +66,9 @@ h1 { margin: 0 0 8px; font-size: 28px; }
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 24px; margin-bottom: 24px; }
 .card h2 { margin: 0 0 16px; font-size: 20px; }
 .muted { color: var(--muted); font-size: 14px; }
+.small { font-size: 13px; margin-top: 4px; }
+.order-arrives { margin: 16px 0; }
+.order-arrives .muted { display: block; margin-top: 4px; }
 
 /* Products */
 .products { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 24px; }
@@ -95,7 +102,7 @@ h1 { margin: 0 0 8px; font-size: 28px; }
 .chip.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
 
 /* Status pills */
-.pill { display: inline-block; padding: 4px 12px; border-radius: 999px; font-size: 13px; font-weight: 500; }
+.pill { display: inline-block; padding: 4px 12px; border-radius: 999px; font-size: 13px; font-weight: 500; white-space: nowrap; }
 .pill.warning { color: var(--warning); background: var(--warning-soft); }
 .pill.ok { color: var(--ok); background: var(--ok-soft); }
 .pill.info { color: var(--accent); background: var(--accent-soft); }
@@ -110,6 +117,8 @@ h1 { margin: 0 0 8px; font-size: 28px; }
 .notice { border-left: 4px solid var(--warning); background: var(--warning-soft); border-radius: 8px; padding: 16px 24px; margin-bottom: 24px; }
 .notice h2 { margin: 0 0 8px; font-size: 18px; }
 .notice p { margin: 0; }
+.notice .delays { margin: 4px 0 8px; padding-left: 20px; }
+.notice.ok { border-left-color: var(--ok); background: var(--ok-soft); }
 
 /* On a product page: the warehouse has too few for the order, but it can still be ordered */
 .restock-note { margin: 0; padding: 8px 12px; border-radius: 8px; color: var(--accent); background: var(--accent-soft); font-size: 14px; }
@@ -122,6 +131,14 @@ h1 { margin: 0 0 8px; font-size: 28px; }
 .order-line { border-bottom: 1px solid var(--border); padding-bottom: 16px; margin-bottom: 8px; }
 .order-line .quantity { flex-direction: row; align-items: center; justify-content: space-between; margin-bottom: 8px; }
 .order-line .quantity input { width: 120px; }
+/* A product of an order: on the order page, and on the return form with how many go back */
+.order-part { grid-template-columns: 1fr 1.6fr; margin-bottom: 16px; }
+.return-line .quantity { flex-direction: row; align-items: center; gap: 12px; }
+.return-line .quantity input { width: 90px; }
+/* The staff's status dropdown with its Change button */
+.status-form { display: flex; flex-direction: column; gap: 8px; width: 170px; }
+.status-form select { padding: 8px; }
+.status-form .btn-outline { padding: 6px 16px; }
 .delivery-time p { margin: 8px 0 0; }
 
 /* Forms */
@@ -157,6 +174,7 @@ textarea { min-height: 96px; }
 .btn-outline { border: 1px solid var(--border); background: var(--surface); color: var(--accent); }
 .btn-primary:hover, .btn-outline:hover { text-decoration: none; }
 .link-button { border: none; background: none; color: var(--danger); padding: 0; }
+.btn-primary:disabled, .btn-outline:disabled { opacity: 0.6; cursor: default; }
 
 /* Tables (cart and order list) */
 table { width: 100%; border-collapse: collapse; }

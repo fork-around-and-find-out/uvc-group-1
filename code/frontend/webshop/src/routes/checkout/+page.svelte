@@ -1,9 +1,10 @@
 <script lang="ts">
 	import DeliveryTime from '#lib/components/DeliveryTime.svelte';
-	import { DEMO_CUSTOMER_ID, placeOrder, type PlacedOrder } from '#lib/api.ts';
+	import { STATUS, hasStatus, placeOrder, type PlacedOrder } from '#lib/api.ts';
 	import { cart, cartAsOrderParts, cartQuantityOf, cartTotalCents, changeQuantity, emptyCart } from '#lib/cart.svelte.ts';
-	import { formatDeliveryDate } from '#lib/delivery.ts';
+	import { estimateDelivery, formatDeliveryDate, orderDelivery } from '#lib/delivery.ts';
 	import { DELIVERY_CENTS, MAX_QUANTITY, formatPrice, paymentMethods } from '#lib/sampleData.ts';
+	import { session } from '#lib/session.svelte.ts';
 
 	let { data } = $props();
 
@@ -14,20 +15,27 @@
 	// How many of a product the warehouse has (asked when the page opened); null when it didn't answer
 	const inStock = (sku: string) => (data.stockOf ? data.stockOf(sku) : null);
 
-	// The browser only submits the form once every required field is filled in. The webshop-service saves the order
-	// and sends it on to the warehouse; the cart is only emptied once the order is saved, so a failed attempt can be retried.
-	// The delivery address isn't sent: the webshop-service has nowhere to store it yet.
+	// US-006: the whole order arrives with its slowest product. Items of one product share its stock (cartQuantityOf).
+	let arrives = $derived(
+		orderDelivery(cart.map((item) => estimateDelivery(cartQuantityOf(item.product.sku), inStock(item.product.sku))))
+	);
+
+	// The browser only submits the form once every required field is filled in, and only a logged-in customer can
+	// submit it. The webshop-service saves the order for them; paid by card or Wero it goes on to the warehouse straight
+	// away, paid by bank transfer it waits for the payment. The cart is only emptied once the order is saved, so a
+	// failed attempt can be retried. The delivery address isn't sent: the webshop-service has nowhere to store it yet.
 	let placed: PlacedOrder | null = $state(null);
 	let placing = $state(false);
 	let error: string | null = $state(null);
 
 	async function onsubmit(event: SubmitEvent) {
 		event.preventDefault();
+		if (!session.customer) return;
 		const paymentMethod = new FormData(event.currentTarget as HTMLFormElement).get('paymentMethod') as string;
 		placing = true;
 		error = null;
 		try {
-			placed = await placeOrder({ customerId: DEMO_CUSTOMER_ID, paymentMethod, parts: cartAsOrderParts() });
+			placed = await placeOrder({ customerId: session.customer.id, paymentMethod, parts: cartAsOrderParts() });
 			emptyCart();
 		} catch (err) {
 			error = err instanceof Error ? err.message : 'The order could not be placed';
@@ -47,7 +55,12 @@
 		{#if placed.estimatedDelivery}
 			<p>Expected delivery: <strong>{formatDeliveryDate(new Date(placed.estimatedDelivery))}</strong></p>
 		{/if}
-		<a class="btn-primary" href="/orders">Go to My orders</a>
+		{#if hasStatus(placed, STATUS.placed)}
+			<p class="muted">We’ll start making your gifts as soon as your bank transfer arrives.</p>
+		{:else}
+			<p class="muted">Your payment arrived, so we’re starting on your gifts straight away.</p>
+		{/if}
+		<a class="btn-primary" href="/orders/{placed.id}">Follow your order</a>
 	</div>
 {:else if cart.length === 0}
 	<p class="subtitle">Your cart is empty.</p>
@@ -130,10 +143,28 @@
 				<div class="row"><span>Standard delivery</span><span>{formatPrice(DELIVERY_CENTS)}</span></div>
 				<div class="row total"><span>Total</span><span>{formatPrice(subtotal + DELIVERY_CENTS)}</span></div>
 				<p class="muted">VAT included</p>
+				{#if arrives}
+					<p class="order-arrives">
+						Your order arrives: <strong>{formatDeliveryDate(arrives)}</strong>
+						{#if cart.length > 1}
+							<span class="muted">Everything comes together, with the product that takes longest.</span>
+						{/if}
+					</p>
+				{/if}
 				{#if error}
 					<p class="notice" role="alert">Your order could not be placed: {error}. Please try again.</p>
 				{/if}
-				<button class="btn-primary" type="submit" disabled={placing}>{placing ? 'Placing order…' : 'Place order'}</button>
+				{#if session.customer}
+					<p class="muted">Ordering as {session.customer.username} ({session.customer.email})</p>
+					<button class="btn-primary" type="submit" disabled={placing}>{placing ? 'Placing order…' : 'Place order'}</button>
+				{:else}
+					<!-- The cart stays filled while the customer logs in or registers, and they come straight back here -->
+					<p class="notice" role="status">Log in or register to place your order. Your cart stays as it is.</p>
+					<div class="actions">
+						<a class="btn-primary" href="/login?next=/checkout">Log in</a>
+						<a class="btn-outline" href="/register?next=/checkout">Register</a>
+					</div>
+				{/if}
 			</div>
 		</div>
 	</form>

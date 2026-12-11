@@ -168,6 +168,8 @@ services:
       WAREHOUSE_SERVICE_URL: http://warehouse-service:4003
       PRINTZ_SERVICE_URL: http://printz-service:4005
       CONTROL_TOWER_SERVICE_URL: http://control-tower-service:4000
+      # Whether an order is in transit or delivered is read from DHL's shipments
+      DHL_SERVICE_URL: http://dhl-service:4004
       # Replaces all products, customers, orders and reports with the sample data on every start; set to "false" to keep your data
       SEED_DATABASE: "true"
     # Start once the warehouse and PRINTZ are ready, so the first lookups don't come back as unknown

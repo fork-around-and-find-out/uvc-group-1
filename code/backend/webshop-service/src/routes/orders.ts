@@ -3,6 +3,7 @@ import { orderService } from '../services/index.js';
 import { asyncHandler } from '../middleware/errorHandling.js';
 import { sendData } from '../lib/apiResponse.js';
 import {
+  changeOrderStatusInputSchema,
   createOrderInputSchema,
   idSchema,
   paginationQuerySchema,
@@ -46,6 +47,14 @@ ordersRouter.patch('/:id', asyncHandler(async (req, res) => {
   const id = idSchema('Order id').parse(req.params.id);
   const input = updateOrderWithDelayInputSchema.parse(req.body);
   const order = await orderService.update(id, input);
+  sendData(req, res, order);
+}));
+
+// POST /orders/:id/status { statusId }: the webshop's staff move the order on in the flow (in transit and delivered come from DHL)
+ordersRouter.post('/:id/status', asyncHandler(async (req, res) => {
+  const id = idSchema('Order id').parse(req.params.id);
+  const { statusId } = changeOrderStatusInputSchema.parse(req.body);
+  const order = await orderService.changeStatus(id, statusId);
   sendData(req, res, order);
 }));
 

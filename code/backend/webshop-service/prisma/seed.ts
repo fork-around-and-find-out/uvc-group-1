@@ -7,6 +7,9 @@ const adapter = new PrismaBetterSqlite3({
 });
 const prisma = new PrismaClient({ adapter });
 
+// A date N hours from now, like the Control Tower's seed
+const hoursFromNow = (hours: number) => new Date(Date.now() + hours * 60 * 60 * 1000);
+
 async function main() {
   console.log('Starting database seed...');
 
@@ -44,32 +47,40 @@ async function main() {
     ],
   });
 
+  // The statuses in the order an order goes through them. The first three are the webshop's own: 'processed' is
+  // the last one and hands the order to the warehouse. delay is the days a status adds to the expected delivery.
+  // The ids stay as they were before 'placed' and 'payment delayed' were added, so other branches' data keeps its meaning.
   await prisma.orderStatus.createMany({
     data: [
-      { id: 1, label: "delivered", description: "Order has been delivered succesfully" },
-      { id: 2, label: "in transit", description: "Order has been shipped from warehouse and is in transit" },
-      { id: 3, label: "processed", description: "Order has not yet been shipped. Warehouse is processing order for shipment" },
-      { id: 4, label: "received", description: "Customer confirmed that the order arrived complete and undamaged" },
-      { id: 5, label: "issue reported", description: "Customer reported a problem with the order" },
-      { id: 6, label: "return requested", description: "Customer requested a return of the order" }
+      { id: 7, label: "placed", description: "The customer placed the order; the webshop is waiting for the payment", delay: 0 },
+      { id: 8, label: "payment delayed", description: "The payment hasn't arrived yet, so the order waits at the webshop", delay: 2 },
+      { id: 3, label: "processed", description: "Order has not yet been shipped. Warehouse is processing order for shipment", delay: 0 },
+      { id: 2, label: "in transit", description: "Order has been shipped from warehouse and is in transit", delay: 0 },
+      { id: 1, label: "delivered", description: "Order has been delivered succesfully", delay: 0 },
+      { id: 4, label: "received", description: "Customer confirmed that the order arrived complete and undamaged", delay: 0 },
+      { id: 5, label: "issue reported", description: "Customer reported a problem with the order", delay: 0 },
+      { id: 6, label: "return requested", description: "Customer requested a return of the order", delay: 0 }
     ]
   });
 
   await prisma.customer.createMany({
     data: [
-      { id: 1, username: 'Lukas', passwordHash: '$2a$12$vr8loI2d9oKF8nfLnrIgE.aViqf6KciqFyV.wA2wjqTu0Mwn/4A1e', email: 'studentlukas@hz.nl', phone: '+310613371337', type: 'B2B' },
-      { id: 2, username: 'Tyrone', passwordHash: '$2a$12$vr8loI2d9oKF8nfLnrIgE.aViqf6KciqFyV.wA2wjqTu0Mwn/4A1e', email: 'studenttyrone@hz.nl', phone: '+310613371337', type: 'B2C' },
-      { id: 3, username: 'Andrei', passwordHash: '$2a$12$vr8loI2d9oKF8nfLnrIgE.aViqf6KciqFyV.wA2wjqTu0Mwn/4A1e', email: 'studentandrei@hz.nl', phone: '+310613371337', type: 'B2C' },
-      { id: 4, username: 'Darina', passwordHash: '$2a$12$vr8loI2d9oKF8nfLnrIgE.aViqf6KciqFyV.wA2wjqTu0Mwn/4A1e', email: 'studentdarina@hz.nl', phone: '+310613371337', type: 'B2C' },
-      { id: 5, username: 'Ula', passwordHash: '$2a$12$vr8loI2d9oKF8nfLnrIgE.aViqf6KciqFyV.wA2wjqTu0Mwn/4A1e', email: 'studentula@hz.nl', phone: '+310613371337', type: 'B2C' },
+      { id: 1, username: 'Lukas', passwordHash: '$2a$12$KnSmDI.VHCb3giJ.ZaPKwe.jUUAkVtObm6HEUgWv5HEsuLJCE1aM2', email: 'studentlukas@hz.nl', phone: '+310613371337', type: 'B2B' },
+      { id: 2, username: 'Tyrone', passwordHash: '$2a$12$KnSmDI.VHCb3giJ.ZaPKwe.jUUAkVtObm6HEUgWv5HEsuLJCE1aM2', email: 'studenttyrone@hz.nl', phone: '+310613371337', type: 'B2C' },
+      { id: 3, username: 'Andrei', passwordHash: '$2a$12$KnSmDI.VHCb3giJ.ZaPKwe.jUUAkVtObm6HEUgWv5HEsuLJCE1aM2', email: 'studentandrei@hz.nl', phone: '+310613371337', type: 'B2C' },
+      { id: 4, username: 'Darina', passwordHash: '$2a$12$KnSmDI.VHCb3giJ.ZaPKwe.jUUAkVtObm6HEUgWv5HEsuLJCE1aM2', email: 'studentdarina@hz.nl', phone: '+310613371337', type: 'B2C' },
+      { id: 5, username: 'Ula', passwordHash: '$2a$12$KnSmDI.VHCb3giJ.ZaPKwe.jUUAkVtObm6HEUgWv5HEsuLJCE1aM2', email: 'studentula@hz.nl', phone: '+310613371337', type: 'B2C' },
     ],
   });
 
+  // The same three orders the other services' seeds have, at the same stage: order 1 went to the warehouse and DHL is
+  // taking it to PRINTZ, order 2 is on DHL's last leg to the customer, order 3 waits for Hong Kong. All three are
+  // still on their way, so none is delivered yet. Their expected deliveries are the Control Tower seed's.
   await prisma.order.createMany({
     data: [
-      { id: 1, customerId: 1, paymentMethod: "bank-transfer", priceCents: 20000000, statusId: 1 },
-      { id: 2, customerId: 3, paymentMethod: "credit-card", priceCents: 2000, statusId: 2 },
-      { id: 3, customerId: 4, paymentMethod: "wero", priceCents: 5000, statusId: 3 }
+      { id: 1, customerId: 1, customerType: "B2B", paymentMethod: "bank-transfer", priceCents: 20000000, statusId: 3, estimatedDelivery: hoursFromNow(48) },
+      { id: 2, customerId: 3, customerType: "B2C", paymentMethod: "credit-card", priceCents: 2000, statusId: 2, estimatedDelivery: hoursFromNow(24) },
+      { id: 3, customerId: 4, customerType: "B2C", paymentMethod: "wero", priceCents: 5000, statusId: 3, estimatedDelivery: hoursFromNow(240) }
     ]
   });
 
@@ -106,22 +117,15 @@ async function main() {
     ]
   });
 
-  await prisma.orderReport.createMany({
-    data: [
-      { orderPartId: 1, orderDefectId: 1, additionalInfo: "20 out of 20000 coffee cups arrived completely shattered." }
-    ]
-  });
-
   console.log('Database seeded successfully.');
   console.log('Created 12 products.');
-  console.log('Created 6 order statuses.');
+  console.log('Created 8 order statuses.');
   console.log('Created 5 customers.');
   console.log('Created 3 orders.');
   console.log('Created 3 order parts.')
   console.log('Created 3 order part texts.');
   console.log('Created 3 images.');
   console.log('Created 4 order defects.')
-  console.log('Created 1 order report.');
 }
 
 main()

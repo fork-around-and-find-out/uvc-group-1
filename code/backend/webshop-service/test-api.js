@@ -3,17 +3,26 @@
 /**
  * WEBSHOP-SERVICE API SMOKE TEST
  *
- * Run the server first: npm run dev
- * Then run: npm run test:api
+ * Run: npm run test:api
  *
- * Targets http://localhost:$PORT (default 4008), or BASE_URL if set.
- * Expects the sample data (npm run prisma:seed). Every run registers its own customer and
- * places its own orders, so it can run again without reseeding.
+ * Starts its own webshop-service on a throwaway database with the sample data, next to fake Control Tower,
+ * warehouse, PRINTZ and DHL services, and stops it again afterwards. So it needs no server running, and it never
+ * leaves orders, production orders or taken stock behind in a running stack (e.g. the one for a demo).
+ *
+ * BASE_URL=http://localhost:4008 npm run test:api tests a server that is already running instead. That server keeps
+ * every customer, product and order the test creates, and hands the paid orders to its warehouse and PRINTZ;
+ * the tests that need the fake services are skipped. Every run registers its own customers and places its own
+ * orders, so it can run again without reseeding.
  */
 
-import 'dotenv/config';
+import { spawn, spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
-const BASE = process.env.BASE_URL || `http://localhost:${process.env.PORT || 4008}`;
+const RUNNING_SERVER = process.env.BASE_URL;
+let BASE = RUNNING_SERVER;
 
 async function request(method, path, { body } = {}) {
   // A string body is sent as-is, so a test can send malformed JSON
@@ -43,8 +52,9 @@ const statusIs = (label) => (res) => dataOf(res)?.status?.label === label;
 
 // Ids the seed sets (prisma/seed.ts)
 const SEED = {
+  // Only read from, never given orders: the test places its own customers' orders
   b2bCustomer: 1,
-  status: { delivered: 1, inTransit: 2, processed: 3 },
+  status: { delivered: 1, inTransit: 2, processed: 3, received: 4, placed: 7, paymentDelayed: 8 },
   defect: { damaged: 1, notReceived: 2, incorrectQuantity: 3, return: 4 },
 };
 const CUSTOM_SKU = '02-L-W-00';
@@ -70,6 +80,33 @@ const consumer = {
   phone: '+31612345678',
   type: 'B2C',
 };
+const business = { ...consumer, username: `business-${RUN}`, email: `business-${RUN}@example.com`, type: 'B2B' };
+
+// What the fake services were sent, and what they answer (only when the test started its own webshop-service).
+// The webshop-service waits for its calls to them before it answers, so a test can check them straight after.
+let fakes = null;
+const newFakes = () => ({
+  // The Control Tower's orders by id: { id, customer, status, estimatedDeliveryTime }
+  controlTower: new Map(),
+  // Its organizations (as its seed names them), status changes, tasks and purchase orders
+  organizations: ['Hong Kong', 'Warehouse', 'Webshop', 'DHL', 'PRINTZ'].map((name, index) => ({ id: index + 1, name })),
+  statusChanges: [],
+  tasks: [],
+  // { id, sku, quantity, requestedDate, status, statusChanges: [{ status, delayDays }], exceptions: [{ type, delayDays }] }
+  purchaseOrders: [],
+  // The orders the warehouse got: { id, parts }
+  warehouse: [],
+  // The SKUs the warehouse has too few of: it orders them from Hong Kong through the Control Tower, as it takes an order in
+  shortSkus: new Set(),
+  // PRINTZ's production orders: { id, gfuOrderId, sku, status }, starting with the ones PRINTZ's seed has for orders 1-3
+  printz: [
+    { id: 1, gfuOrderId: 1, sku: '02-L-W-00', status: { label: 'Delayed' } },
+    { id: 2, gfuOrderId: 2, sku: '03-M-B-00', status: { label: 'Ready for Pickup' } },
+    { id: 3, gfuOrderId: 3, sku: '01-S-P-00', status: { label: 'Delayed' } },
+  ],
+  // DHL's shipments, set by the tests: { id, gfuOrderId, route, orderStatus: { label } }
+  dhl: [],
+});
 
 // Tests run in order. fn and check get ctx, where save stores what later tests need (ids of created records).
 const tests = [
@@ -117,6 +154,12 @@ const tests = [
     save: (res, ctx) => { ctx.customer = dataOf(res); },
   },
   {
+    name: 'Register as a business', expect: 201,
+    fn: () => request('POST', '/customers', { body: business }),
+    check: (res) => dataOf(res)?.type === 'B2B',
+    save: (res, ctx) => { ctx.business = dataOf(res); },
+  },
+  {
     name: 'Register with a registered email', expect: 409,
     fn: () => request('POST', '/customers', { body: { ...consumer, username: `other-${RUN}` } }),
     check: isError('CONFLICT'),
@@ -152,9 +195,15 @@ const tests = [
 
   // Order statuses and defects
   {
-    name: 'List order statuses', expect: 200,
+    name: 'List order statuses in the order an order goes through them', expect: 200,
     fn: () => request('GET', '/order-statuses'),
-    check: (res) => dataOf(res)?.some((status) => status.label === 'processed'),
+    check: (res) => dataOf(res)?.slice(0, 8).map((status) => status.label).join(', ')
+      === 'placed, payment delayed, processed, in transit, delivered, received, issue reported, return requested',
+  },
+  {
+    name: 'A delayed payment adds 2 days', expect: 200,
+    fn: () => request('GET', `/order-statuses/${SEED.status.paymentDelayed}`),
+    check: (res) => dataOf(res)?.delay === 2,
   },
   {
     name: 'Get an order status', expect: 200,
@@ -172,7 +221,7 @@ const tests = [
     check: isError('CONFLICT'),
   },
   {
-    name: 'Rename one of the six order flow statuses', expect: 409,
+    name: 'Rename one of the eight order flow statuses', expect: 409,
     fn: () => request('PATCH', `/order-statuses/${SEED.status.delivered}`, { body: { label: 'Delivered to customer' } }),
     check: isError('CONFLICT'),
   },
@@ -180,6 +229,11 @@ const tests = [
     name: 'Change the description of an order flow status', expect: 409,
     fn: () => request('PATCH', `/order-statuses/${SEED.status.processed}`, { body: { description: 'Test' } }),
     check: isError('CONFLICT'),
+  },
+  {
+    name: 'Create an order status with a negative delay', expect: 400,
+    fn: () => request('POST', '/order-statuses', { body: { label: `test-${RUN}`, description: 'Test', delay: -1 } }),
+    check: isError('VALIDATION_ERROR'),
   },
   {
     name: 'List order defects', expect: 200,
@@ -297,6 +351,14 @@ const tests = [
     },
   },
   {
+    name: "An order's page has its tracking from the Control Tower (null when it can't be reached)", expect: 200,
+    fn: () => request('GET', '/orders/1'),
+    check: (res) => {
+      const tracking = dataOf(res)?.tracking;
+      return tracking === null || (Array.isArray(tracking?.delays) && 'latest' in tracking);
+    },
+  },
+  {
     name: 'Unknown order', expect: 404,
     fn: () => request('GET', '/orders/999999'),
     check: isError('NOT_FOUND'),
@@ -304,7 +366,7 @@ const tests = [
   {
     name: 'Place an order', expect: 201,
     fn: (ctx) => request('POST', '/orders', { body: { customerId: ctx.customer.id, statusId: SEED.status.processed, paymentMethod: 'wero', priceCents: 5000 } }),
-    check: (res) => Date.parse(dataOf(res)?.estimatedDelivery) > Date.now(),
+    check: (res) => Date.parse(dataOf(res)?.estimatedDelivery) > Date.now() && dataOf(res).customerType === 'B2C',
     save: (res, ctx) => { ctx.order = dataOf(res); },
   },
   {
@@ -417,6 +479,242 @@ const tests = [
     },
     check: (res, ctx) => dataOf(res)?.estimatedDelivery === ctx.delayedTo,
   },
+  {
+    name: 'The Control Tower gets the new expected delivery too', expect: 200, fakes: true,
+    fn: (ctx) => request('GET', `/orders/${ctx.order.id}`),
+    check: (res, ctx) => fakes.controlTower.get(ctx.order.id)?.estimatedDeliveryTime === ctx.delayedTo
+      && dataOf(res)?.estimatedDelivery === ctx.delayedTo,
+  },
+
+  // Status changes by the webshop's staff; each one is also sent to the Control Tower
+  {
+    name: 'Place an order paid by bank transfer', expect: 201,
+    fn: (ctx) => request('POST', '/orders', { body: { customerId: ctx.customer.id, statusId: SEED.status.placed, paymentMethod: 'bank-transfer', priceCents: 2500 } }),
+    check: statusIs('placed'),
+    save: (res, ctx) => { ctx.unpaidOrder = dataOf(res); },
+  },
+  {
+    name: 'Change the status without choosing one', expect: 400,
+    fn: (ctx) => request('POST', `/orders/${ctx.unpaidOrder.id}/status`, { body: {} }),
+    check: isError('VALIDATION_ERROR'),
+  },
+  {
+    name: 'Change to an unknown status', expect: 404,
+    fn: (ctx) => request('POST', `/orders/${ctx.unpaidOrder.id}/status`, { body: { statusId: 999999 } }),
+    check: isError('NOT_FOUND'),
+  },
+  {
+    name: 'Change the status of an unknown order', expect: 404,
+    fn: () => request('POST', '/orders/999999/status', { body: { statusId: SEED.status.processed } }),
+    check: isError('NOT_FOUND'),
+  },
+  {
+    name: 'Change to the status the order already has', expect: 409,
+    fn: (ctx) => request('POST', `/orders/${ctx.unpaidOrder.id}/status`, { body: { statusId: SEED.status.placed } }),
+    check: isError('CONFLICT'),
+  },
+  {
+    name: 'Ship an order that is still at the webshop', expect: 409,
+    fn: (ctx) => request('POST', `/orders/${ctx.unpaidOrder.id}/status`, { body: { statusId: SEED.status.inTransit } }),
+    check: isError('CONFLICT'),
+  },
+  {
+    name: 'Set a status only the customer sets', expect: 409,
+    fn: (ctx) => request('POST', `/orders/${ctx.unpaidOrder.id}/status`, { body: { statusId: SEED.status.received } }),
+    check: isError('CONFLICT'),
+  },
+  {
+    name: 'Delay the payment (the expected delivery moves 2 days)', expect: 200,
+    fn: (ctx) => request('POST', `/orders/${ctx.unpaidOrder.id}/status`, { body: { statusId: SEED.status.paymentDelayed } }),
+    check: (res, ctx) => statusIs('payment delayed')(res)
+      && Date.parse(dataOf(res).estimatedDelivery) - Date.parse(ctx.unpaidOrder.estimatedDelivery) === 2 * DAY_MS,
+  },
+  {
+    name: 'The Control Tower moved its expected delivery 2 days too', expect: 200, fakes: true,
+    fn: (ctx) => request('GET', `/orders/${ctx.unpaidOrder.id}`),
+    check: (res, ctx) => {
+      const atControlTower = fakes.controlTower.get(ctx.unpaidOrder.id);
+      return Date.parse(atControlTower?.estimatedDeliveryTime) - Date.parse(ctx.unpaidOrder.estimatedDelivery) === 2 * DAY_MS
+        && dataOf(res)?.estimatedDelivery === atControlTower.estimatedDeliveryTime;
+    },
+  },
+  {
+    name: 'Move a delayed payment back to placed (its 2 days are added only once)', expect: 409,
+    fn: (ctx) => request('POST', `/orders/${ctx.unpaidOrder.id}/status`, { body: { statusId: SEED.status.placed } }),
+    check: (res) => isError('CONFLICT')(res) && res.data.error.message.includes("can't go back"),
+  },
+  {
+    name: 'Hand an order without products to the warehouse', expect: 409,
+    fn: (ctx) => request('POST', `/orders/${ctx.unpaidOrder.id}/status`, { body: { statusId: SEED.status.processed } }),
+    check: (res) => isError('CONFLICT')(res) && res.data.error.message.includes('no products'),
+  },
+  {
+    name: 'Add a product to the order paid by bank transfer', expect: 201,
+    fn: (ctx) => request('POST', '/order-parts', { body: { orderId: ctx.unpaidOrder.id, sku: PRE_MADE_SKU, quantity: 1 } }),
+  },
+  {
+    name: 'The warehouse has too few "Best Boss" mugs, so it will order them from Hong Kong', expect: 200, fakes: true,
+    fn: () => {
+      // One for an earlier order, an hour ago
+      fakes.purchaseOrders.push({ id: 100, sku: PRE_MADE_SKU, quantity: 1, requestedDate: new Date(Date.now() - 3600 * 1000).toISOString(), status: 'Confirmed', statusChanges: [{ status: 'Confirmed', delayDays: 5 }], exceptions: [] });
+      fakes.shortSkus.add(PRE_MADE_SKU);
+      return request('GET', '/health');
+    },
+  },
+  {
+    name: 'Hand the paid order to the warehouse', expect: 200,
+    fn: (ctx) => request('POST', `/orders/${ctx.unpaidOrder.id}/status`, { body: { statusId: SEED.status.processed } }),
+    check: statusIs('processed'),
+  },
+  {
+    name: 'The warehouse and PRINTZ got it, with its product', expect: 200, fakes: true,
+    fn: (ctx) => request('GET', `/orders/${ctx.unpaidOrder.id}`),
+    check: (res, ctx) => fakes.warehouse.find((order) => order.id === ctx.unpaidOrder.id)?.parts.map((part) => part.sku).join() === PRE_MADE_SKU
+      && fakes.printz.filter((order) => order.gfuOrderId === ctx.unpaidOrder.id).map((order) => order.sku).join() === PRE_MADE_SKU,
+  },
+  {
+    name: "Hong Kong delays the restock of its product by 3 days: the order's date moves 3 days, shown as Hong Kong's delay", expect: 200, fakes: true,
+    fn: (ctx) => {
+      // The purchase order the warehouse made when it took the order in; Hong Kong reports 2 + 1 days of delay on it
+      const purchaseOrder = fakes.purchaseOrders.find(({ id, sku }) => id !== 100 && sku === PRE_MADE_SKU);
+      Object.assign(purchaseOrder, {
+        status: 'Preparing',
+        statusChanges: [{ status: 'Confirmed', delayDays: 0 }, { status: 'Preparing', delayDays: 2 }],
+        exceptions: [{ type: 'Incident', delayDays: 1 }],
+      });
+      ctx.restockDelayTo = new Date(Date.parse(fakes.controlTower.get(ctx.unpaidOrder.id).estimatedDeliveryTime) + 3 * DAY_MS).toISOString();
+      return request('GET', `/orders/${ctx.unpaidOrder.id}`);
+    },
+    check: (res, ctx) => dataOf(res)?.estimatedDelivery === ctx.restockDelayTo
+      && JSON.stringify(dataOf(res).tracking.delays.filter(({ organization }) => organization === 'Hong Kong')) === JSON.stringify([{ organization: 'Hong Kong', days: 3 }])
+      && dataOf(res).tracking.latest.organization === 'Webshop',
+  },
+  {
+    name: "Reading it again doesn't add Hong Kong's delay twice", expect: 200, fakes: true,
+    fn: (ctx) => request('GET', `/customers/${ctx.customer.id}/orders`),
+    check: (res, ctx) => dataOf(res)?.find(({ id }) => id === ctx.unpaidOrder.id)?.estimatedDelivery === ctx.restockDelayTo,
+  },
+  {
+    name: 'Move an order back to the webshop once it went to the warehouse', expect: 409,
+    fn: (ctx) => request('POST', `/orders/${ctx.unpaidOrder.id}/status`, { body: { statusId: SEED.status.placed } }),
+    check: isError('CONFLICT'),
+  },
+  // In transit and delivered come from DHL: the webshop reads them from DHL's shipment, nobody sets them by hand
+  {
+    name: 'Ship it by hand', expect: 409,
+    fn: (ctx) => request('POST', `/orders/${ctx.unpaidOrder.id}/status`, { body: { statusId: SEED.status.inTransit } }),
+    check: (res) => isError('CONFLICT')(res) && res.data.error.message.includes('comes from DHL'),
+  },
+  {
+    name: 'Deliver it by hand', expect: 409,
+    fn: (ctx) => request('POST', `/orders/${ctx.unpaidOrder.id}/status`, { body: { statusId: SEED.status.delivered } }),
+    check: (res) => isError('CONFLICT')(res) && res.data.error.message.includes('comes from DHL'),
+  },
+  {
+    name: 'Move it back through PATCH', expect: 409,
+    fn: (ctx) => request('PATCH', `/orders/${ctx.unpaidOrder.id}`, { body: { statusId: SEED.status.paymentDelayed } }),
+    check: isError('CONFLICT'),
+  },
+
+  // Placing an order paid by card hands it over straight away: to the warehouse, and to PRINTZ as one production order
+  {
+    name: 'Place an order paid by card (a ready-made and a personalised mug)', expect: 201,
+    fn: (ctx) => request('POST', '/orders/place', { body: {
+      customerId: ctx.customer.id,
+      paymentMethod: 'credit-card',
+      parts: [
+        { sku: PRE_MADE_SKU, quantity: 1 },
+        { sku: CUSTOM_SKU, quantity: 2, customization: { color: 'white', size: 'L', text: 'Morning magic' } },
+      ],
+    } }),
+    check: statusIs('processed'),
+    save: (res, ctx) => { ctx.paidOrder = dataOf(res); },
+  },
+  {
+    name: 'PRINTZ has one production order for it, for the personalised mug (skipped when PRINTZ is not running)', expect: 200,
+    fn: (ctx) => request('GET', `/orders/${ctx.paidOrder.id}`),
+    check: (res, ctx) => {
+      const productionOrders = dataOf(res)?.productionOrders;
+      if (productionOrders === null) return true;
+      return productionOrders?.length === 1
+        && productionOrders[0].gfuOrderId === ctx.paidOrder.id
+        && productionOrders[0].sku === CUSTOM_SKU;
+    },
+  },
+
+  // The webshop reads the expected delivery from the Control Tower, and in transit and delivered from DHL
+  {
+    name: 'The order page shows the latest status at the Control Tower, with its time (US-042)', expect: 200, fakes: true,
+    fn: (ctx) => request('GET', `/orders/${ctx.paidOrder.id}`),
+    check: (res) => {
+      const { latest, delays } = dataOf(res)?.tracking ?? {};
+      return latest?.organization === 'Webshop' && latest.status === 'processed' && Date.parse(latest.changedAt) <= Date.now() && delays?.length === 0;
+    },
+  },
+  {
+    name: "DHL's road accident (+1 day): the order shows DHL's status, its delay and the Control Tower's new date", expect: 200, fakes: true,
+    fn: (ctx) => {
+      reportToFakeControlTower({ orderId: ctx.paidOrder.id, author: 'DHL', lastStatus: 'picked up', newStatus: 'road accident', delayDays: 1 });
+      ctx.dhlDelayTo = fakes.controlTower.get(ctx.paidOrder.id).estimatedDeliveryTime;
+      return request('GET', `/orders/${ctx.paidOrder.id}`);
+    },
+    check: (res, ctx) => dataOf(res)?.estimatedDelivery === ctx.dhlDelayTo
+      && dataOf(res).tracking.latest.organization === 'DHL' && dataOf(res).tracking.latest.status === 'road accident'
+      && JSON.stringify(dataOf(res).tracking.delays) === JSON.stringify([{ organization: 'DHL', days: 1 }]),
+  },
+  {
+    name: 'My orders shows the same date, status and delay (US-008)', expect: 200, fakes: true,
+    fn: (ctx) => request('GET', `/customers/${ctx.customer.id}/orders`),
+    check: (res, ctx) => {
+      const order = dataOf(res)?.find(({ id }) => id === ctx.paidOrder.id);
+      return order?.estimatedDelivery === ctx.dhlDelayTo && order.tracking.latest.status === 'road accident' && order.tracking.delays.length === 1;
+    },
+  },
+  {
+    name: "Hong Kong's status changes don't show as the order's status", expect: 200, fakes: true,
+    fn: (ctx) => {
+      reportToFakeControlTower({ orderId: ctx.paidOrder.id, author: 'Hong Kong', lastStatus: 'CREATED', newStatus: 'IN_PRODUCTION', delayDays: 4 });
+      ctx.hongKongReportedTo = fakes.controlTower.get(ctx.paidOrder.id).estimatedDeliveryTime;
+      return request('GET', `/orders/${ctx.paidOrder.id}`);
+    },
+    // The Control Tower moved its date (the webshop follows it), but the status and delays leave Hong Kong out
+    check: (res, ctx) => dataOf(res)?.estimatedDelivery === ctx.hongKongReportedTo
+      && dataOf(res).tracking.latest.organization === 'DHL'
+      && !dataOf(res).tracking.delays.some(({ organization }) => organization === 'Hong Kong'),
+    save: (res, ctx) => { ctx.dhlDelayTo = ctx.hongKongReportedTo; },
+  },
+  {
+    name: "An earlier date at the Control Tower doesn't undo a delay", expect: 200, fakes: true,
+    fn: (ctx) => {
+      fakes.controlTower.get(ctx.paidOrder.id).estimatedDeliveryTime = new Date(Date.parse(ctx.dhlDelayTo) - 5 * DAY_MS).toISOString();
+      return request('GET', `/orders/${ctx.paidOrder.id}`);
+    },
+    check: (res, ctx) => dataOf(res)?.estimatedDelivery === ctx.dhlDelayTo,
+  },
+  {
+    name: "DHL delivering the products to PRINTZ doesn't move the order", expect: 200, fakes: true,
+    fn: (ctx) => {
+      fakes.dhl.push({ id: 1, gfuOrderId: ctx.paidOrder.id, route: 'warehouse - PRINTZ', orderStatus: { label: 'Delivered' } });
+      return request('GET', `/orders/${ctx.paidOrder.id}`);
+    },
+    check: statusIs('processed'),
+  },
+  {
+    name: 'DHL picks it up for the customer: in transit', expect: 200, fakes: true,
+    fn: (ctx) => {
+      fakes.dhl.push({ id: 2, gfuOrderId: ctx.paidOrder.id, route: 'PRINTZ - customer', orderStatus: { label: 'Picked up' } });
+      return request('GET', `/orders/${ctx.paidOrder.id}`);
+    },
+    check: statusIs('in transit'),
+  },
+  {
+    name: 'DHL delivers it: delivered, also in the staff list', expect: 200, fakes: true,
+    fn: () => {
+      fakes.dhl.find((shipment) => shipment.id === 2).orderStatus.label = 'Delivered';
+      return request('GET', '/orders');
+    },
+    check: (res, ctx) => dataOf(res)?.find((order) => order.id === ctx.paidOrder.id)?.status.label === 'delivered',
+  },
 
   // Confirm receipt (FR25) and returns (FR28)
   {
@@ -425,9 +723,26 @@ const tests = [
     check: isError('CONFLICT'),
   },
   {
-    name: 'Ship the order', expect: 200,
+    name: 'Ship the order by hand through PATCH', expect: 409,
     fn: (ctx) => request('PATCH', `/orders/${ctx.order.id}`, { body: { statusId: SEED.status.inTransit } }),
+    check: isError('CONFLICT'),
+  },
+  // DHL's shipment can't be faked here, so the rest uses an order created straight at 'in transit'
+  {
+    name: 'Place an order that DHL is bringing', expect: 201,
+    fn: (ctx) => request('POST', '/orders', { body: { customerId: ctx.customer.id, statusId: SEED.status.inTransit, paymentMethod: 'wero', priceCents: 5200 } }),
     check: statusIs('in transit'),
+    save: (res, ctx) => { ctx.order = dataOf(res); },
+  },
+  {
+    name: 'Add a personalised product to it', expect: 201,
+    fn: (ctx) => request('POST', '/order-parts', { body: { orderId: ctx.order.id, sku: CUSTOM_SKU, quantity: 2 } }),
+    save: (res, ctx) => { ctx.part = dataOf(res); },
+  },
+  {
+    name: 'Add a pre-made product to it', expect: 201,
+    fn: (ctx) => request('POST', '/order-parts', { body: { orderId: ctx.order.id, sku: PRE_MADE_SKU, quantity: 2 } }),
+    save: (res, ctx) => { ctx.preMadePart = dataOf(res); },
   },
   {
     name: 'Return an order that is still in transit', expect: 409,
@@ -513,7 +828,8 @@ const tests = [
   },
   {
     name: 'Place a delivered B2B order', expect: 201,
-    fn: () => request('POST', '/orders', { body: { customerId: SEED.b2bCustomer, statusId: SEED.status.delivered, paymentMethod: 'bank-transfer', priceCents: 180000 } }),
+    fn: (ctx) => request('POST', '/orders', { body: { customerId: ctx.business.id, statusId: SEED.status.delivered, paymentMethod: 'bank-transfer', priceCents: 180000 } }),
+    check: (res) => dataOf(res)?.customerType === 'B2B',
     save: (res, ctx) => { ctx.b2bOrder = dataOf(res); },
   },
   {
@@ -543,19 +859,189 @@ const tests = [
     check: (res, ctx) => dataOf(res)?.orderPart.order.id === ctx.b2bOrder.id,
   },
   {
+    name: 'The business becomes a consumer: its order stays B2B, and so does the report (US-007)', expect: 200,
+    fn: async (ctx) => {
+      await request('PATCH', `/customers/${ctx.business.id}`, { body: { type: 'B2C' } });
+      const order = await request('GET', `/orders/${ctx.b2bOrder.id}`);
+      ctx.b2bOrderType = dataOf(order)?.customerType;
+      return request('GET', `/order-reports/${ctx.b2bPart.id}/${SEED.defect.notReceived}`);
+    },
+    check: (res, ctx) => ctx.b2bOrderType === 'B2B' && dataOf(res)?.priority === true,
+  },
+  {
     name: 'Unknown order report', expect: 404,
     fn: () => request('GET', `/order-reports/999999/${SEED.defect.damaged}`),
     check: isError('NOT_FOUND'),
   },
 ];
 
+// A status change as the Control Tower saves it (control-tower-service OrderService.createStatusChange): the order takes
+// the new status, a delay moves its expected delivery and goes on the task list. The tests use it to play DHL or PRINTZ.
+function reportToFakeControlTower({ orderId, author, lastStatus, newStatus, delayDays }) {
+  const order = fakes.controlTower.get(orderId);
+  const organization = fakes.organizations.find(({ name }) => name === author);
+  if (!order || !organization) return false;
+  fakes.statusChanges.push({ id: fakes.statusChanges.length + 1, orderId, author: organization.id, lastStatus, newStatus, changedAt: new Date().toISOString() });
+  order.status = newStatus;
+  if (delayDays) {
+    order.estimatedDeliveryTime = new Date(Date.parse(order.estimatedDeliveryTime) + delayDays * DAY_MS).toISOString();
+    fakes.tasks.push({ id: fakes.tasks.length + 1, orderId, description: `${author} reported a delay of ${delayDays} days`, action: 'CONTACT' });
+  }
+  return true;
+}
+
+// The fake Control Tower, warehouse, PRINTZ and DHL, each under its own path: /control-tower/orders, /dhl/orders, ...
+// They answer like the real services ({ data } or { error: { message } }), as far as the webshop-service uses them.
+async function answerAsFake(req, res) {
+  let body = '';
+  for await (const chunk of req) body += chunk;
+  const input = body ? JSON.parse(body) : {};
+  const url = new URL(req.url, 'http://fake');
+  const [, service, ...rest] = url.pathname.split('/');
+  const path = `/${rest.join('/')}`;
+  const send = (status, data) => {
+    res.writeHead(status, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify(status < 400 ? { data } : { error: { message: data } }));
+  };
+  const orderId = Number(path.split('/')[2]);
+  const route = `${req.method} ${path.replace(/\/\d+$/, '/:id')}`;
+
+  if (service === 'control-tower') {
+    const order = fakes.controlTower.get(orderId);
+    if (route === 'POST /orders') {
+      if (fakes.controlTower.has(input.id)) return send(409, 'Order already exists');
+      fakes.controlTower.set(input.id, { id: input.id, customer: input.customer, status: input.status, estimatedDeliveryTime: input.estimatedDeliveryTime });
+      return send(201, fakes.controlTower.get(input.id));
+    }
+    if (route === 'POST /status-changes') {
+      return reportToFakeControlTower(input) ? send(201, input) : send(404, 'Order or organization not found');
+    }
+    if (route === 'GET /status-changes') return send(200, fakes.statusChanges);
+    if (route === 'GET /organizations') return send(200, fakes.organizations);
+    if (route === 'GET /tasks') return send(200, fakes.tasks);
+    if (route === 'GET /purchase-orders') {
+      return send(200, fakes.purchaseOrders.map(({ statusChanges: _changes, exceptions: _exceptions, ...purchaseOrder }) => purchaseOrder));
+    }
+    if (route === 'GET /purchase-orders/:id') {
+      const purchaseOrder = fakes.purchaseOrders.find(({ id }) => id === orderId);
+      return purchaseOrder ? send(200, purchaseOrder) : send(404, 'Purchase order not found');
+    }
+    if (route === 'GET /orders') return send(200, [...fakes.controlTower.values()]);
+    if (route === 'GET /orders/:id') return order ? send(200, order) : send(404, 'Order not found');
+    if (route === 'PATCH /orders/:id') {
+      if (!order) return send(404, 'Order not found');
+      order.estimatedDeliveryTime = new Date(input.estimatedDeliveryTime).toISOString();
+      return send(200, order);
+    }
+  }
+  if (service === 'warehouse') {
+    // No stock is known, so every estimate includes restocking
+    if (req.method === 'GET' && path.startsWith('/stock/')) return send(404, 'Item not found');
+    if (route === 'POST /orders') {
+      if (!input.parts?.length) return send(400, 'An order needs at least one part');
+      fakes.warehouse.push(input);
+      // Like the warehouse's reorderStock: POST /purchase-orders { sku, quantity } at the Control Tower
+      for (const { sku, quantity } of input.parts.filter(({ sku }) => fakes.shortSkus.has(sku))) {
+        fakes.purchaseOrders.push({ id: fakes.purchaseOrders.length + 1, sku, quantity, requestedDate: new Date().toISOString(), status: null, statusChanges: [], exceptions: [] });
+      }
+      return send(201, input);
+    }
+  }
+  const gfuOrderId = url.searchParams.get('gfuOrderId');
+  const forOrder = (list) => (gfuOrderId ? list.filter((item) => item.gfuOrderId === Number(gfuOrderId)) : list);
+  if (service === 'printz') {
+    if (route === 'POST /orders') {
+      const productionOrder = { id: fakes.printz.length + 1, gfuOrderId: input.gfuOrderId, sku: input.sku, status: { label: 'Received' } };
+      fakes.printz.push(productionOrder);
+      return send(201, productionOrder);
+    }
+    if (route === 'GET /orders') return send(200, forOrder(fakes.printz));
+  }
+  if (service === 'dhl' && route === 'GET /orders') return send(200, forOrder(fakes.dhl));
+  send(404, `The fake ${service} has no ${route}`);
+}
+
+// A port nothing listens on yet
+async function freePort() {
+  const probe = createServer();
+  await new Promise((resolve) => probe.listen(0, '127.0.0.1', resolve));
+  const { port } = probe.address();
+  await new Promise((resolve) => probe.close(resolve));
+  return port;
+}
+
+// The webshop-service on a throwaway SQLite database, migrated and seeded, talking to the fake services
+async function startOwnWebshop() {
+  fakes = newFakes();
+  const fakeServer = createServer((req, res) => answerAsFake(req, res).catch((err) => {
+    res.writeHead(500, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ error: { message: err.message } }));
+  }));
+  await new Promise((resolve) => fakeServer.listen(0, '127.0.0.1', resolve));
+  const fakeUrl = `http://127.0.0.1:${fakeServer.address().port}`;
+  const dir = mkdtempSync(join(tmpdir(), 'webshop-api-test-'));
+  const port = await freePort();
+  const env = {
+    ...process.env,
+    PORT: String(port),
+    DATABASE_URL: `file:${join(dir, 'test.sqlite')}`,
+    CONTROL_TOWER_SERVICE_URL: `${fakeUrl}/control-tower`,
+    WAREHOUSE_SERVICE_URL: `${fakeUrl}/warehouse`,
+    PRINTZ_SERVICE_URL: `${fakeUrl}/printz`,
+    DHL_SERVICE_URL: `${fakeUrl}/dhl`,
+  };
+  let output = '';
+  const stop = async (server) => {
+    if (server && server.exitCode === null) {
+      server.kill();
+      await new Promise((resolve) => { server.once('exit', resolve); setTimeout(resolve, 5000); });
+    }
+    await new Promise((resolve) => fakeServer.close(resolve));
+    rmSync(dir, { recursive: true, force: true });
+  };
+  const fail = async (server, what) => {
+    console.log(`\nCould not start the webshop-service for the test: ${what}\n${output}`);
+    await stop(server);
+    process.exit(1);
+  };
+
+  for (const args of [['prisma', 'migrate', 'deploy'], ['tsx', 'prisma/seed.ts']]) {
+    const step = spawnSync('npx', args, { env, encoding: 'utf8', shell: process.platform === 'win32' });
+    output += `${step.stdout ?? ''}${step.stderr ?? ''}`;
+    if (step.status !== 0) await fail(null, `npx ${args.join(' ')} failed`);
+  }
+  // node itself, not npx, so stopping it stops the server
+  const server = spawn(process.execPath, ['--import', 'tsx', 'src/server.ts'], { env });
+  server.stdout.on('data', (data) => { output += data; });
+  server.stderr.on('data', (data) => { output += data; });
+
+  const base = `http://127.0.0.1:${port}`;
+  for (const startedAt = Date.now(); ;) {
+    if (server.exitCode !== null) await fail(server, `it stopped (exit code ${server.exitCode})`);
+    if (await fetch(`${base}/health`).then((res) => res.ok, () => false)) break;
+    if (Date.now() - startedAt > 30000) await fail(server, 'it did not answer within 30 seconds');
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+  return { base, log: () => output, stop: () => stop(server) };
+}
+
 async function runTests() {
   console.log('\nWEBSHOP-SERVICE API SMOKE TEST\n');
-  console.log(`Target: ${BASE}\n`);
+  const own = RUNNING_SERVER ? null : await startOwnWebshop();
+  if (own) BASE = own.base;
+  console.log(own
+    ? `Target: its own webshop-service at ${BASE}, on a throwaway database, with fake Control Tower, warehouse, PRINTZ and DHL\n`
+    : `Target: ${BASE} (keeps everything the test creates; the tests that need the fake services are skipped)\n`);
 
   const ctx = {};
   let failed = 0;
+  let skipped = 0;
   for (const test of tests) {
+    if (test.fakes && !fakes) {
+      skipped++;
+      console.log(`SKIP ${test.name} (needs the fake services)`);
+      continue;
+    }
     let result;
     try {
       result = await test.fn(ctx);
@@ -563,6 +1049,7 @@ async function runTests() {
       if (error.message === 'fetch failed') {
         console.log(`\nConnection error: ${error.cause?.code || error.message}`);
         console.log(`Make sure the server is running at ${BASE} (npm run dev)\n`);
+        await own?.stop();
         process.exit(1);
       }
       // Usually an earlier test failed to create what this one needs
@@ -571,14 +1058,24 @@ async function runTests() {
       continue;
     }
 
-    const ok = result.status === test.expect && (test.check?.(result, ctx) ?? true);
+    let ok = false;
+    try {
+      ok = result.status === test.expect && (test.check?.(result, ctx) ?? true);
+    } catch (error) {
+      console.log(`     check failed: ${error.message}`);
+    }
     if (ok) test.save?.(result, ctx);
     else failed++;
     console.log(`${ok ? 'OK  ' : 'FAIL'} ${test.name} (got ${result.status}, expected ${test.expect})`);
     if (!ok) console.log(`     ${JSON.stringify(result.data)}`);
   }
 
-  console.log(`\n${tests.length - failed}/${tests.length} passed\n`);
+  const run = tests.length - skipped;
+  console.log(`\n${run - failed}/${run} passed${skipped ? `, ${skipped} skipped` : ''}\n`);
+  if (own) {
+    if (failed) console.log(`The webshop-service's log:\n${own.log()}`);
+    await own.stop();
+  }
   process.exit(failed ? 1 : 0);
 }
 

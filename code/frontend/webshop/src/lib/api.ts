@@ -13,6 +13,25 @@ async function readData<T>(response: Response): Promise<T> {
 	return body.data;
 }
 
+// Like readData, but a refusal throws the service's own message (e.g. "Invalid email or password"),
+// which the pages show as it is; every service answers { meta, error: { message } } when it refuses
+async function readDataOrMessage<T>(response: Response): Promise<T> {
+	if (!response.ok) {
+		const body: { error?: { message?: string } | string } | null = await response.json().catch(() => null);
+		const message = typeof body?.error === 'string' ? body.error : body?.error?.message;
+		throw new Error(message ?? `The API gateway answered ${response.status}`);
+	}
+	return readData(response);
+}
+
+// Sends a JSON body to the webshop-service
+const sendToWebshop = (fetchFn: typeof fetch, path: string, body?: unknown) =>
+	fetchFn(`${API_URL}/webshop${path}`, {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify(body ?? {})
+	});
+
 // The products table of the webshop-service.
 // Each product also carries its stock level and delivery time; the webshop doesn't use those: it reads the stock
 // from the warehouse, and the checkout estimates the delivery time itself (src/lib/delivery.ts).
@@ -69,8 +88,146 @@ export async function stockOrUnknown<T>(request: Promise<T>): Promise<T | null> 
 	}
 }
 
-// Until the webshop has a working login, every order is placed for this seeded customer (Lukas, a B2B account)
-export const DEMO_CUSTOMER_ID = 1;
+// A customer as the webshop-service gives it: never with the password
+// A consumer (B2C) or a business (B2B), whose orders come first
+export type CustomerType = 'B2B' | 'B2C';
+
+export interface Customer {
+	id: number;
+	username: string;
+	email: string;
+	phone: string;
+	type: CustomerType;
+}
+
+// Throws "Invalid email or password" when the webshop-service doesn't know the combination
+export async function logIn(email: string, password: string, fetchFn: typeof fetch = fetch): Promise<Customer> {
+	return readDataOrMessage(await sendToWebshop(fetchFn, '/customers/login', { email, password }));
+}
+
+// Throws the webshop-service's message when it refuses, e.g. an email that is already registered
+export async function register(
+	customer: { username: string; email: string; phone: string; password: string; type: 'B2B' | 'B2C' },
+	fetchFn: typeof fetch = fetch
+): Promise<Customer> {
+	return readDataOrMessage(await sendToWebshop(fetchFn, '/customers', customer));
+}
+
+// One of the webshop's order statuses. delay: the days it adds to the expected delivery.
+export interface OrderStatus {
+	id: number;
+	label: string;
+	description: string;
+	delay: number;
+}
+
+// The labels the order flow uses, in the order an order goes through them (code/backend/webshop-service, OrderStatusService)
+export const STATUS = {
+	placed: 'placed',
+	paymentDelayed: 'payment delayed',
+	processed: 'processed',
+	inTransit: 'in transit',
+	delivered: 'delivered',
+	received: 'received',
+	issueReported: 'issue reported',
+	returnRequested: 'return requested'
+} as const;
+
+// The webshop's own statuses, while the order is still at the webshop; 'processed' hands it to the warehouse
+export const WEBSHOP_STATUSES: string[] = [STATUS.placed, STATUS.paymentDelayed, STATUS.processed];
+
+export const hasStatus = (order: { status: { label: string } }, ...labels: string[]) =>
+	labels.includes(order.status.label.trim().toLowerCase());
+
+// What the customer can do with their order; the webshop-service checks the same rules
+export const canConfirmReceipt = (order: { status: { label: string } }) => hasStatus(order, STATUS.inTransit, STATUS.delivered);
+export const canReturn = (order: { status: { label: string } }) =>
+	hasStatus(order, STATUS.delivered, STATUS.received, STATUS.issueReported);
+
+// One product of an order. orderPartText is the text printed on a personalised product (color is the text colour).
+export interface OrderPart {
+	id: number;
+	sku: string;
+	quantity: number;
+	product: Product;
+	orderPartText?: { color: string; size: string; text: string } | null;
+}
+
+// An order as the webshop-service gives it. priceCents is the products only, without delivery.
+// A delay a service reported on an order: DHL, PRINTZ, the warehouse, the webshop ('Webshop'), or Hong Kong
+// ('Hong Kong') on the restocking of one of its products
+export interface ReportedDelay {
+	organization: string;
+	days: number;
+}
+
+// What the Control Tower knows about an order (US-042): the webshop-service asks it each time My orders or the
+// order's page loads. null when the Control Tower can't be reached.
+export interface OrderTracking {
+	// The latest status change, by the webshop, the warehouse, DHL or PRINTZ, as they name it (e.g. 'road accident')
+	latest: { status: string; organization: string; changedAt: string } | null;
+	delays: ReportedDelay[];
+}
+
+export interface Order {
+	id: number;
+	customerId: number;
+	// The customer's type when the order was placed (US-007)
+	customerType: CustomerType;
+	paymentMethod: string;
+	priceCents: number;
+	estimatedDelivery: string | null;
+	createdAt: string;
+	updatedAt: string;
+	status: OrderStatus;
+	orderParts: OrderPart[];
+	customer?: Customer;
+	// Only on My orders and an order's page
+	tracking?: OrderTracking | null;
+}
+
+// Every status, in the order an order goes through them
+export async function getOrderStatuses(fetchFn: typeof fetch = fetch): Promise<OrderStatus[]> {
+	return readData(await fetchFn(`${API_URL}/webshop/order-statuses`));
+}
+
+// Every order, for the webshop's staff, with its customer
+export async function getOrders(fetchFn: typeof fetch = fetch): Promise<Order[]> {
+	return readData(await fetchFn(`${API_URL}/webshop/orders`));
+}
+
+// The orders of one customer, newest first
+export async function getCustomerOrders(customerId: number, fetchFn: typeof fetch = fetch): Promise<Order[]> {
+	return readData(await fetchFn(`${API_URL}/webshop/customers/${customerId}/orders`));
+}
+
+// One order, or null when the webshop-service has no order with this number
+export async function getOrder(id: string, fetchFn: typeof fetch = fetch): Promise<Order | null> {
+	const response = await fetchFn(`${API_URL}/webshop/orders/${encodeURIComponent(id)}`);
+	// 404: no such order; 400: not even a valid order number (e.g. /orders/abc)
+	if (response.status === 404 || response.status === 400) return null;
+	return readData(response);
+}
+
+// Moves an order on to another status (the webshop's staff). The webshop-service tells the Control Tower, and
+// reaching 'processed' hands the order to the warehouse. Throws its message when the move isn't allowed.
+export async function changeOrderStatus(orderId: number, statusId: number, fetchFn: typeof fetch = fetch): Promise<Order> {
+	return readDataOrMessage(await sendToWebshop(fetchFn, `/orders/${orderId}/status`, { statusId }));
+}
+
+// The customer confirms the order arrived complete and undamaged
+export async function confirmReceipt(orderId: number, fetchFn: typeof fetch = fetch): Promise<Order> {
+	return readDataOrMessage(await sendToWebshop(fetchFn, `/orders/${orderId}/confirm-receipt`));
+}
+
+// Returns some products (parts), or the whole order when parts is left out
+export async function requestReturn(
+	orderId: number,
+	request: { reason: string; parts?: { orderPartId: number; quantity: number }[] },
+	fetchFn: typeof fetch = fetch
+): Promise<Order> {
+	return readDataOrMessage(await sendToWebshop(fetchFn, `/orders/${orderId}/return`, request));
+}
 
 // One product in the cart, as POST /orders/place takes it. A personalised product has its color, size and text;
 // a ready-made product has neither.
@@ -84,23 +241,21 @@ export interface PlaceOrderPart {
 export interface PlacedOrder {
 	id: number;
 	estimatedDelivery: string | null;
+	status: OrderStatus;
 }
 
-// Places the order with all its products at once; the webshop-service saves it and sends it on to the warehouse.
+// Places the order with all its products at once. The webshop-service saves it at 'placed'; paid by card or Wero it
+// goes on to the warehouse straight away, paid by bank transfer it waits until the webshop's staff see the payment.
 // Throws the webshop-service's error message when it refuses the order, e.g. a product that no longer exists.
 export async function placeOrder(
 	order: { customerId: number; paymentMethod: string; parts: PlaceOrderPart[] },
 	fetchFn: typeof fetch = fetch
 ): Promise<PlacedOrder> {
-	const response = await fetchFn(`${API_URL}/webshop/orders/place`, {
-		method: 'POST',
-		headers: { 'Content-Type': 'application/json' },
-		body: JSON.stringify(order)
-	});
-	if (!response.ok) {
-		const body: { error?: { message?: string } | string } | null = await response.json().catch(() => null);
-		const message = typeof body?.error === 'string' ? body.error : body?.error?.message;
-		throw new Error(message ?? `The API gateway answered ${response.status}`);
-	}
-	return readData(response);
+	return readDataOrMessage(
+		await fetchFn(`${API_URL}/webshop/orders/place`, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify(order)
+		})
+	);
 }

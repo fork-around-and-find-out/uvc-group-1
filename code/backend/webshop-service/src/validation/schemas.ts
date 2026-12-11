@@ -61,15 +61,24 @@ export const loginInputSchema = z.object({
   password: z.string().min(1, 'Password is mandatory'),
 });
 
-// Order status validation schemas
+// Order status validation schemas; delay is the days the status adds to the expected delivery
+const statusDelaySchema = z.number().int('Delay must be a whole number of days').min(0, 'Delay cannot be negative');
+
 export const createOrderStatusInputSchema = z.object({
   label: z.string().trim().min(1, 'Label is mandatory'),
   description: z.string().trim().min(1, 'Description is mandatory'),
+  delay: statusDelaySchema.default(0),
 });
 
 export const updateOrderStatusInputSchema = z.object({
   label: z.string().trim().min(1).optional(),
   description: z.string().trim().min(1).optional(),
+  delay: statusDelaySchema.optional(),
+});
+
+// Body of POST /orders/:id/status
+export const changeOrderStatusInputSchema = z.object({
+  statusId: z.number({ required_error: 'Selecting a status is mandatory' }).int().min(1, 'Selecting a status is mandatory'),
 });
 
 // Order validation schemas; created_at and updated_at are set by the database
@@ -210,6 +219,7 @@ export type UpdateCustomerInput = z.infer<typeof updateCustomerInputSchema>;
 export type LoginInput = z.infer<typeof loginInputSchema>;
 export type CreateOrderStatusInput = z.infer<typeof createOrderStatusInputSchema>;
 export type UpdateOrderStatusInput = z.infer<typeof updateOrderStatusInputSchema>;
+export type ChangeOrderStatusInput = z.infer<typeof changeOrderStatusInputSchema>;
 export type CreateOrderInput = z.infer<typeof createOrderInputSchema>;
 export type UpdateOrderInput = z.infer<typeof updateOrderInputSchema>;
 export type CreateOrderPartInput = z.infer<typeof createOrderPartInputSchema>;
