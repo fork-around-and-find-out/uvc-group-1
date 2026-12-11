@@ -54,7 +54,8 @@ beforeEach(async () => {
   await prisma.stock.createMany({
     data: [
       { sku: 'WITH-THRESHOLD', quantity: 25, threshold: 10 },
-      { sku: 'NO-THRESHOLD', quantity: 12, threshold: null },
+      // No threshold given, so it gets the default of 0
+      { sku: 'NO-THRESHOLD', quantity: 12 },
     ],
   });
 
@@ -72,12 +73,37 @@ describe('creating a warehouse order', () => {
   const stockOf = async (sku: string) => (await prisma.stock.findUniqueOrThrow({ where: { sku } })).quantity;
 
   describe('when the stock covers the order', () => {
-    it('does not reorder it and does not send it to DHL yet', async () => {
-      // 25 in stock covers 20 ordered, even though only 5 are left, below the threshold of 10
-      await orderService.create(singlePart(100001, 'WITH-THRESHOLD', 20));
+    it('does not reorder it while the stock stays at or above the threshold, and does not send it to DHL yet', async () => {
+      // 25 in stock, 15 ordered: 10 left, exactly the threshold
+      await orderService.create(singlePart(100001, 'WITH-THRESHOLD', 15));
 
       expect(purchaseOrders()).toHaveLength(0);
       expect(dhlOrders()).toHaveLength(0);
+    });
+
+    it('reorders up to the threshold when the order leaves the stock below it', async () => {
+      // 25 in stock covers 20 ordered, but only 5 are left, below the threshold of 10
+      await orderService.create(singlePart(100001, 'WITH-THRESHOLD', 20));
+
+      expect(purchaseOrders()).toHaveLength(1);
+      expect(purchaseOrders()[0]).toMatchObject({ method: 'POST', body: { sku: 'WITH-THRESHOLD', quantity: 5 } });
+      expect(dhlOrders()).toHaveLength(0);
+    });
+
+    it('does not reorder again when the stock was already below the threshold', async () => {
+      await orderService.create(singlePart(100001, 'WITH-THRESHOLD', 20));
+      await orderService.create(singlePart(100002, 'WITH-THRESHOLD', 2));
+
+      expect(purchaseOrders()).toHaveLength(1);
+      expect(await stockOf('WITH-THRESHOLD')).toBe(3);
+    });
+
+    it('still takes the order when the Control Tower cannot be reached for the reorder', async () => {
+      jest.spyOn(console, 'error').mockImplementation(() => {});
+      mockServices(() => Promise.reject(new TypeError('fetch failed')));
+
+      await expect(orderService.create(singlePart(100001, 'WITH-THRESHOLD', 20))).resolves.toMatchObject({ id: 100001 });
+      expect(await stockOf('WITH-THRESHOLD')).toBe(5);
     });
 
     it('subtracts the ordered quantity from the stock', async () => {
@@ -97,7 +123,11 @@ describe('creating a warehouse order', () => {
       await orderService.create(singlePart(100010, 'WITH-THRESHOLD', 20));
       await orderService.create(singlePart(100011, 'WITH-THRESHOLD', 20));
 
-      expect(purchaseOrders().map((c) => c.body)).toEqual([{ sku: 'WITH-THRESHOLD', quantity: 20 }]);
+      // The first leaves 5, below the threshold of 10; the second is 15 short of the 5 left
+      expect(purchaseOrders().map((c) => c.body)).toEqual([
+        { sku: 'WITH-THRESHOLD', quantity: 5 },
+        { sku: 'WITH-THRESHOLD', quantity: 20 },
+      ]);
       expect(await stockOf('WITH-THRESHOLD')).toBe(5);
     });
   });

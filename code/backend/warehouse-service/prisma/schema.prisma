@@ -44,7 +44,8 @@ model OrderPart {
 model Stock {
   sku       String @id
   quantity  Int
-  threshold Int?
+  // Re-order threshold, set by the GIFTS-4-U CEO in the Control Tower; 0 until it is set
+  threshold Int    @default(0)
 
   @@map("stock")
 }
