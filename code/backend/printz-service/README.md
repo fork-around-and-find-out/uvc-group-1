@@ -63,6 +63,7 @@ Based on `products/erd.png`.
 ```mermaid
 erDiagram
     PRINTZ_STATUS ||--o{ PRINTZ_ORDER : has
+    PRINTZ_ORDER ||--o{ PRINTZ_STATUS_CHANGE : has
     PRINTZ_STATUS {
         int    id PK
         string label
@@ -75,16 +76,34 @@ erDiagram
         string sku
         int status FK
     }
+    PRINTZ_STATUS_CHANGE {
+        int      id PK
+        int      order_id FK
+        string   previous_status
+        string   new_status
+        datetime changed_at
+    }
 ```
 
 - **printz_status** — the stages a print order goes through. `delay` is the extra delay (in days) a status adds.
 - **printz_order** — a print order. `gfu_order_id` is the order id in the webshop service; it is a reference across services, **not** a database relation. `sku` is the product it prints: PRINTZ gets one order per product of a customer order. `status` points to `printz_status.id`.
+- **printz_status_change** — the status history of an order. The labels are copied, so the history stays readable. `changed_at` is stored in UTC and shown in CET.
 
 ### Linked to the customer order (US-012)
 
 - Every production order carries its GIFTS-4-U order number (`gfuOrderId`), its `sku`, and `customerOrderUrl`: the customer order in the webshop through the gateway, e.g. `/webshop/orders/1`.
 - `GET /orders?gfuOrderId=1` lists all production orders of one customer order. The webshop uses it to show them, with their current status, on `GET /webshop/orders/1`.
 - `POST /orders` needs `{ "gfuOrderId": 1, "sku": "02-L-W-00" }`.
+
+### Production status (US-029)
+
+PRINTZ has exactly four statuses, in this order: `Received` (pending: waiting to be produced), `In Production`, `Delayed` (adds 2 days) and `Ready for Pickup`, the last one. DHL sets an order it delivers to `Received` by that label, so keep it.
+
+- `POST /orders/:id/status` with `{ "statusId": 2 }` changes the status. Only one of the four can be chosen: an unknown id gives 404, the status the order already has gives 409.
+- Every change is stored with its time. `GET /orders/:id/status-changes` gives the history, oldest first, with `changedAt` in CET (Europe/Amsterdam, so CEST in summer), e.g. `2026-12-10T15:03:00+01:00`.
+- Every change is sent to the Control Tower (`POST /status-changes`) as `{ "orderId": <gfuOrderId>, "author": "PRINTZ", "lastStatus", "newStatus" }`, plus `delayDays` when the new status has a delay.
+- When the last PRINTZ order of a GFU order reaches `Ready for Pickup`, DHL is booked (`POST /orders`, route `PRINTZ - customer`) to bring it to the customer.
+- The change is saved first: if the Control Tower or DHL is down or refuses, that is logged and the request still succeeds.
 
 ---
 
@@ -97,20 +116,22 @@ src/
 │   └── prisma/            # Generated Prisma client (git-ignored, do not edit)
 ├── lib/
 │   ├── apiResponse.ts     # Response envelope: meta block, sendData, sendError
+│   ├── cet.ts             # toCet(): a date as an ISO timestamp in CET
 │   └── prisma.ts          # Shared Prisma client (SQLite adapter)
 ├── middleware/
 │   ├── errorHandling.ts   # HttpError, asyncHandler, notFoundHandler, errorHandler
 │   └── requestLogger.ts   # Request logging middleware
 ├── services/
-│   ├── OrderService.ts    # Order and status database logic
-│   └── ControlTowerService.ts # Sends status changes to the Control Tower
+│   └── OrderService.ts    # Order and status database logic
 ├── validation/
 │   └── schemas.ts         # Zod schemas for ids, pagination, statuses and orders
 └── types/
-    └── index.ts           # PrintzStatus and PrintzOrder interfaces
+    └── index.ts           # PrintzStatus, PrintzOrder and PrintzStatusChange interfaces
+
+tests/                     # Jest tests (npm test), on their own database with the other services faked
 
 prisma/
-├── schema.prisma          # Prisma data model (PrintzStatus, PrintzOrder)
+├── schema.prisma          # Prisma data model (PrintzStatus, PrintzOrder, PrintzStatusChange)
 ├── seed.ts                # Database seed script
 └── migrations/
 
@@ -138,14 +159,14 @@ GET /health
 PRINTZ doesn't store or fetch shipments: DHL owns them. A production order and the DHL shipment of its blank items share the GFU order id, so a client reads both through the gateway:
 
 ```http
-GET /printz/orders/3
-→ { "id": 3, "gfuOrderId": 3, "status": { "label": "Quality check", ... } }
+GET /printz/orders?gfuOrderId=1
+→ [{ "id": 1, "gfuOrderId": 1, "status": { "label": "Delayed", ... } }]
 
-GET /dhl/orders?route=warehouse - PRINTZ&gfuOrderId=3
-→ [{ "gfuOrderId": 3, "orderStatus": { "label": "delayed", ... }, "pickupDate": "...", "expectedDeliveryDate": "..." }]
+GET /dhl/orders?route=warehouse - PRINTZ&gfuOrderId=1
+→ [{ "gfuOrderId": 1, "orderStatus": { "label": "staff shortage", ... }, "pickupDate": "...", "expectedDeliveryDate": "..." }]
 ```
 
-DHL calculates `expectedDeliveryDate`, and a delay is the DHL status `delayed`; see the [DHL README](../dhl-service/README.md).
+DHL calculates `expectedDeliveryDate`, and a delay is a DHL status with a delay, such as `staff shortage`; see the [DHL README](../dhl-service/README.md).
 
 ### Confirming reception of blank items (US-040)
 
@@ -153,14 +174,10 @@ Reception is a status change too. When the blank items arrive, the DHL shipment 
 
 ```http
 POST /dhl/orders/:id/status
-{ "statusId": 4 }
+{ "statusId": 7 }
 ```
 
-DHL sends that change to the Control Tower with DHL as the author.
-
-### Status changes go to the Control Tower
-
-Every PRINTZ status change (`POST /orders/:id/status`) is also sent to the Control Tower (`POST /status-changes`) with the GFU order id, the old and new status, and PRINTZ as the `author`. PRINTZ's organization id is looked up by its name, `PRINTZ`. If the Control Tower can't be reached, the status still changes and a warning is logged.
+DHL sends that change to the Control Tower with DHL as the author, and sets the PRINTZ orders of that GFU order to `Received`.
 
 Every response uses the envelope from `src/lib/apiResponse.ts`:
 
@@ -207,6 +224,7 @@ npm run prisma:generate  # Regenerate Prisma client after schema changes
 npm run prisma:studio    # Open Prisma Studio GUI
 npm run type-check       # TypeScript check without building
 npm run lint             # ESLint
+npm test                 # Jest tests (no running server or other services needed)
 npm run test:api         # Smoke-test the API against a running server
 ```
 
@@ -220,15 +238,15 @@ Copy `.env.example` to `.env`. `.env` is git-ignored; never commit real secrets.
 DATABASE_URL="file:./data/database.sqlite"
 PORT=4005
 NODE_ENV=development
-# Where status changes are sent
 CONTROL_TOWER_SERVICE_URL=http://localhost:4000
+DHL_SERVICE_URL=http://localhost:4004
 ```
 
 ---
 
 ## Sample Data
 
-The seed script creates 6 statuses with fixed ids (1 Received, 2 Printing, 3 Quality check, 4 Delayed with a delay of 2, 5 Ready for pickup, 6 Picked up) and 6 orders (webshop order ids 1–6), each in a different status and with a SKU. Orders 1–3 match the webshop seed's orders and products. The DHL seed has blank-item shipments for GFU orders 1–4.
+The seed script creates the 4 statuses with fixed ids (1 Received, 2 In Production, 3 Delayed with a delay of 2, 4 Ready for Pickup) and 3 orders, the same as the Control Tower seed (webshop order ids 1–3, with the webshop seed's products): 1 and 3 are `Delayed` (they haven't reached PRINTZ yet: the Control Tower still has them at the warehouse and in Hong Kong; DHL delivering them sets them to `Received`), 2 is `Ready for Pickup` (the Control Tower has it with DHL on its way to the customer).
 
 ---
 

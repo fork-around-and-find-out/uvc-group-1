@@ -1,11 +1,30 @@
 import { prisma } from '../lib/prisma.js';
 import { HttpError } from '../middleware/errorHandling.js';
 import { PICKED_UP_STATUS_LABEL, withExpectedDelivery } from '../lib/expectedDelivery.js';
-import { controlTowerService } from './ControlTowerService.js';
 import type { CreateOrderInput, OrderFilterQuery, PaginationQuery } from '../validation/schema.js';
+import type { Status } from '../generated/prisma/client.js';
 
 // Every order is returned with its full status (orderStatus), not just the status id
 const withStatus = { orderStatus: true } as const;
+
+// The Control Tower keeps the history of every order; DHL sends it each of its status changes
+const CONTROL_TOWER_SERVICE_URL = process.env.CONTROL_TOWER_SERVICE_URL || 'http://localhost:4000';
+// Where a delivered order is handed over to, depending on its route
+const WAREHOUSE_SERVICE_URL = process.env.WAREHOUSE_SERVICE_URL || 'http://localhost:4003';
+const PRINTZ_SERVICE_URL = process.env.PRINTZ_SERVICE_URL || 'http://localhost:4005';
+const REQUEST_TIMEOUT_MS = 5000;
+
+// The author is the organization's name exactly as the Control Tower seed has it (case-sensitive)
+const DHL_ORGANIZATION = 'DHL';
+// The status before an order's first status, as in the Control Tower seed
+const NO_STATUS = 'NONE';
+
+// DHL's last status: the order has arrived at the end of its route
+const DELIVERED_STATUS = 'delivered';
+// The status the warehouse and PRINTZ give an order that has arrived there
+const RECEIVED_STATUS = 'Received';
+
+type OrderWithStatus = Awaited<ReturnType<OrderService['getOrderById']>>;
 
 export class OrderService {
   // --- Orders ---
@@ -28,7 +47,7 @@ export class OrderService {
     return withExpectedDelivery(order);
   }
 
-  // New orders start at the initial status: the one with the lowest id ('received' in the seed)
+  // New orders start at the initial status: the one with the lowest id ('picked up' in the seed)
   async createOrder(input: CreateOrderInput) {
     const initialStatus = await prisma.status.findFirst({ orderBy: { id: 'asc' } });
     if (!initialStatus) throw new HttpError(409, 'No statuses exist yet, so the order cannot be created');
@@ -36,22 +55,93 @@ export class OrderService {
       data: { ...input, statusId: initialStatus.id },
       include: withStatus,
     });
+    await this.notifyControlTower(order.gfuOrderId, NO_STATUS, order.orderStatus);
     return withExpectedDelivery(order);
   }
 
-  // A delay is a status change too (to 'delayed'). The first move to 'shipped' sets the pickup date.
-  // Every change is also sent to the Control Tower, with DHL as the author.
+  // Every status change goes to the Control Tower. The first move to 'in transit' sets the pickup date.
+  // Once the order is delivered, it is also handed over to the service at the end of its route.
   async changeOrderStatus(id: number, statusId: number) {
     const order = await this.getOrderById(id);
     const status = await this.getStatusById(statusId);
     const pickedUpNow = status.label === PICKED_UP_STATUS_LABEL && !order.pickupDate;
-    const updated = await prisma.order.update({
+    const updated = withExpectedDelivery(await prisma.order.update({
       where: { id },
       data: { statusId, ...(pickedUpNow && { pickupDate: new Date() }) },
       include: withStatus,
+    }));
+    await this.notifyControlTower(updated.gfuOrderId, order.orderStatus.label, updated.orderStatus);
+
+    const justDelivered = updated.orderStatus.label === DELIVERED_STATUS && order.orderStatus.label !== DELIVERED_STATUS;
+    if (justDelivered) await this.handOverToNextService(updated);
+    return updated;
+  }
+
+  // --- Other services ---
+  // The change is already saved in DHL, so a service that is down or doesn't know the order
+  // is logged instead of failing the request.
+
+  // Sends the status change to the Control Tower, which also adds any delay to the expected delivery.
+  // The order id there is the GFU order id.
+  private async notifyControlTower(gfuOrderId: number, lastStatus: string, newStatus: Status) {
+    try {
+      await this.requestJson('POST', `${CONTROL_TOWER_SERVICE_URL}/status-changes`, {
+        orderId: gfuOrderId,
+        author: DHL_ORGANIZATION,
+        lastStatus,
+        newStatus: newStatus.label,
+        ...(newStatus.delayDays > 0 && { delayDays: newStatus.delayDays }),
+      });
+    } catch (error) {
+      console.error(`Status change of order ${gfuOrderId} was saved, but not sent to the Control Tower:`, error);
+    }
+  }
+
+  // The next service on the route sets its order to 'Received'. For 'PRINTZ - customer' the customer is
+  // the end of the route, so only the Control Tower (already told above) needs to know.
+  private async handOverToNextService(order: OrderWithStatus) {
+    try {
+      if (order.route === 'Hong Kong - warehouse') {
+        // The warehouse's order id is the GFU order id
+        await this.setReceived(WAREHOUSE_SERVICE_URL, [order.gfuOrderId]);
+      } else if (order.route === 'warehouse - PRINTZ') {
+        // PRINTZ has its own order ids, one order per product, so its orders are found by GFU order id
+        const printzOrders = await this.requestJson<{ id: number }[]>(
+          'GET',
+          `${PRINTZ_SERVICE_URL}/orders?gfuOrderId=${order.gfuOrderId}`,
+        );
+        if (printzOrders.length === 0) throw new Error(`PRINTZ has no order for GFU order ${order.gfuOrderId}`);
+        await this.setReceived(PRINTZ_SERVICE_URL, printzOrders.map((printzOrder) => printzOrder.id));
+      }
+    } catch (error) {
+      console.error(`Order ${order.gfuOrderId} was delivered on '${order.route}', but not handed over:`, error);
+    }
+  }
+
+  // Sets the given orders of a service to its 'Received' status
+  private async setReceived(serviceUrl: string, orderIds: number[]) {
+    const statuses = await this.requestJson<{ id: number; label: string }[]>('GET', `${serviceUrl}/statuses`);
+    const received = statuses.find((status) => status.label === RECEIVED_STATUS);
+    if (!received) throw new Error(`${serviceUrl} has no '${RECEIVED_STATUS}' status`);
+
+    for (const orderId of orderIds) {
+      await this.requestJson('POST', `${serviceUrl}/orders/${orderId}/status`, { statusId: received.id });
+    }
+  }
+
+  // Every service answers { meta, data } on success and { meta, error: { message } } on failure
+  private async requestJson<T = unknown>(method: 'GET' | 'POST', url: string, body?: unknown): Promise<T> {
+    const response = await fetch(url, {
+      method,
+      headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
-    await controlTowerService.reportStatusChange(order.gfuOrderId, order.orderStatus.label, status.label);
-    return withExpectedDelivery(updated);
+    const json = (await response.json().catch(() => undefined)) as { data?: T; error?: { message?: string } } | undefined;
+    if (!response.ok) {
+      throw new Error(`${method} ${url} failed (${response.status}): ${json?.error?.message ?? 'no message'}`);
+    }
+    return json?.data as T;
   }
 
   // --- Statuses ---

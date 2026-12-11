@@ -6,8 +6,10 @@ import { stockService } from './StockService.js';
 const DHL_SERVICE_URL = process.env.DHL_SERVICE_URL || 'http://localhost:3000/dhl';
 const REQUEST_TIMEOUT_MS = 5000;
 
-// New orders are 'Received' in the warehouse
+// New orders are 'Received' in the warehouse; the chain is Received → Picking → Packed → Ready for pickup
 const RECEIVED_STATUS_LABEL = 'Received';
+// The last status of the chain: only then is the order passed on to DHL
+const READY_FOR_PICKUP_LABEL = 'Ready for pickup';
 const DHL_ROUTE = 'warehouse - PRINTZ';
 
 // DHL needs a weight and dimensions; the warehouse does not track them, so they are made up
@@ -42,8 +44,8 @@ export class OrderService {
     return order;
   }
 
-  // Create a new order with its parts. When the stock covers every part the order is shipped with DHL,
-  // otherwise the parts that are short are reordered through the Control Tower
+  // Create a new order with its parts and take them out of stock; the parts that are short are reordered through the Control Tower.
+  // The order goes to DHL later, when it reaches Ready for pickup
   async create(input: CreateOrderInput) {
     const existingOrder = await prisma.order.findUnique({
       where: { id: input.id },
@@ -90,11 +92,8 @@ export class OrderService {
       }
     }
 
-    // The order stays in the warehouse even if the other service cannot be reached
+    // The order stays in the warehouse even if the Control Tower cannot be reached
     try {
-      if (shortParts.length === 0) {
-        await this.sendToDhl(order.id);
-      }
       for (const part of shortParts) {
         await this.reorderStock(part.sku, part.quantity);
       }
@@ -143,8 +142,9 @@ export class OrderService {
     return body.data;
   }
 
-  // Change the status of an order and let the Control Tower know, with any delay
-  async changeStatus(id: number, statusId: number, delayDays = 0) {
+  // Change the status of an order and let the Control Tower know, with the delay of the new status.
+  // When the order reaches Ready for pickup, it is passed on to DHL
+  async changeStatus(id: number, statusId: number) {
     const order = await this.getById(id);
     await this.checkStatusExists(statusId);
 
@@ -154,9 +154,9 @@ export class OrderService {
       include: { status: true, parts: true },
     });
 
-    await this.sendStatusChange(updated.id, order.status.label, updated.status.label);
-    if (delayDays > 0) {
-      await this.addDelay(updated.id, delayDays);
+    await this.sendStatusChange(updated.id, order.status.label, updated.status.label, updated.status.delay);
+    if (updated.status.label === READY_FOR_PICKUP_LABEL && order.status.label !== READY_FOR_PICKUP_LABEL) {
+      await this.sendToDhl(updated.id);
     }
     return updated;
   }
@@ -192,35 +192,15 @@ export class OrderService {
     }
   }
 
-  private async sendStatusChange(orderId: number, lastStatus: string, newStatus: string) {
+  // The Control Tower adds the delay to the order's expected delivery date
+  private async sendStatusChange(orderId: number, lastStatus: string, newStatus: string, delayDays: number) {
     const res = await fetch(`${CONTROL_TOWER_SERVICE_URL}/status-changes`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ orderId, author: WAREHOUSE_ORGANIZATION, lastStatus, newStatus }),
+      body: JSON.stringify({ orderId, author: WAREHOUSE_ORGANIZATION, lastStatus, newStatus, delayDays }),
     });
     if (!res.ok) {
       throw new Error(`Control Tower rejected the status change of order ${orderId} (${res.status})`);
-    }
-  }
-
-  // Adds the delay to the order's expected delivery date in the Control Tower
-  private async addDelay(orderId: number, delayDays: number) {
-    const orderRes = await fetch(`${CONTROL_TOWER_SERVICE_URL}/orders/${orderId}`);
-    if (!orderRes.ok) {
-      throw new Error(`Control Tower could not find order ${orderId} to add the delay to (${orderRes.status})`);
-    }
-
-    const body = await orderRes.json() as { data: { estimatedDeliveryTime: string } };
-    const deliveryDate = new Date(body.data.estimatedDeliveryTime);
-    deliveryDate.setDate(deliveryDate.getDate() + delayDays);
-
-    const res = await fetch(`${CONTROL_TOWER_SERVICE_URL}/orders/${orderId}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ estimatedDeliveryTime: deliveryDate.toISOString() }),
-    });
-    if (!res.ok) {
-      throw new Error(`Control Tower rejected the delay of order ${orderId} (${res.status})`);
     }
   }
 }

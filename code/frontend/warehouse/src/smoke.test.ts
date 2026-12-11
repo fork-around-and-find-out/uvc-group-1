@@ -8,7 +8,7 @@ import { describe, expect, it, vi } from 'vitest';
 const page = vi.hoisted(() => ({ url: new URL('http://localhost/') }));
 vi.mock('$app/state', () => ({ page }));
 
-import { API_URL, type StockLevel, type WarehouseOrder, type WarehouseStatus } from '#lib/api.ts';
+import { API_URL, changeStatus, type StockLevel, type WarehouseOrder, type WarehouseStatus } from '#lib/api.ts';
 import { belowReorderPoint, ordersWithStatus, stockStatus } from '#lib/warehouse.ts';
 import Layout from './routes/+layout.svelte';
 import Orders from './routes/+page.svelte';
@@ -19,14 +19,14 @@ import { load as loadStock, type StockData } from './routes/stock/+page.ts';
 // What the warehouse-service and the webshop-service send (their seed data)
 const statuses: WarehouseStatus[] = [
 	{ id: 1, label: 'Received', description: 'Order received', delay: 0 },
-	{ id: 2, label: 'Processing', description: 'Order is being processed', delay: 0 },
-	{ id: 3, label: 'Shipped', description: 'Order has been shipped', delay: 0 },
-	{ id: 4, label: 'Delayed', description: 'Order is delayed', delay: 2 }
+	{ id: 4, label: 'Picking', description: 'Order is being picked', delay: 0 },
+	{ id: 5, label: 'Packed', description: 'Order has been packed', delay: 2 },
+	{ id: 6, label: 'Ready for pickup', description: 'Order is now waiting for DHL pickup', delay: 0 }
 ];
 const orders: WarehouseOrder[] = [
-	{ id: 1, parts: [{ id: 1, sku: '02-L-W-00', quantity: 20000 }], status: statuses[2] },
+	{ id: 1, parts: [{ id: 1, sku: '02-L-W-00', quantity: 20000 }], status: statuses[3] },
 	{ id: 2, parts: [{ id: 2, sku: '03-M-B-00', quantity: 1 }], status: statuses[1] },
-	{ id: 3, parts: [{ id: 3, sku: '01-S-P-00', quantity: 5 }], status: statuses[3] }
+	{ id: 3, parts: [{ id: 3, sku: '01-S-P-00', quantity: 5 }], status: statuses[2] }
 ];
 const stock: StockLevel[] = [
 	{ sku: '01-S-P-00', quantity: 25000, threshold: 10000 },
@@ -72,11 +72,11 @@ describe('Warehouse pages', () => {
 		for (const order of orders) expect(html).toContain(order.parts[0].sku);
 		expect(html).toContain('20000');
 		expect(html).toContain('Mug · Large · White');
-		expect(html).toContain('Processing');
+		expect(html).toContain('Picking');
 		// A status with a delay shows it
 		expect(html).toContain('+2 days delay');
 		// One chip per status from the backend, with its count
-		expect(html).toContain('Shipped · 1');
+		expect(html).toContain('Ready for pickup · 1');
 		expect(html).toContain('All · 3');
 	});
 
@@ -160,12 +160,32 @@ describe('Order parts', () => {
 	});
 });
 
+describe('Changing a status', () => {
+	it('shows a status dropdown for every order with the current status chosen', async () => {
+		const html = renderOrders(await loadWith(loadOrders, everything));
+		expect(html).toContain('Change status');
+		expect(html).toContain('aria-label="Status of order 1"');
+		for (const status of statuses) expect(html).toContain(`<option value="${status.id}"`);
+	});
+
+	it('sends the new status to the gateway', async () => {
+		const sent: { url: string; body: string }[] = [];
+		vi.stubGlobal('fetch', async (url: string, options: RequestInit) => {
+			sent.push({ url: url, body: String(options.body) });
+			return new Response(JSON.stringify({ meta: {}, data: {} }), { status: 200 });
+		});
+		await changeStatus(2, 6);
+		vi.unstubAllGlobals();
+		expect(sent).toEqual([{ url: `${API_URL}/warehouse/orders/2/status`, body: '{"statusId":6}' }]);
+	});
+});
+
 describe('Filters', () => {
 	it('shows only the orders with the chosen status', async () => {
 		const { orders: rows } = await loadWith(loadOrders, everything);
 		expect(ordersWithStatus(rows, 'All')).toHaveLength(rows.length);
-		const processing = ordersWithStatus(rows, 'Processing');
-		expect(processing.map((order) => order.id)).toEqual([2]);
+		const picking = ordersWithStatus(rows, 'Picking');
+		expect(picking.map((order) => order.id)).toEqual([2]);
 	});
 
 	it('gives the right stock status and lists the SKUs below their reorder point', async () => {
