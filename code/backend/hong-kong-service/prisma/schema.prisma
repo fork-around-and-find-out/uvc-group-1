@@ -26,6 +26,10 @@ model Order {
   orderSku   Stock       @relation(fields: [sku], references: [sku])
   quantity   Int
   requestedDate DateTime   @default(now()) @map("requested_date")
+  // Extra days Hong Kong reported on top of the normal delivery time
+  delayDays       Int         @default(0) @map("delay_days")
+  // In CET, e.g. "2026-12-25T13:20:00+01:00"
+  expectedArrival String?     @map("expected_arrival")
   statusId   Int         @map("status_id")
   status     OrderStatus @relation(fields: [statusId], references: [id])
 

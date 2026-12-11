@@ -45,6 +45,7 @@ async function main() {
 
   const order = await get('/orders/1');
   check('Get order 1', order.status === 200 && order.body.data.status, order);
+  check('Order has an expected arrival', typeof order.body.data.expectedArrival === 'string', order);
 
   const unknownOrder = await get('/orders/999999');
   check('Unknown order returns 404', unknownOrder.status === 404, unknownOrder);
@@ -56,6 +57,12 @@ async function main() {
 
   const invalidStatus = await post('/orders/1/status', { statusId: 0 });
   check('Invalid status id returns 400', invalidStatus.status === 400, invalidStatus);
+
+  const invalidDelay = await post('/orders/1/status', { statusId: currentStatusId, delayDays: 0 });
+  check('Delay of 0 days returns 400', invalidDelay.status === 400, invalidDelay);
+
+  const unknownDelay = await post('/orders/999999/status', { statusId: currentStatusId, delayDays: 1 });
+  check('Delay on an unknown order returns 404', unknownDelay.status === 404, unknownDelay);
 
   const withoutDate = await post('/orders', { gfuOrderId: 999999, sku: '02-L-W-00', quantity: 1, statusId: 1 });
   check('Order without requested date returns 400', withoutDate.status === 400, withoutDate);

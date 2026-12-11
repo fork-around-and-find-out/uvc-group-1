@@ -72,6 +72,11 @@ td { padding: 14px 20px; border-top: 1px solid var(--border); vertical-align: to
 .notice { margin-bottom: 24px; padding: 12px 16px; border-radius: 8px; color: var(--danger); background: var(--danger-soft); font-size: 14px; }
 .notice.warning { color: var(--warning); background: var(--warning-soft); }
 
+/* Status dropdown and Report delay button on every order */
+.actions { display: flex; gap: 8px; align-items: center; }
+.actions select, .actions button { padding: 4px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); font-size: 13px; }
+.actions button:hover { border-color: var(--accent); color: var(--accent); }
+
 /* Status pills: colour + text, never colour alone */
 .pill { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 500; white-space: nowrap; }
 .pill.warning { color: var(--warning); background: var(--warning-soft); }

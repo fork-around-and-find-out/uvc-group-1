@@ -13,6 +13,10 @@ export interface ApiOrder {
 	quantity: number;
 	statusId: number;
 	status: ApiStatus;
+	// Extra days Hong Kong reported on top of the normal delivery time
+	delayDays: number;
+	// In CET, e.g. "2026-12-25T13:00:00+01:00"; null for orders from before it was calculated
+	expectedArrival: string | null;
 }
 
 // GET /hong-kong/statuses; delay is the number of extra days an order in this status takes
@@ -42,3 +46,19 @@ const getList = async <T>(path: string, fetchFn: Fetch) => readData<T[]>(await f
 export const getOrders = (fetchFn: Fetch) => getList<ApiOrder>('/hong-kong/orders', fetchFn);
 export const getStatuses = (fetchFn: Fetch) => getList<ApiStatus>('/hong-kong/statuses', fetchFn);
 export const getProducts = (fetchFn: Fetch) => getList<ApiProduct>('/webshop/products', fetchFn);
+
+// Sends a JSON body with POST and throws when the service says no
+async function post(path: string, body: object) {
+	const response = await fetch(`${API_URL}${path}`, {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify(body)
+	});
+	await readData(response);
+}
+
+// POST /hong-kong/orders/:id/status; a delay is sent with the status change,
+// and its days are added to the delay already reported
+export async function changeStatus(orderId: number, statusId: number, delayDays?: number) {
+	await post(`/hong-kong/orders/${orderId}/status`, { statusId: statusId, delayDays: delayDays });
+}

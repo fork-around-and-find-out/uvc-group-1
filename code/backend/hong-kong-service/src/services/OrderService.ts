@@ -1,4 +1,5 @@
 import { prisma } from '../lib/prisma.js';
+import { calculateExpectedArrival } from '../lib/dates.js';
 import { HttpError } from '../middleware/errorHandling.js';
 import { CreateOrderInput, OrderFilterQuery, PaginationQuery } from '../validation/schemas.js';
 import { statusUpdateService } from './StatusUpdateService.js';
@@ -49,27 +50,34 @@ export class OrderService {
       throw new HttpError(404, 'SKU not found');
     }
 
+    const requestedDate = new Date(input.requestedDate);
     const order = await prisma.order.create({
-      data: { ...input, requestedDate: new Date(input.requestedDate) },
+      data: { ...input, requestedDate: requestedDate, expectedArrival: calculateExpectedArrival(requestedDate, 0) },
       include: { status: true },
     });
     // Not awaited, so Hong Kong answers straight away and the status is sent in the background
-    statusUpdateService.report(order.gfuOrderId, order.status.label);
+    statusUpdateService.report(order.gfuOrderId, order.status.label, order.expectedArrival);
     return order;
   }
 
-  // Change the status of an order
-  async changeStatus(id: number, statusId: number) {
-    await this.getById(id);
+  // Change the status of an order. A delay can come with it: the days are added
+  // to the delay already reported and the expected arrival is worked out again
+  async changeStatus(id: number, statusId: number, delayDays = 0) {
+    const existingOrder = await this.getById(id);
     await this.checkStatusExists(statusId);
+    const totalDelay = existingOrder.delayDays + delayDays;
 
     const order = await prisma.order.update({
       where: { id: id },
-      data: { statusId: statusId },
+      data: {
+        statusId: statusId,
+        delayDays: totalDelay,
+        expectedArrival: calculateExpectedArrival(existingOrder.requestedDate, totalDelay),
+      },
       include: { status: true },
     });
     // Not awaited, so Hong Kong answers straight away and the status is sent in the background
-    statusUpdateService.report(order.gfuOrderId, order.status.label);
+    statusUpdateService.report(order.gfuOrderId, order.status.label, order.expectedArrival);
     return order;
   }
 
