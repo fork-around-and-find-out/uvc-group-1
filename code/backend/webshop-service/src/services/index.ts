@@ -9,3 +9,4 @@ export { orderStatusService } from './OrderStatusService.js';
 export { productService } from './ProductService.js';
 export { productionOrderService } from './ProductionOrderService.js';
 export { warehouseOrderService } from './WarehouseOrderService.js';
+export { salesTrendService } from './SalesTrendService.js';

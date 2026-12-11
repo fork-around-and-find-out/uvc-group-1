@@ -11,6 +11,7 @@ vi.mock('$app/state', () => ({ page }));
 import { API_URL, type ApiDhlShipment, type ControlTowerData, type WebshopData } from '#lib/api.ts';
 import { controlTower, loadControlTower, resolveTask, showData } from '#lib/controlTower.svelte.ts';
 import { formatParcel } from '#lib/sampleData.ts';
+import { loaded } from './salesTrends.fixtures.ts';
 import Layout from './routes/+layout.svelte';
 import Dashboard from './routes/+page.svelte';
 import Orders from './routes/orders/+page.svelte';
@@ -21,6 +22,12 @@ import OrganisationsLayout from './routes/organisations/+layout.svelte';
 import HongKong from './routes/organisations/hong-kong/+page.svelte';
 import Printz from './routes/organisations/printz/+page.svelte';
 import Dhl from './routes/organisations/dhl/+page.svelte';
+
+// Any page component, whatever props it takes
+type Page = Component<never>;
+
+// The dashboard gets its sales trends from its load function
+const pagesWithData = new Set<Page>([Dashboard]);
 
 // What the control-tower-service sends (its seed data), on 9 Dec 2026 at noon
 const NOW = new Date('2026-12-09T12:00:00Z');
@@ -98,16 +105,17 @@ beforeEach(() =>
 );
 
 // Opens a page at the given URL and returns its HTML
-function renderAt(path: string, pageComponent: Component) {
+function renderAt(path: string, pageComponent: Page) {
 	page.url = new URL(path, 'http://localhost');
-	return render(pageComponent).body;
+	const props = pagesWithData.has(pageComponent) ? { data: loaded, params: {} } : {};
+	return render(pageComponent as Component<Record<string, unknown>>, { props }).body;
 }
 
 const pageContent = createRawSnippet(() => ({ render: () => '<p>page content</p>' }));
 
 // URL, page, and some text that must be on it
-const pages: [string, Component, string[]][] = [
-	['/', Dashboard, ['Dashboard', 'Orders by status', 'Stock watch', 'Stock running low', 'Order #2 moved to in transit']],
+const pages: [string, Page, string[]][] = [
+	['/', Dashboard, ['Dashboard', 'Sales trends', 'Orders by status', 'Stock watch', 'Stock running low', 'Order #2 moved to in transit']],
 	['/orders', Orders, ['All orders', '#1', 'Lukas', '02-L-W-00', '20000 × Mug · Large · White', 'Warehouse']],
 	['/tasks', Tasks, ['Tasks &amp; exceptions', 'Open tasks (B2B first)', 'Pick items from aisle 4', 'Lukas · B2B']],
 	['/stock', Stock, ['Blank product inventory', '02 L W', 'Out of stock']],

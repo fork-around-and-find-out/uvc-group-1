@@ -12,6 +12,7 @@ import { orderReportsRouter } from './routes/orderReports.js';
 import { ordersRouter } from './routes/orders.js';
 import { orderStatusesRouter } from './routes/orderStatuses.js';
 import { productsRouter } from './routes/products.js';
+import { reportsRouter } from './routes/reports.js';
 
 const PORT = process.env.PORT || 4008;
 const NODE_ENV = process.env.NODE_ENV || 'development';
@@ -34,6 +35,7 @@ app.use('/order-part-texts', orderPartTextsRouter);
 app.use('/images', imagesRouter);
 app.use('/order-defects', orderDefectsRouter);
 app.use('/order-reports', orderReportsRouter);
+app.use('/reports', reportsRouter);
 
 // Anything no route answered gets the JSON 404 error, not Express's HTML page
 app.use(notFoundHandler);

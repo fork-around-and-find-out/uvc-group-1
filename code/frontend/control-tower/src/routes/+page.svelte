@@ -4,10 +4,15 @@
 	import ContactLinks from '#lib/components/ContactLinks.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Pill from '#lib/components/Pill.svelte';
+	import SalesTrends from '#lib/components/SalesTrends.svelte';
 	import StatCard from '#lib/components/StatCard.svelte';
 	import { controlTower, formatDayAndTime, loadControlTower } from '#lib/controlTower.svelte.ts';
 	// The stock belongs to the warehouse, which isn't connected yet: stock watch and the alert are still sample data
 	import { alerts, stock, stockStatus } from '#lib/sampleData.ts';
+	import type { PageProps } from './$types';
+
+	// Sales trends from the webshop service (US-031)
+	let { data }: PageProps = $props();
 
 	let orders = $derived(controlTower.orders);
 	let tasks = $derived(controlTower.tasks);
@@ -52,6 +57,10 @@
 	<StatCard label="Late" value={lateCount} hint="Orders need attention" tone="danger" />
 	<StatCard label="Delivered" value={deliveredCount} hint="Completed orders" />
 	<StatCard label="Open tasks" value={tasks.length} hint="B2B prioritised" />
+</div>
+
+<div class="section">
+	<SalesTrends result={data} />
 </div>
 
 <div class="grid-2">
