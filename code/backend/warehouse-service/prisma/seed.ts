@@ -56,12 +56,13 @@ async function main() {
   }
 
   // Every product the webshop sells. Four are below their reorder threshold: two are low on stock, two are out of stock.
+  // The ceramic mugs (02) are fragile; the teddy bears, shirts and cushions are not.
   const stockItems = [
     { sku: '01-S-P-00', quantity: 25000, threshold: 10000 },
     { sku: '01-S-P-01', quantity: 86, threshold: 8359 }, // low on stock
-    { sku: '02-L-B-00', quantity: 241, threshold: 159 },
-    { sku: '02-L-W-00', quantity: 40000, threshold: 10000 },
-    { sku: '02-L-W-01', quantity: 0, threshold: 8216 }, // out of stock
+    { sku: '02-L-B-00', quantity: 241, threshold: 159, fragile: true },
+    { sku: '02-L-W-00', quantity: 40000, threshold: 10000, fragile: true },
+    { sku: '02-L-W-01', quantity: 0, threshold: 8216, fragile: true }, // out of stock
     { sku: '03-L-W-00', quantity: 5393, threshold: 2618 },
     { sku: '03-M-B-00', quantity: 50000, threshold: 10000 },
     { sku: '03-M-B-01', quantity: 62, threshold: 3340 }, // low on stock
@@ -73,7 +74,7 @@ async function main() {
   for (const item of stockItems) {
     await prisma.stock.upsert({
       where: { sku: item.sku },
-      update: { quantity: item.quantity, threshold: item.threshold },
+      update: { quantity: item.quantity, threshold: item.threshold, fragile: item.fragile ?? false },
       create: item,
     });
   }
