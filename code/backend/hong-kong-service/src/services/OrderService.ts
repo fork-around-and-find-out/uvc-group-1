@@ -1,6 +1,7 @@
 import { prisma } from '../lib/prisma.js';
 import { HttpError } from '../middleware/errorHandling.js';
 import { CreateOrderInput, OrderFilterQuery, PaginationQuery } from '../validation/schemas.js';
+import { statusUpdateService } from './StatusUpdateService.js';
 
 export class OrderService {
   // Get all orders, each with its status
@@ -48,10 +49,13 @@ export class OrderService {
       throw new HttpError(404, 'SKU not found');
     }
 
-    return prisma.order.create({
+    const order = await prisma.order.create({
       data: { ...input, requestedDate: new Date(input.requestedDate) },
       include: { status: true },
     });
+    // Not awaited, so Hong Kong answers straight away and the status is sent in the background
+    statusUpdateService.report(order.gfuOrderId, order.status.label);
+    return order;
   }
 
   // Change the status of an order
@@ -59,11 +63,14 @@ export class OrderService {
     await this.getById(id);
     await this.checkStatusExists(statusId);
 
-    return prisma.order.update({
+    const order = await prisma.order.update({
       where: { id: id },
       data: { statusId: statusId },
       include: { status: true },
     });
+    // Not awaited, so Hong Kong answers straight away and the status is sent in the background
+    statusUpdateService.report(order.gfuOrderId, order.status.label);
+    return order;
   }
 
   // Get all order statuses

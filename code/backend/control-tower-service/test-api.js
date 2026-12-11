@@ -10,7 +10,7 @@
  *
  * The checks leave the seeded data unchanged: PATCH requests send back the values a
  * record already has, and POST requests only send invalid bodies, which are rejected.
- * The one exception is a new purchase order, which isn't part of the seed.
+ * The one exception is a new purchase order and its status change, which aren't part of the seed.
  */
 
 import 'dotenv/config';
@@ -251,6 +251,18 @@ async function main() {
 
   const unknownResend = await post('/purchase-orders/999999/resend');
   check('Resending an unknown purchase order returns 404', unknownResend.status === 404, unknownResend);
+
+  // Hong Kong reports a status change of the purchase order we just made
+  const changedAt = '2026-12-10T13:20:00+01:00';
+  const purchaseOrderStatus = await post(`/purchase-orders/${purchaseOrder.body.data.id}/status`, { status: 'Preparing', changedAt });
+  check('Change purchase order status', purchaseOrderStatus.status === 200 && purchaseOrderStatus.body.data.status === 'Preparing'
+    && purchaseOrderStatus.body.data.statusChanges.length > 0, purchaseOrderStatus);
+
+  const wrongStatus = await post(`/purchase-orders/${purchaseOrder.body.data.id}/status`, { status: 'Shipped', changedAt });
+  check('Unknown purchase order status returns 400', wrongStatus.status === 400, wrongStatus);
+
+  const unknownPurchaseOrder = await post('/purchase-orders/999999/status', { status: 'Preparing', changedAt });
+  check('Status of an unknown purchase order returns 404', unknownPurchaseOrder.status === 404, unknownPurchaseOrder);
 
   console.log('Control tower service API checks passed.');
 }
