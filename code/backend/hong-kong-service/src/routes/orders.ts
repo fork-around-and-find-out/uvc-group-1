@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { orderService } from '../services/index.js';
 import { asyncHandler } from '../middleware/errorHandling.js';
 import { sendData } from '../lib/apiResponse.js';
-import { idSchema, paginationQuerySchema, orderFilterQuerySchema, createOrderInputSchema, updateOrderInputSchema, orderDelayInputSchema, orderExceptionInputSchema } from '../validation/schemas.js';
+import { idSchema, paginationQuerySchema, orderFilterQuerySchema, createOrderInputSchema, updateOrderInputSchema, orderExceptionInputSchema } from '../validation/schemas.js';
 
 export const ordersRouter = Router();
 
@@ -32,15 +32,7 @@ ordersRouter.post('/', asyncHandler(async (req, res) => {
 ordersRouter.post('/:id/status', asyncHandler(async (req, res) => {
   const id = idSchema('Order id').parse(req.params.id);
   const input = updateOrderInputSchema.parse(req.body);
-  const order = await orderService.changeStatus(id, input.statusId);
-  sendData(req, res, order);
-}));
-
-// POST /orders/:id/delay
-ordersRouter.post('/:id/delay', asyncHandler(async (req, res) => {
-  const id = idSchema('Order id').parse(req.params.id);
-  const input = orderDelayInputSchema.parse(req.body);
-  const order = await orderService.reportDelay(id, input.days);
+  const order = await orderService.changeStatus(id, input.statusId, input.delayDays);
   sendData(req, res, order);
 }));
 

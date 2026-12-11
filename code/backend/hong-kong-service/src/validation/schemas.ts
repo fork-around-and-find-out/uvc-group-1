@@ -28,14 +28,11 @@ export const createOrderInputSchema = z.object({
   statusId: z.number().int().min(1, "Selecting a status is mandatory"),
 });
 
-// The status is the only thing that can change on an order, POST /orders/:id/status
+// The status is the only thing that can change on an order, POST /orders/:id/status.
+// A delay is reported with the status change: delayDays is added to the delay already reported
 export const updateOrderInputSchema = z.object({
   statusId: z.number().int().min(1, "Selecting a status is mandatory"),
-});
-
-// Hong Kong reports a delay on an order, POST /orders/:id/delay
-export const orderDelayInputSchema = z.object({
-  days: z.number().int().min(1, "Delay must be at least 1 day"),
+  delayDays: z.number().int().min(1, "Delay must be at least 1 day").optional(),
 });
 
 const EXCEPTION_TYPES = ['Out of stock', 'Unable to fulfil', 'Incident'];
