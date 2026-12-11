@@ -1,4 +1,4 @@
-// US-031: sales trends per product on the dashboard
+// US-031: sales summary per product on the dashboard
 import { render } from 'svelte/server';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -8,56 +8,54 @@ vi.mock('$app/state', () => ({ page }));
 import SalesTrends from '#lib/components/SalesTrends.svelte';
 import {
 	SALES_TRENDS_URL,
+	formatAverage,
+	formatTotal,
 	loadSalesTrends,
-	monthLabel,
-	parsePeriod,
-	weekLabel,
 	type SalesTrendsResult
 } from '#lib/salesTrends.ts';
 import { loaded, trends } from './salesTrends.fixtures.ts';
 import Dashboard from './routes/+page.svelte';
 import { load } from './routes/+page.ts';
 
-const renderCard = (result: SalesTrendsResult, view = 'week') => render(SalesTrends, { props: { result, view } }).body;
+const renderCard = (result: SalesTrendsResult) => render(SalesTrends, { props: { result } }).body;
 const renderDashboard = (data: SalesTrendsResult) => render(Dashboard, { props: { data, params: {} } }).body;
 
-// The numbers in the table row of one product: one per week or month, then the total
+// The numbers in the table row of one product, as shown: total and average for each period
 const numbersOf = (html: string, sku: string) => {
 	const start = html.lastIndexOf('<tr', html.indexOf(sku));
 	const row = html.slice(start, html.indexOf('</tr>', start));
-	return [...row.matchAll(/<td class="num">(?:<strong>)?(\d+)/g)].map((match) => Number(match[1]));
+	return [...row.matchAll(/<td class="num[^"]*">(?:<strong>)?([\d.,]+)/g)].map((match) => match[1]);
 };
 
-// The column headers of the table
-const headersOf = (html: string) => [...html.matchAll(/<th class="num">([^<]+)<\/th>/g)].map((match) => match[1]);
+// The column headers of the table, in order
+const headersOf = (html: string) => [...html.matchAll(/<th[^>]*>([^<]+)<\/th>/g)].map((match) => match[1]);
 
 // A fetch that answers like the gateway does
 const fakeFetch = (status: number, body: unknown) =>
 	vi.fn(async () => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }));
 
-// The dashboard's load function only uses fetch and url from the load event
-const loadAt = async (path: string, fetch: typeof globalThis.fetch) =>
-	(await load({ fetch, url: new URL(path, 'http://localhost') } as unknown as Parameters<typeof load>[0])) as SalesTrendsResult;
+// The dashboard's load function only uses fetch from the load event
+const loadWith = async (fetch: typeof globalThis.fetch) =>
+	(await load({ fetch, url: new URL('http://localhost/') } as unknown as Parameters<typeof load>[0])) as SalesTrendsResult;
 
 describe('Statistics are calculated automatically from recent orders', () => {
-	it('loads the trends the webshop service calculated, through the gateway', async () => {
+	it('loads the summary the webshop service calculated, through the gateway', async () => {
 		const fetch = fakeFetch(200, { meta: {}, data: trends });
 
-		const result = await loadSalesTrends(fetch, '4w');
+		const result = await loadSalesTrends(fetch);
 
 		expect(SALES_TRENDS_URL).toMatch(/\/webshop\/reports\/sales-trends$/);
-		expect(fetch).toHaveBeenCalledWith(`${SALES_TRENDS_URL}?period=4w`);
+		expect(fetch).toHaveBeenCalledWith(SALES_TRENDS_URL);
 		expect(result).toEqual(loaded);
 	});
 
-	it('loads them when the dashboard opens, without any input', async () => {
-		const fetch = fakeFetch(200, { meta: {}, data: trends });
-		expect(await loadAt('/', fetch)).toEqual(loaded);
+	it('loads it when the dashboard opens, without any input', async () => {
+		expect(await loadWith(fakeFetch(200, { meta: {}, data: trends }))).toEqual(loaded);
 		expect(renderDashboard(loaded)).toContain('Sales trends');
 	});
 
 	it('shows an error instead of the table when the webshop service answers with an error', async () => {
-		const result = await loadSalesTrends(fakeFetch(502, { error: 'webshop-service is unavailable' }), '4w');
+		const result = await loadSalesTrends(fakeFetch(502, { error: 'webshop-service is unavailable' }));
 		expect(result.trends).toBeNull();
 		expect(result.error).toContain('502');
 
@@ -67,73 +65,57 @@ describe('Statistics are calculated automatically from recent orders', () => {
 	});
 
 	it('shows an error when the gateway cannot be reached at all', async () => {
-		const result = await loadSalesTrends(vi.fn(async () => Promise.reject(new TypeError('Failed to fetch'))), '3m');
-		expect(result).toEqual({ period: '3m', trends: null, error: 'The webshop service could not be reached.' });
+		const result = await loadSalesTrends(vi.fn(async () => Promise.reject(new TypeError('Failed to fetch'))));
+		expect(result).toEqual({ trends: null, error: 'The webshop service could not be reached.' });
 	});
 });
 
-describe('Units sold per product per week and per month', () => {
-	it('shows a column per week with the units sold, and the total', () => {
+describe('Total and average per product for the last 4 weeks, 3 months and 12 months', () => {
+	it('has one column group per period, each with a total and an average', () => {
+		expect(headersOf(renderCard(loaded))).toEqual([
+			'Product',
+			'Last 4 weeks',
+			'Last 3 months',
+			'Last 12 months',
+			'Total',
+			'Per week',
+			'Total',
+			'Per month',
+			'Total',
+			'Per month'
+		]);
+	});
+
+	it('shows one row per product: totals as whole numbers, averages with 1 decimal', () => {
 		const html = renderCard(loaded);
-		expect(headersOf(html)).toEqual(['16 Nov', '23 Nov', '30 Nov', '7 Dec', 'Total']);
-		expect(numbersOf(html, '02-L-W-01')).toEqual([3, 3, 0, 6, 12]);
-		expect(numbersOf(html, '03-M-B-01')).toEqual([5, 4, 2, 0, 11]);
+		expect(numbersOf(html, '02-L-W-01')).toEqual(['11', '2.8', '36', '12.0', '1,234', '102.8']);
+		expect(numbersOf(html, '03-M-B-01')).toEqual(['8', '2.0', '30', '10.0', '95', '7.9']);
 	});
 
-	it('shows a column per month when "Per month" is chosen', () => {
-		const html = renderCard(loaded, 'month');
-		expect(headersOf(html)).toEqual(['Nov 2026', 'Dec 2026', 'Total']);
-		expect(numbersOf(html, '02-L-W-01')).toEqual([6, 6, 12]);
-		expect(numbersOf(html, '03-M-B-01')).toEqual([9, 2, 11]);
+	it('shows 0 for a product that did not sell', () => {
+		expect(numbersOf(renderCard(loaded), '01-S-P-00')).toEqual(['0', '0.0', '0', '0.0', '0', '0.0']);
 	});
 
-	it('lists every product with its name, best sellers first, also products that did not sell', () => {
+	it('lists every product with its name, best sellers first', () => {
 		const html = renderCard(loaded);
 		expect(html).toContain('"Best Boss" mug');
 		expect(html.indexOf('02-L-W-01')).toBeLessThan(html.indexOf('03-M-B-01'));
-		expect(numbersOf(html, '01-S-P-00')).toEqual([0, 0, 0, 0, 0]);
+		expect(html.indexOf('03-M-B-01')).toBeLessThan(html.indexOf('01-S-P-00'));
 	});
 
-	it('has a choice between per week and per month', () => {
+	it('has no period picker or week/month switch anymore', () => {
 		const html = renderCard(loaded);
-		expect(html).toContain('Per week');
-		expect(html).toContain('Per month');
+		expect(html).not.toContain('?period=');
+		expect(html).not.toContain('chip');
 	});
 
-	it('formats weeks and months', () => {
-		expect(weekLabel('2026-12-07')).toBe('7 Dec');
-		expect(monthLabel('2027-01')).toBe('Jan 2027');
-	});
-});
-
-describe('Choosing the period shown', () => {
-	it('offers the last 4 weeks, the last 3 months and the last 12 months', () => {
-		const html = renderCard(loaded);
-		for (const [period, label] of [['4w', 'Last 4 weeks'], ['3m', 'Last 3 months'], ['12m', 'Last 12 months']]) {
-			expect(html).toMatch(new RegExp(`href="\\?period=${period}"[^>]*>\\s*${label}`));
-		}
+	it('says when there are no products yet', () => {
+		expect(renderCard({ trends: { ...trends, products: [] }, error: null })).toContain('No products yet.');
 	});
 
-	it('marks the period that is shown', () => {
-		const html = renderCard({ ...loaded, period: '3m' });
-		expect(html).toMatch(/class="chip active"[^>]*aria-current="page"[^>]*href="\?period=3m"/);
-		expect(html.match(/aria-current="page"/g)).toHaveLength(1);
-	});
-
-	it('loads the chosen period', async () => {
-		for (const period of ['4w', '3m', '12m'] as const) {
-			const fetch = fakeFetch(200, { meta: {}, data: { ...trends, period } });
-			const result = await loadAt(`/?period=${period}`, fetch);
-			expect(fetch).toHaveBeenCalledWith(`${SALES_TRENDS_URL}?period=${period}`);
-			expect(result.period).toBe(period);
-		}
-	});
-
-	it('shows the last 4 weeks when no period or an unknown one is chosen', async () => {
-		expect(parsePeriod(null)).toBe('4w');
-		expect(parsePeriod('1y')).toBe('4w');
-		const fetch = fakeFetch(200, { meta: {}, data: trends });
-		await loadAt('/?period=1y', fetch);
-		expect(fetch).toHaveBeenCalledWith(`${SALES_TRENDS_URL}?period=4w`);
+	it('formats totals and averages', () => {
+		expect(formatTotal(1234)).toBe('1,234');
+		expect(formatAverage(2.75)).toBe('2.8');
+		expect(formatAverage(3)).toBe('3.0');
 	});
 });

@@ -547,17 +547,24 @@ const tests = [
     fn: () => request('GET', `/order-reports/999999/${SEED.defect.damaged}`),
     check: isError('NOT_FOUND'),
   },
-  // US-031: sales trends per product
+  // US-031: sales summary per product for the last 4 weeks, 3 months and 12 months
   {
-    name: 'Sales trends show the last 4 weeks by default, for every product', expect: 200,
+    name: 'Sales trends give every product a total and average for the 3 periods', expect: 200,
     fn: () => request('GET', '/reports/sales-trends'),
     check: (res) => {
       const trends = dataOf(res);
-      return hasMeta(res) && trends?.period === '4w' && trends.weeks.length === 4 &&
-        trends.products.length >= 12 &&
-        trends.products.every((p) => p.perWeek.length === trends.weeks.length && p.perMonth.length === trends.months.length);
+      const isSummary = (s) => Number.isInteger(s?.total) && typeof s.average === 'number';
+      return hasMeta(res) && trends?.products.length >= 12 &&
+        trends.products.every((p) => isSummary(p.last4Weeks) && isSummary(p.last3Months) && isSummary(p.last12Months) &&
+          p.last4Weeks.total <= p.last3Months.total && p.last3Months.total <= p.last12Months.total);
     },
     save: (res, ctx) => { ctx.trendsBefore = dataOf(res).products.find((p) => p.sku === PRE_MADE_SKU); },
+  },
+  {
+    name: 'A product that never sold has 0 in every period', expect: 200,
+    fn: () => request('GET', '/reports/sales-trends'),
+    check: (res) => dataOf(res)?.products.some((p) =>
+      [p.last4Weeks, p.last3Months, p.last12Months].every((s) => s.total === 0 && s.average === 0)),
   },
   {
     name: 'Place an order for the sales trends', expect: 201,
@@ -569,41 +576,17 @@ const tests = [
     fn: (ctx) => request('POST', '/order-parts', { body: { orderId: ctx.trendOrder.id, sku: PRE_MADE_SKU, quantity: 3 } }),
   },
   {
-    name: 'The new order is counted automatically in this week and this month', expect: 200,
-    fn: () => request('GET', '/reports/sales-trends?period=4w'),
+    name: 'The new order is counted automatically in all 3 periods', expect: 200,
+    fn: () => request('GET', '/reports/sales-trends'),
     check: (res, ctx) => {
       const before = ctx.trendsBefore;
       const after = dataOf(res)?.products.find((p) => p.sku === PRE_MADE_SKU);
       return Boolean(before && after) &&
-        after.totalUnits === before.totalUnits + 3 &&
-        after.perWeek.at(-1) === before.perWeek.at(-1) + 3 &&
-        after.perMonth.at(-1) === before.perMonth.at(-1) + 3;
+        after.last4Weeks.total === before.last4Weeks.total + 3 &&
+        after.last3Months.total === before.last3Months.total + 3 &&
+        after.last12Months.total === before.last12Months.total + 3 &&
+        after.last4Weeks.average === Math.round((after.last4Weeks.total / 4) * 10) / 10;
     },
-    save: (res, ctx) => { ctx.units4w = dataOf(res).products.find((p) => p.sku === PRE_MADE_SKU).totalUnits; },
-  },
-  {
-    name: 'Sales trends for the last 3 months', expect: 200,
-    fn: () => request('GET', '/reports/sales-trends?period=3m'),
-    check: (res, ctx) => {
-      const trends = dataOf(res);
-      return trends?.period === '3m' && trends.months.length === 3 &&
-        trends.products.find((p) => p.sku === PRE_MADE_SKU).totalUnits >= ctx.units4w;
-    },
-    save: (res, ctx) => { ctx.units3m = dataOf(res).products.find((p) => p.sku === PRE_MADE_SKU).totalUnits; },
-  },
-  {
-    name: 'Sales trends for the last 12 months', expect: 200,
-    fn: () => request('GET', '/reports/sales-trends?period=12m'),
-    check: (res, ctx) => {
-      const trends = dataOf(res);
-      return trends?.period === '12m' && trends.months.length === 12 &&
-        trends.products.find((p) => p.sku === PRE_MADE_SKU).totalUnits >= ctx.units3m;
-    },
-  },
-  {
-    name: 'Sales trends for an unknown period', expect: 400,
-    fn: () => request('GET', '/reports/sales-trends?period=1y'),
-    check: isError('VALIDATION_ERROR'),
   },
 ];
 

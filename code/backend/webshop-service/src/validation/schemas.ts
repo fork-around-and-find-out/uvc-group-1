@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { SALES_PERIODS } from '../lib/salesTrends.js';
 
 // Path ids, e.g. idSchema('Order id').parse(req.params.id)
 export const idSchema = (name: string) => {
@@ -204,13 +203,6 @@ export const createProductInputSchema = z.object({
 
 // The SKU is the product's id, so it can't change
 export const updateProductInputSchema = createProductInputSchema.omit({ sku: true }).partial();
-
-// US-031: the period the sales trends cover; the last 4 weeks when none is given
-export const salesTrendsQuerySchema = z.object({
-  period: z.enum(SALES_PERIODS, {
-    errorMap: () => ({ message: `Period must be one of: ${SALES_PERIODS.join(', ')}` }),
-  }).default('4w'),
-});
 
 // export
 export type CreateCustomerInput = z.infer<typeof createCustomerInputSchema>;

@@ -165,10 +165,11 @@ th {
 td { padding: 14px 24px; border-top: 1px solid var(--border); vertical-align: middle; }
 .sub { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
 .empty { padding: 24px; color: var(--muted); text-align: center; }
-/* A wide table (e.g. 53 weeks of sales trends) scrolls sideways inside its card */
+/* The sales trends table scrolls sideways on a narrow screen; a line separates each period */
 .table-scroll { overflow-x: auto; }
 .trend-table th, .trend-table td { padding: 10px 12px; white-space: nowrap; }
 .trend-table th:first-child, .trend-table td:first-child { padding-left: 24px; }
+.trend-table .period-start { border-left: 1px solid var(--border); }
 .num { text-align: right; font-variant-numeric: tabular-nums; }
 
 /* Status pills: colour + text, never colour alone */

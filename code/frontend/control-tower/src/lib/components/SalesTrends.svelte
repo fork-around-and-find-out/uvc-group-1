@@ -1,62 +1,35 @@
 <script lang="ts">
 	import Card from './Card.svelte';
-	import FilterChips from './FilterChips.svelte';
-	import { formatDate } from '#lib/sampleData.ts';
-	import {
-		PERIODS,
-		VIEWS,
-		monthLabel,
-		weekLabel,
-		type ProductSales,
-		type SalesTrendsResult
-	} from '#lib/salesTrends.ts';
+	import { PERIODS, formatAverage, formatTotal, type SalesTrendsResult } from '#lib/salesTrends.ts';
 
-	// US-031: units sold per product per week or per month, for the chosen period.
-	// Choosing a period opens ?period=..., which loads the trends for it again.
-	let { result, view = $bindable('week') }: { result: SalesTrendsResult; view?: string } = $props();
+	// US-031: per product the units sold in the last 4 weeks, 3 months and 12 months, with the average per week or month
+	let { result }: { result: SalesTrendsResult } = $props();
 
 	let trends = $derived(result.trends);
-	let columns = $derived(
-		!trends ? [] : view === 'month' ? trends.months.map(monthLabel) : trends.weeks.map(weekLabel)
-	);
-	const unitsOf = (product: ProductSales) => (view === 'month' ? product.perMonth : product.perWeek);
 </script>
 
-<Card
-	title="Sales trends"
-	meta="Units sold per product"
-	footer={trends ? `Since ${formatDate(trends.from)} · calculated from the webshop orders` : undefined}
->
-	<div class="card-body">
-		<nav class="chips" aria-label="Period">
-			{#each PERIODS as option (option.value)}
-				<a
-					class="chip"
-					class:active={option.value === result.period}
-					aria-current={option.value === result.period ? 'page' : undefined}
-					href="?period={option.value}"
-				>
-					{option.label}
-				</a>
-			{/each}
-		</nav>
-		<FilterChips options={VIEWS} bind:value={view} />
-
-		{#if result.error}
+<Card title="Sales trends" meta="Units sold per product" footer={trends ? 'Counted back from today · calculated from the webshop orders' : undefined}>
+	{#if result.error}
+		<div class="card-body">
 			<p class="sub" role="alert">Could not load the sales trends. {result.error}</p>
-		{/if}
-	</div>
+		</div>
+	{/if}
 
 	{#if trends}
 		<div class="table-scroll">
 			<table class="trend-table">
 				<thead>
 					<tr>
-						<th>Product</th>
-						{#each columns as column, i (i)}
-							<th class="num">{column}</th>
+						<th rowspan="2">Product</th>
+						{#each PERIODS as period (period.key)}
+							<th class="num period-start" colspan="2" scope="colgroup">{period.label}</th>
 						{/each}
-						<th class="num">Total</th>
+					</tr>
+					<tr>
+						{#each PERIODS as period (period.key)}
+							<th class="num period-start">Total</th>
+							<th class="num">{period.per}</th>
+						{/each}
 					</tr>
 				</thead>
 				<tbody>
@@ -66,13 +39,13 @@
 								{product.title}
 								<span class="sub">{product.sku}</span>
 							</td>
-							{#each unitsOf(product) as units, i (i)}
-								<td class="num">{units}</td>
+							{#each PERIODS as period (period.key)}
+								<td class="num period-start"><strong>{formatTotal(product[period.key].total)}</strong></td>
+								<td class="num">{formatAverage(product[period.key].average)}</td>
 							{/each}
-							<td class="num"><strong>{product.totalUnits}</strong></td>
 						</tr>
 					{:else}
-						<tr><td class="empty" colspan={columns.length + 2}>No products yet.</td></tr>
+						<tr><td class="empty" colspan={1 + PERIODS.length * 2}>No products yet.</td></tr>
 					{/each}
 				</tbody>
 			</table>

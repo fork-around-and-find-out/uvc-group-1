@@ -1,11 +1,7 @@
-// US-031 (#164): units sold per product per week and per month, calculated from the orders (FR9).
-// Days, weeks and months are in UTC; a week starts on Monday.
+// US-031 (#164): a short sales summary per product, calculated from the orders (FR9).
+// Every period is counted back from now: the last 4 weeks (28 days), the last 3 months and the last 12 months.
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-
-// last 4 weeks, last 3 months, last 12 months
-export const SALES_PERIODS = ['4w', '3m', '12m'] as const;
-export type SalesPeriod = (typeof SALES_PERIODS)[number];
 
 // One product line of an order, with the time the order was placed
 export interface SoldPart {
@@ -19,92 +15,79 @@ export interface ProductInfo {
   title: string;
 }
 
+// The units sold in one period, and the average per week or per month (rounded to 1 decimal)
+export interface PeriodSales {
+  total: number;
+  average: number;
+}
+
 export interface ProductSales extends ProductInfo {
-  totalUnits: number;
-  // Units sold in each week of `weeks` and each month of `months`, in the same order
-  perWeek: number[];
-  perMonth: number[];
+  last4Weeks: PeriodSales;
+  last3Months: PeriodSales;
+  last12Months: PeriodSales;
 }
 
 export interface SalesTrends {
-  period: SalesPeriod;
-  // First day counted, and the time the statistics were calculated
-  from: string;
+  // When the summary was calculated, and the first moment each period counts
   to: string;
-  // The Monday each week starts on, e.g. "2026-11-16"
-  weeks: string[];
-  // e.g. "2026-11"
-  months: string[];
-  // Every product, best sellers first
+  from: { last4Weeks: string; last3Months: string; last12Months: string };
+  // Every product, best sellers of the last 4 weeks first
   products: ProductSales[];
 }
 
-const startOfDay = (date: Date) => new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
-
-export const startOfWeek = (date: Date) => {
-  const day = startOfDay(date);
-  const daysSinceMonday = (day.getUTCDay() + 6) % 7;
-  return new Date(day.getTime() - daysSinceMonday * DAY_MS);
-};
-
-const startOfMonth = (date: Date, monthsBack = 0) =>
-  new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() - monthsBack, 1));
-
-const dayKey = (date: Date) => date.toISOString().slice(0, 10);
-const monthKey = (date: Date) => date.toISOString().slice(0, 7);
-
-// 4w: this week and the 3 before it. 3m and 12m: this month and the 2 or 11 before it.
-export function periodStart(period: SalesPeriod, now: Date) {
-  switch (period) {
-    case '4w':
-      return new Date(startOfWeek(now).getTime() - 3 * 7 * DAY_MS);
-    case '3m':
-      return startOfMonth(now, 2);
-    case '12m':
-      return startOfMonth(now, 11);
-  }
+// The same moment the given number of months earlier, e.g. 15 March → 15 December.
+// On a day the earlier month doesn't have (31 May → 31 February), it is the last day of that month.
+export function monthsBefore(date: Date, months: number) {
+  const result = new Date(date);
+  result.setUTCDate(1);
+  result.setUTCMonth(result.getUTCMonth() - months);
+  const daysInMonth = new Date(Date.UTC(result.getUTCFullYear(), result.getUTCMonth() + 1, 0)).getUTCDate();
+  result.setUTCDate(Math.min(date.getUTCDate(), daysInMonth));
+  return result;
 }
 
-export function calculateSalesTrends(
-  period: SalesPeriod,
-  products: ProductInfo[],
-  parts: SoldPart[],
-  now: Date = new Date(),
-): SalesTrends {
-  const from = periodStart(period, now);
+const round1 = (value: number) => Math.round(value * 10) / 10;
 
-  const weeks: string[] = [];
-  for (let week = startOfWeek(from); week <= now; week = new Date(week.getTime() + 7 * DAY_MS)) {
-    weeks.push(dayKey(week));
-  }
-  const months: string[] = [];
-  for (let month = startOfMonth(from); month <= now; month = new Date(Date.UTC(month.getUTCFullYear(), month.getUTCMonth() + 1, 1))) {
-    months.push(monthKey(month));
-  }
+export function calculateSalesTrends(products: ProductInfo[], parts: SoldPart[], now: Date = new Date()): SalesTrends {
+  const periods = {
+    last4Weeks: { from: new Date(now.getTime() - 28 * DAY_MS), units: 4 },
+    last3Months: { from: monthsBefore(now, 3), units: 3 },
+    last12Months: { from: monthsBefore(now, 12), units: 12 },
+  };
+  type PeriodName = keyof typeof periods;
+  const names = Object.keys(periods) as PeriodName[];
 
-  const rows = new Map<string, ProductSales>(
-    products.map(({ sku, title }) => [
-      sku,
-      { sku, title, totalUnits: 0, perWeek: weeks.map(() => 0), perMonth: months.map(() => 0) },
-    ]),
-  );
-
+  // Units sold per product per period; a product that didn't sell stays at 0
+  const totals = new Map(products.map(({ sku }) => [sku, { last4Weeks: 0, last3Months: 0, last12Months: 0 }]));
   for (const { sku, quantity, orderedAt } of parts) {
-    // Only orders inside the period count
-    if (orderedAt < from || orderedAt > now) continue;
-    const row = rows.get(sku);
-    if (!row) continue;
-    row.totalUnits += quantity;
-    row.perWeek[weeks.indexOf(dayKey(startOfWeek(orderedAt)))] += quantity;
-    row.perMonth[months.indexOf(monthKey(orderedAt))] += quantity;
+    const productTotals = totals.get(sku);
+    if (!productTotals || orderedAt > now) continue;
+    for (const name of names) {
+      if (orderedAt >= periods[name].from) productTotals[name] += quantity;
+    }
   }
+
+  const summary = (total: number, name: PeriodName): PeriodSales => ({ total, average: round1(total / periods[name].units) });
 
   return {
-    period,
-    from: dayKey(from),
     to: now.toISOString(),
-    weeks,
-    months,
-    products: [...rows.values()].sort((a, b) => b.totalUnits - a.totalUnits || a.sku.localeCompare(b.sku)),
+    from: {
+      last4Weeks: periods.last4Weeks.from.toISOString(),
+      last3Months: periods.last3Months.from.toISOString(),
+      last12Months: periods.last12Months.from.toISOString(),
+    },
+    products: products
+      .map(({ sku, title }) => {
+        const t = totals.get(sku)!;
+        return {
+          sku,
+          title,
+          last4Weeks: summary(t.last4Weeks, 'last4Weeks'),
+          last3Months: summary(t.last3Months, 'last3Months'),
+          last12Months: summary(t.last12Months, 'last12Months'),
+        };
+      })
+      .sort((a, b) =>
+        b.last4Weeks.total - a.last4Weeks.total || b.last12Months.total - a.last12Months.total || a.sku.localeCompare(b.sku)),
   };
 }
