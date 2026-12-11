@@ -35,3 +35,9 @@ ordersRouter.post('/:id/status', asyncHandler(async (req, res) => {
   const { statusId } = changeOrderStatusInputSchema.parse(req.body);
   sendData(req, res, await orderService.changeOrderStatus(id, statusId));
 }));
+
+// The status history of one order, with each change's time in CET
+ordersRouter.get('/:id/status-changes', asyncHandler(async (req, res) => {
+  const id = idSchema('Order id').parse(req.params.id);
+  sendData(req, res, await orderService.getStatusChanges(id));
+}));

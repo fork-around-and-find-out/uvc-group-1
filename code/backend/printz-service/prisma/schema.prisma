@@ -12,7 +12,8 @@ datasource db {
 
 model PrintzStatus {
   id          Int           @id @default(autoincrement())
-  label       String
+  // Other services find a status by its label (DHL hands orders over by setting them to 'Received')
+  label       String        @unique
   description String
   delay       Int
   orders      PrintzOrder[]
@@ -21,12 +22,26 @@ model PrintzStatus {
 }
 
 model PrintzOrder {
-  id         Int          @id @default(autoincrement())
+  id            Int                  @id @default(autoincrement())
   // Order id in the webshop service: a reference across services, not a database relation
-  gfuOrderId Int          @map("gfu_order_id")
-  sku        String
-  statusId   Int          @map("status")
-  status     PrintzStatus @relation(fields: [statusId], references: [id])
+  gfuOrderId    Int                  @map("gfu_order_id")
+  sku           String
+  statusId      Int                  @map("status")
+  status        PrintzStatus         @relation(fields: [statusId], references: [id])
+  statusChanges PrintzStatusChange[]
 
   @@map("printz_order")
+}
+
+// The history of an order's status. The labels are copied, so the history stays readable when a status changes.
+model PrintzStatusChange {
+  id         Int         @id @default(autoincrement())
+  orderId    Int         @map("order_id")
+  order      PrintzOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  lastStatus String      @map("previous_status")
+  newStatus  String      @map("new_status")
+  // Stored in UTC like every DateTime; the API shows it in CET (Europe/Amsterdam)
+  changedAt  DateTime    @default(now()) @map("changed_at")
+
+  @@map("printz_status_change")
 }

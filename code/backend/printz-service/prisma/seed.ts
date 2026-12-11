@@ -10,19 +10,20 @@ const prisma = new PrismaClient({ adapter });
 async function main() {
   console.log('Starting database seed...');
 
-  // Orders reference statuses, so they are removed first
+  // Children before parents: status changes reference orders, orders reference statuses
+  await prisma.printzStatusChange.deleteMany();
   await prisma.printzOrder.deleteMany();
   await prisma.printzStatus.deleteMany();
 
-  // Fixed ids so the orders below (and other services) can rely on them
+  // The only four production statuses (US-029), with fixed ids in the order an order goes through them.
+  // 'Received' is the status the user story calls Pending: DHL sets a delivered order to it by this label.
+  // 'Ready for Pickup' is the last one: PRINTZ then books DHL to bring the order to the customer.
   await prisma.printzStatus.createMany({
     data: [
-      { id: 1, label: 'Received', description: 'The print order has been received', delay: 0 },
-      { id: 2, label: 'Printing', description: 'The order is being printed', delay: 0 },
-      { id: 3, label: 'Quality check', description: 'The print is being checked for defects', delay: 0 },
-      { id: 4, label: 'Delayed', description: 'The order is delayed', delay: 2 },
-      { id: 5, label: 'Ready for pickup', description: 'The print is ready to be picked up', delay: 0 },
-      { id: 6, label: 'Picked up', description: 'The print has been picked up', delay: 0 },
+      { id: 1, label: 'Received', description: 'The order is waiting to be produced', delay: 0 },
+      { id: 2, label: 'In Production', description: 'The order is being printed', delay: 0 },
+      { id: 3, label: 'Delayed', description: 'The order is delayed', delay: 2 },
+      { id: 4, label: 'Ready for Pickup', description: 'The order is ready to be picked up by DHL', delay: 0 },
     ],
   });
 
@@ -30,17 +31,17 @@ async function main() {
   // haven't reached PRINTZ yet start at 'Delayed', so DHL delivering them visibly moves them to 'Received'.
   await prisma.printzOrder.createMany({
     data: [
-      // Control Tower: PICKING at the warehouse; DHL still has to bring it to PRINTZ
-      { gfuOrderId: 1, sku: '02-L-W-00', statusId: 4 },
-      // Control Tower: IN_TRANSIT with DHL to the customer, so PRINTZ is done with it
-      { gfuOrderId: 2, sku: '03-M-B-00', statusId: 6 },
-      // Control Tower: IN_PRODUCTION in Hong Kong; it comes to PRINTZ after the warehouse
-      { gfuOrderId: 3, sku: '01-S-P-00', statusId: 4 },
+      // Control Tower: PICKING at the warehouse; DHL still has to bring it to PRINTZ (Delayed)
+      { gfuOrderId: 1, sku: '02-L-W-00', statusId: 3 },
+      // Control Tower: IN_TRANSIT with DHL to the customer, so PRINTZ is done with it (Ready for Pickup)
+      { gfuOrderId: 2, sku: '03-M-B-00', statusId: 4 },
+      // Control Tower: IN_PRODUCTION in Hong Kong; it comes to PRINTZ after the warehouse (Delayed)
+      { gfuOrderId: 3, sku: '01-S-P-00', statusId: 3 },
     ],
   });
 
   console.log('Database seeded successfully.');
-  console.log('Created 6 statuses and 3 orders.');
+  console.log('Created 4 statuses and 3 orders.');
 }
 
 main()
