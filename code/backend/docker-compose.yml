@@ -99,6 +99,8 @@ services:
       PORT: 4002
       # Every status change of a purchase order is sent to the Control Tower
       CONTROL_TOWER_SERVICE_URL: http://control-tower-service:4000
+      # On Ready for pickup Hong Kong creates a normal DHL order
+      DHL_SERVICE_URL: http://dhl-service:4004
       # Creates/resets the sample statuses, orders and stock on every start; other rows are kept
       SEED_DATABASE: "true"
     volumes:

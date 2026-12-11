@@ -4,6 +4,9 @@ import { HttpError } from '../middleware/errorHandling.js';
 import { CreateOrderInput, OrderExceptionInput, OrderFilterQuery, PaginationQuery } from '../validation/schemas.js';
 import { statusUpdateService } from './StatusUpdateService.js';
 
+// The last status of a Hong Kong order; only then does DHL get the order
+const LAST_STATUS = 'Ready for pickup';
+
 export class OrderService {
   // Get all orders, each with its status
   async getAll(pagination: PaginationQuery, filter: OrderFilterQuery = {}) {
@@ -56,7 +59,7 @@ export class OrderService {
       include: { status: true },
     });
     // Not awaited, so Hong Kong answers straight away and the status is sent in the background
-    statusUpdateService.report(order.gfuOrderId, order.status.label, order.expectedArrival);
+    statusUpdateService.report(order.gfuOrderId, order.status.label, order.status.delay, order.expectedArrival);
     return order;
   }
 
@@ -76,8 +79,12 @@ export class OrderService {
       },
       include: { status: true },
     });
-    // Not awaited, so Hong Kong answers straight away and the status is sent in the background
-    statusUpdateService.report(order.gfuOrderId, order.status.label, order.expectedArrival);
+    // Not awaited, so Hong Kong answers straight away and the status and its delay are sent in the background
+    statusUpdateService.report(order.gfuOrderId, order.status.label, delayDays, order.expectedArrival);
+    // Only when the order moves into the last status, so choosing it twice doesn't create two DHL orders
+    if (order.status.label === LAST_STATUS && existingOrder.status.label !== LAST_STATUS) {
+      statusUpdateService.passToDhl(order.gfuOrderId);
+    }
     return order;
   }
 

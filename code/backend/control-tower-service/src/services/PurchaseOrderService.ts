@@ -37,9 +37,20 @@ export class PurchaseOrderService {
   // Hong Kong reports every status change
   async changeStatus(id: number, input: PurchaseOrderStatusInput) {
     await this.getById(id);
+    // The author must be an organization the Control Tower knows, e.g. 'Hong Kong'
+    const organization = await prisma.organization.findUnique({ where: { name: input.author } });
+    if (!organization) {
+      throw new HttpError(404, 'Organization not found');
+    }
     // Save the change in the history...
     await prisma.purchaseOrderStatusChange.create({
-      data: { purchaseOrderId: id, status: input.status, changedAt: input.changedAt },
+      data: {
+        purchaseOrderId: id,
+        status: input.status,
+        changedAt: input.changedAt,
+        author: input.author,
+        delayDays: input.delayDays,
+      },
     });
     // ...and keep the latest status and expected arrival on the purchase order
     await prisma.purchaseOrder.update({
