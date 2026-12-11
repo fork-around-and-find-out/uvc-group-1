@@ -3,8 +3,8 @@ import type { Order } from '#lib/warehouse.ts';
 
 export interface OrdersData {
 	orders: Order[];
-	// The statuses in the order an order goes through them, one filter chip each
-	statuses: string[];
+	// The statuses in the order an order goes through them: one filter chip each, and the options to change a status
+	statuses: { id: number; label: string }[];
 	loadedAt: Date;
 	// The warehouse-service couldn't be reached: the page opens empty and says so
 	loadFailed: boolean;
@@ -25,13 +25,14 @@ export async function load({ fetch }): Promise<OrdersData> {
 				sku: part.sku,
 				product: names?.[part.sku] ?? null,
 				quantity: part.quantity,
+				statusId: row.status.id,
 				status: row.status.label,
 				delayDays: row.status.delay
 			}))
 		);
 		return {
 			orders,
-			statuses: statuses.map((status) => status.label),
+			statuses: statuses.map((status) => ({ id: status.id, label: status.label })),
 			loadedAt: new Date(),
 			loadFailed: false,
 			productsMissing: names === null

@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const page = vi.hoisted(() => ({ url: new URL('http://localhost/') }));
 vi.mock('$app/state', () => ({ page }));
 
-import { API_URL, type ControlTowerData, type WebshopData } from '#lib/api.ts';
+import { API_URL, type ApiDhlShipment, type ControlTowerData, type WebshopData } from '#lib/api.ts';
 import { controlTower, loadControlTower, resolveTask, showData } from '#lib/controlTower.svelte.ts';
 import { formatParcel } from '#lib/sampleData.ts';
 import Layout from './routes/+layout.svelte';
@@ -85,8 +85,17 @@ const controlTowerAnswers = {
 	'/control-tower/status-changes': { data: backendData.statusChanges }
 };
 
+// What the dhl-service sends: a shipment on each route; order 99 is not in the Control Tower
+const dhlShipments: ApiDhlShipment[] = [
+	{ id: 1, gfuOrderId: 2, route: 'PRINTZ - customer', orderStatus: { id: 3, label: 'shipped' } },
+	{ id: 2, gfuOrderId: 3, route: 'Hong Kong - warehouse', orderStatus: { id: 2, label: 'processing' } },
+	{ id: 3, gfuOrderId: 99, route: 'warehouse - PRINTZ', orderStatus: { id: 1, label: 'received' } }
+];
+
 // Every test starts with the data from the backend, so a resolved task comes back
-beforeEach(() => showData(structuredClone(backendData), structuredClone(webshopData), NOW));
+beforeEach(() =>
+	showData(structuredClone(backendData), structuredClone(webshopData), structuredClone(dhlShipments), NOW)
+);
 
 // Opens a page at the given URL and returns its HTML
 function renderAt(path: string, pageComponent: Component) {
@@ -105,7 +114,7 @@ const pages: [string, Component, string[]][] = [
 	['/stock/inbound', Inbound, ['Purchase orders on the way', 'PO-101', 'HKN-58209']],
 	['/organisations/hong-kong', HongKong, ['Inbound shipments', 'PO-102', 'Problems', 'Hong Kong operations']],
 	['/organisations/printz', Printz, ['Production orders', 'PRZ-001847', 'Printer fault']],
-	['/organisations/dhl', Dhl, ['Active shipments', 'DHL-INT-880', 'DHL Netherlands']]
+	['/organisations/dhl', Dhl, ['Shipments', 'Hong Kong → Warehouse', 'Expected delivery', 'International']]
 ];
 
 describe('Control Tower pages', () => {
@@ -162,10 +171,29 @@ describe('Control Tower pages', () => {
 		expect(html.indexOf('B2B')).toBeLessThan(html.indexOf('B2C'));
 	});
 
+	it("shows the status of each task's order", () => {
+		expect(controlTower.tasks.find((task) => task.orderId === 2)?.status).toBe('In transit');
+		const html = renderAt('/tasks', Tasks);
+		expect(html).toContain('<th>Status</th>');
+		expect(html).toContain('In transit');
+	});
+
 	it("shows an organisation's tasks in its Problems box", () => {
 		const html = renderAt('/organisations/printz', Printz);
 		expect(html).toContain('Print custom design on items');
 		expect(html).not.toContain('Deliver to customer address');
+	});
+
+	it('lists the DHL shipments on all three routes with their order, status, delivery date and international flag', () => {
+		expect(controlTower.shipments).toEqual([
+			{ id: 2, orderId: 3, route: 'Hong Kong → Warehouse', status: 'Processing', expectedDelivery: '2026-12-19T12:00:00.000Z', international: true },
+			{ id: 3, orderId: 99, route: 'Warehouse → PRINTZ', status: 'Received', expectedDelivery: null, international: false },
+			{ id: 1, orderId: 2, route: 'PRINTZ → Customer', status: 'Shipped', expectedDelivery: '2026-12-07T12:00:00.000Z', international: false }
+		]);
+		const html = renderAt('/organisations/dhl', Dhl);
+		for (const text of ['#3', '#99', '#2', 'Warehouse → PRINTZ', 'PRINTZ → Customer', 'Shipped', '19 Dec 2026', 'Not known', 'Yes', 'No']) {
+			expect(html).toContain(text);
+		}
 	});
 
 	it('counts open, late and delivered orders on the Dashboard', () => {
@@ -181,11 +209,15 @@ describe('Backend', () => {
 			...controlTowerAnswers,
 			'/control-tower/tasks': { data: backendData.tasks.slice(0, 1) },
 			'/webshop/customers': { data: webshopData.customers },
-			'/webshop/orders': { data: webshopData.orders }
+			'/webshop/orders': { data: webshopData.orders },
+			'/dhl/orders': { data: dhlShipments }
 		});
 		await loadControlTower(fetchFn);
 		expect(fetchFn).toHaveBeenCalledWith(`${API_URL}/control-tower/orders`);
 		expect(fetchFn).toHaveBeenCalledWith(`${API_URL}/webshop/orders`);
+		expect(fetchFn).toHaveBeenCalledWith(`${API_URL}/dhl/orders`);
+		expect(controlTower.shipments).toHaveLength(3);
+		expect(controlTower.shipmentsFailed).toBe(false);
 		expect(controlTower.status).toBe('ready');
 		expect(controlTower.error).toBeNull();
 		expect(controlTower.orders).toHaveLength(5);
@@ -202,6 +234,15 @@ describe('Backend', () => {
 		expect(controlTower.orders.every((order) => order.customer === null && order.items.length === 0)).toBe(true);
 		expect(controlTower.error).toContain('webshop could not be reached');
 		expect(renderAt('/orders', Orders)).toContain('Customer #3');
+	});
+
+	it('still shows the other pages, and says so on the DHL page, when DHL can not be reached', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		await loadControlTower(fakeGateway({ ...controlTowerAnswers, '/dhl/orders': { status: 502 } }));
+		expect(controlTower.status).toBe('ready');
+		expect(controlTower.orders).toHaveLength(5);
+		expect(controlTower.shipments).toHaveLength(0);
+		expect(renderAt('/organisations/dhl', Dhl)).toContain('DHL could not be reached');
 	});
 
 	it('still opens the pages, empty, and says so when the backend can not be reached', async () => {
@@ -235,10 +276,7 @@ describe('Backend', () => {
 });
 
 describe('Review feedback', () => {
-	it('shows DHL parcels with their dimensions instead of a box size', () => {
-		const html = renderAt('/organisations/dhl', Dhl);
-		expect(html).toContain('60 × 40 × 40 cm · 24 kg');
-		expect(html).not.toContain('Box');
+	it('shows parcels with their dimensions instead of a box size', () => {
 		expect(renderAt('/stock/inbound', Inbound)).toContain('Dimensions');
 		expect(formatParcel({ heightMm: 150, widthMm: 150, depthMm: 150, weightGrams: 450 })).toBe('15 × 15 × 15 cm · 0.45 kg');
 	});

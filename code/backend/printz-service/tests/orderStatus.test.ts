@@ -1,0 +1,210 @@
+import { afterAll, beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { prisma } from '../src/lib/prisma.js';
+import { toCet } from '../src/lib/cet.js';
+import { OrderService } from '../src/services/OrderService.js';
+import { HttpError } from '../src/middleware/errorHandling.js';
+import { changeOrderStatusInputSchema } from '../src/validation/schemas.js';
+import { CONTROL_TOWER_SERVICE_URL, DHL_SERVICE_URL } from './testEnv.js';
+
+// The four statuses of the seed
+const RECEIVED = 1;
+const IN_PRODUCTION = 2;
+const DELAYED = 3;
+const READY_FOR_PICKUP = 4;
+
+interface FetchCall {
+  url: string;
+  body: Record<string, unknown>;
+}
+
+const json = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+
+// Fakes the Control Tower and DHL; every request PRINTZ makes is recorded in `calls`
+let calls: FetchCall[];
+const mockServices = (answer: (url: string) => Response | Promise<Response> = () => json(201, { data: { id: 1 } })) => {
+  calls = [];
+  jest.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    const url = String(input);
+    calls.push({ url, body: JSON.parse(String(init?.body)) });
+    return answer(url);
+  });
+};
+
+const controlTowerCalls = () => calls.filter((c) => c.url === `${CONTROL_TOWER_SERVICE_URL}/status-changes`);
+const dhlCalls = () => calls.filter((c) => c.url === `${DHL_SERVICE_URL}/orders`);
+
+const orderService = new OrderService();
+const createOrder = (gfuOrderId: number, statusId = RECEIVED) =>
+  prisma.printzOrder.create({ data: { gfuOrderId, sku: '02-L-W-00', statusId } });
+
+beforeEach(async () => {
+  await prisma.printzStatusChange.deleteMany();
+  await prisma.printzOrder.deleteMany();
+  await prisma.printzStatus.deleteMany();
+
+  await prisma.printzStatus.createMany({
+    data: [
+      { id: RECEIVED, label: 'Received', description: 'Waiting to be produced', delay: 0 },
+      { id: IN_PRODUCTION, label: 'In Production', description: 'Being printed', delay: 0 },
+      { id: DELAYED, label: 'Delayed', description: 'Delayed', delay: 2 },
+      { id: READY_FOR_PICKUP, label: 'Ready for Pickup', description: 'Ready for DHL', delay: 0 },
+    ],
+  });
+
+  // The service logs when another service fails; keep the test output clean
+  jest.spyOn(console, 'error').mockImplementation(() => {});
+  mockServices();
+});
+
+afterAll(async () => {
+  jest.restoreAllMocks();
+  await prisma.$disconnect();
+});
+
+describe('choosing a production status', () => {
+  it('changes the order to the chosen status', async () => {
+    const order = await createOrder(1);
+
+    const updated = await orderService.changeOrderStatus(order.id, IN_PRODUCTION);
+
+    expect(updated.status.label).toBe('In Production');
+  });
+
+  it('rejects a status that is not one of the four', async () => {
+    const order = await createOrder(1);
+
+    await expect(orderService.changeOrderStatus(order.id, 99)).rejects.toEqual(new HttpError(404, 'Status not found'));
+    expect(calls).toHaveLength(0);
+  });
+
+  it('rejects choosing the status the order already has', async () => {
+    const order = await createOrder(1, IN_PRODUCTION);
+
+    await expect(orderService.changeOrderStatus(order.id, IN_PRODUCTION)).rejects.toMatchObject({ status: 409 });
+    expect(await prisma.printzStatusChange.count()).toBe(0);
+  });
+
+  it('accepts exactly one status id', () => {
+    expect(changeOrderStatusInputSchema.safeParse({ statusId: IN_PRODUCTION }).success).toBe(true);
+    expect(changeOrderStatusInputSchema.safeParse({}).success).toBe(false);
+    expect(changeOrderStatusInputSchema.safeParse({ statusId: [1, 2] }).success).toBe(false);
+    expect(changeOrderStatusInputSchema.safeParse({ statusId: 'In Production' }).success).toBe(false);
+  });
+});
+
+describe('storing the status change', () => {
+  it('stores every change with the previous and the new status', async () => {
+    const order = await createOrder(1);
+
+    await orderService.changeOrderStatus(order.id, IN_PRODUCTION);
+    await orderService.changeOrderStatus(order.id, DELAYED);
+
+    const changes = await orderService.getStatusChanges(order.id);
+    expect(changes.map((c) => [c.lastStatus, c.newStatus])).toEqual([
+      ['Received', 'In Production'],
+      ['In Production', 'Delayed'],
+    ]);
+  });
+
+  it('gives the time of each change in CET', async () => {
+    const order = await createOrder(1);
+    const before = Date.now();
+
+    await orderService.changeOrderStatus(order.id, IN_PRODUCTION);
+
+    const [change] = await orderService.getStatusChanges(order.id);
+    expect(change.changedAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+0[12]:00$/);
+    // The same moment, only written in CET (SQLite keeps milliseconds, the CET string does not)
+    expect(new Date(change.changedAt).getTime()).toBeGreaterThanOrEqual(Math.floor(before / 1000) * 1000);
+    expect(new Date(change.changedAt).getTime()).toBeLessThanOrEqual(Date.now());
+  });
+
+  it('writes winter times as CET and summer times as CEST', () => {
+    expect(toCet(new Date('2026-12-10T14:03:00Z'))).toBe('2026-12-10T15:03:00+01:00');
+    expect(toCet(new Date('2026-07-01T10:00:00Z'))).toBe('2026-07-01T12:00:00+02:00');
+  });
+
+  it('gives a 404 for the history of an unknown order', async () => {
+    await expect(orderService.getStatusChanges(99999)).rejects.toEqual(new HttpError(404, 'Order not found'));
+  });
+});
+
+describe('sending the status change to the Control Tower', () => {
+  it('sends every change with PRINTZ as the author and the GFU order id', async () => {
+    const order = await createOrder(7);
+
+    await orderService.changeOrderStatus(order.id, IN_PRODUCTION);
+
+    expect(controlTowerCalls().map((c) => c.body)).toEqual([
+      { orderId: 7, author: 'PRINTZ', lastStatus: 'Received', newStatus: 'In Production' },
+    ]);
+  });
+
+  it('sends the delay of the status along', async () => {
+    const order = await createOrder(7, IN_PRODUCTION);
+
+    await orderService.changeOrderStatus(order.id, DELAYED);
+
+    expect(controlTowerCalls()[0].body).toMatchObject({ newStatus: 'Delayed', delayDays: 2 });
+  });
+
+  it('still saves the change when the Control Tower rejects it', async () => {
+    mockServices(() => json(404, { error: { message: 'Order not found' } }));
+    const order = await createOrder(7);
+
+    const updated = await orderService.changeOrderStatus(order.id, IN_PRODUCTION);
+
+    expect(updated.status.label).toBe('In Production');
+    expect(await prisma.printzStatusChange.count()).toBe(1);
+  });
+
+  it('still saves the change when the Control Tower cannot be reached', async () => {
+    mockServices(() => Promise.reject(new TypeError('fetch failed')));
+    const order = await createOrder(7);
+
+    await orderService.changeOrderStatus(order.id, IN_PRODUCTION);
+
+    expect(await prisma.printzStatusChange.count()).toBe(1);
+  });
+});
+
+describe('booking DHL', () => {
+  it('books DHL to the customer once the order is ready for pickup', async () => {
+    const order = await createOrder(7, IN_PRODUCTION);
+
+    await orderService.changeOrderStatus(order.id, READY_FOR_PICKUP);
+
+    expect(dhlCalls()).toHaveLength(1);
+    expect(dhlCalls()[0].body).toMatchObject({ gfuOrderId: 7, route: 'PRINTZ - customer' });
+  });
+
+  it('does not book DHL for the other statuses', async () => {
+    const order = await createOrder(7);
+
+    await orderService.changeOrderStatus(order.id, IN_PRODUCTION);
+    await orderService.changeOrderStatus(order.id, DELAYED);
+
+    expect(dhlCalls()).toHaveLength(0);
+  });
+
+  it('books DHL once, when the last product of the GFU order is ready', async () => {
+    const shirt = await createOrder(7, IN_PRODUCTION);
+    const mug = await createOrder(7, IN_PRODUCTION);
+
+    await orderService.changeOrderStatus(shirt.id, READY_FOR_PICKUP);
+    expect(dhlCalls()).toHaveLength(0);
+
+    await orderService.changeOrderStatus(mug.id, READY_FOR_PICKUP);
+    expect(dhlCalls()).toHaveLength(1);
+  });
+
+  it('still saves the change when DHL cannot be booked', async () => {
+    mockServices((url) => (url.startsWith(DHL_SERVICE_URL) ? json(500, {}) : json(201, { data: {} })));
+    const order = await createOrder(7, IN_PRODUCTION);
+
+    const updated = await orderService.changeOrderStatus(order.id, READY_FOR_PICKUP);
+
+    expect(updated.status.label).toBe('Ready for Pickup');
+  });
+});

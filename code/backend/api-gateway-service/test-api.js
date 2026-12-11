@@ -55,8 +55,8 @@ const dhlOrder = {
 let productionOrder;
 const blankItemsFor = (gfuOrderId) =>
   request('GET', `/dhl/orders?route=${encodeURIComponent('warehouse - PRINTZ')}&gfuOrderId=${gfuOrderId}`);
-const delayedStatusId = async () =>
-  (await request('GET', '/dhl/statuses')).data?.data?.find((status) => status.label === 'delayed')?.id;
+const delayStatusId = async () =>
+  (await request('GET', '/dhl/statuses')).data?.data?.find((status) => status.label === 'staff shortage')?.id;
 
 const tests = [
   { name: 'Health check', expect: 200, fn: () => request('GET', '/health') },
@@ -92,10 +92,10 @@ const tests = [
     fn: async () => {
       const shipment = (await blankItemsFor(productionOrder?.gfuOrderId)).data?.data
         ?.find((order) => order.pickupDate === '2026-12-20T00:00:00.000Z');
-      await request('POST', `/dhl/orders/${shipment?.id}/status`, { body: { statusId: await delayedStatusId() } });
+      await request('POST', `/dhl/orders/${shipment?.id}/status`, { body: { statusId: await delayStatusId() } });
       return blankItemsFor(productionOrder?.gfuOrderId);
     },
-    check: (res) => res.data?.data?.some((shipment) => shipment.orderStatus?.label === 'delayed'
+    check: (res) => res.data?.data?.some((shipment) => shipment.orderStatus?.label === 'staff shortage'
       && shipment.expectedDeliveryDate === '2026-12-23T00:00:00.000Z'),
   },
   {
@@ -104,7 +104,7 @@ const tests = [
       // The DHL order uses the id of a Control Tower order as its GFU order id
       const controlTowerOrder = (await request('GET', '/control-tower/orders?limit=1')).data?.data?.[0];
       const shipment = (await request('POST', '/dhl/orders', { body: { ...dhlOrder, gfuOrderId: controlTowerOrder?.id } })).data?.data;
-      await request('POST', `/dhl/orders/${shipment?.id}/status`, { body: { statusId: await delayedStatusId() } });
+      await request('POST', `/dhl/orders/${shipment?.id}/status`, { body: { statusId: await delayStatusId() } });
       const dhl = (await request('GET', '/control-tower/organizations')).data?.data?.find((org) => org.name === 'DHL');
       const res = await request('GET', '/control-tower/status-changes');
       return { ...res, expected: { orderId: controlTowerOrder?.id, author: dhl?.id, lastStatus: shipment?.orderStatus?.label } };
@@ -112,7 +112,7 @@ const tests = [
     check: (res) => res.data?.data?.some((change) => change.orderId === res.expected.orderId
       && change.author === res.expected.author
       && change.lastStatus === res.expected.lastStatus
-      && change.newStatus === 'delayed'),
+      && change.newStatus === 'staff shortage'),
   },
   {
     name: 'POST /auth/register -> auth-service (body is forwarded)', expect: 201,

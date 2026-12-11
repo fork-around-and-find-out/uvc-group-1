@@ -107,7 +107,6 @@ src/
 │   └── statuses.ts        # /statuses
 ├── services/
 │   ├── OrderService.ts    # Order and status database logic
-│   ├── ControlTowerService.ts # Sends status changes to the Control Tower
 │   └── index.ts           # Service exports
 ├── types/
 │   └── index.ts           # Order and Status interfaces
@@ -166,11 +165,11 @@ GET /health
 
 ### Orders and statuses
 
-Every order is returned with its full status in `orderStatus` and an `expectedDeliveryDate`. That date is not stored but calculated on every read (`src/lib/expectedDelivery.ts`): pickup date + transit days of the route (`Hong Kong - warehouse` 30, `warehouse - PRINTZ` 1, `PRINTZ - customer` 2) + the status's `delayDays` while the order is `delayed`. It is `null` before pickup or for an unknown route.
+Every order is returned with its full status in `orderStatus` and an `expectedDeliveryDate`. That date is not stored but calculated on every read (`src/lib/expectedDelivery.ts`): pickup date + transit days of the route (`Hong Kong - warehouse` 30, `warehouse - PRINTZ` 1, `PRINTZ - customer` 2) + the `delayDays` of the order's current status. It is `null` before pickup or for an unknown route.
 
-A delay is a status change: move the order to `delayed` with `POST /orders/:id/status`. The first move to `shipped` sets `pickupDate` to now.
+A delay is a status change: move the order to a status with a delay (`staff shortage`, `road accident` or `stuck in customs`) with `POST /orders/:id/status`. The first move to `in transit` sets `pickupDate` to now.
 
-Every status change is also sent to the Control Tower (`POST /status-changes`) with the GFU order id, the old and new status, and DHL as the `author`. DHL's organization id is looked up by its name, `DHL`. If the Control Tower can't be reached, the status still changes and a warning is logged.
+Every new order and status change is also sent to the Control Tower (`POST /status-changes`) with the GFU order id, the old and new status, `DHL` as the `author` and the status's `delayDays` when it has one. When an order is `delivered`, the next service on its route sets its order to `Received`: the warehouse for `Hong Kong - warehouse`, PRINTZ for `warehouse - PRINTZ`. If another service can't be reached, the status still changes and an error is logged.
 
 | Method | Route | Description |
 | --- | --- | --- |
@@ -300,8 +299,12 @@ DATABASE_URL="file:./data/database.sqlite"
 PORT=4004
 NODE_ENV=development
 
-# Where status changes are sent
+# Control Tower, which DHL sends every status change to
 CONTROL_TOWER_SERVICE_URL=http://localhost:4000
+
+# Where a delivered order is handed over to, depending on its route
+WAREHOUSE_SERVICE_URL=http://localhost:4003
+PRINTZ_SERVICE_URL=http://localhost:4005
 ```
 
 In Docker, `SEED_DATABASE=true` additionally seeds the database on start (see [Docker](#docker)).
@@ -312,9 +315,11 @@ In Docker, `SEED_DATABASE=true` additionally seeds the database on start (see [D
 
 The seed script creates:
 
-- **6 statuses**: `received`, `processing`, `shipped`, `delivered`, `cancelled`, `delayed` (2 days), with fixed ids 1–6
-- **25 orders** with GFU order ids `100001`–`100025`, each on a random route leg (`Hong Kong - warehouse`, `warehouse - PRINTZ`, `PRINTZ - customer`), a random status and random dimensions; orders that are shipped, delivered or delayed were picked up 0–10 days ago
-- **4 blank-item shipments** on `warehouse - PRINTZ` for GFU orders 1–4, the same GFU order ids as the PRINTZ seed orders: 1 not picked up yet, 2 shipped today, 3 delayed, 4 delivered
+- **7 statuses**: `picked up`, `processing`, `in transit`, `staff shortage` (2 days delay), `road accident` (1 day), `stuck in customs` (1 day), `delivered`, with fixed ids 1–7
+- **3 orders**, the same as the Control Tower seed (GFU order ids `1`–`3`), so every status change shows up in the Control Tower:
+  - `1`: `warehouse - PRINTZ`, `picked up` (the Control Tower has it at the warehouse)
+  - `2`: `PRINTZ - customer`, `in transit` (the Control Tower has it with DHL)
+  - `3`: `Hong Kong - warehouse`, `picked up` (the Control Tower has it in production in Hong Kong)
 
 ---
 

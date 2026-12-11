@@ -1,11 +1,12 @@
 // What the DHL page shows, made from the orders of the dhl-service (src/lib/api.ts),
 // and the filter and format functions. Weights are in grams, dimensions in millimetres, as in the dhl-service.
-import type { ApiDhlOrder } from './api.ts';
+import type { ApiDhlOrder, ApiDhlStatus } from './api.ts';
 
 export interface DhlOrder {
 	id: number;
 	gfuOrderId: number;
 	route: string;
+	statusId: number;
 	// "Received" for the dhl-service's "received"
 	status: string;
 	weightGrams: number;
@@ -19,12 +20,18 @@ export interface DhlOrder {
 const FINISHED_STATUSES = ['delivered', 'cancelled'];
 
 // "received" → "Received"
-const capitalise = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+export const capitalise = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 export function toDhlOrders(rows: ApiDhlOrder[]): DhlOrder[] {
 	return rows
 		.filter((row) => !FINISHED_STATUSES.includes(row.orderStatus.label.toLowerCase()))
-		.map(({ orderStatus, ...row }) => ({ ...row, status: capitalise(orderStatus.label) }));
+		.map(({ orderStatus, ...row }) => ({ ...row, statusId: orderStatus.id, status: capitalise(orderStatus.label) }));
+}
+
+// The name of a status in the status picker: "Staff shortage (+2 days)"
+export function statusOptionLabel(status: ApiDhlStatus) {
+	const delay = status.delayDays > 0 ? ` (+${status.delayDays} day${status.delayDays === 1 ? '' : 's'})` : '';
+	return `${capitalise(status.label)}${delay}`;
 }
 
 // Only the route from Hong Kong crosses a border; the other routes stay in the Netherlands

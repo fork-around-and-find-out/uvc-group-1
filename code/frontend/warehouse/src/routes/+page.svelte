@@ -1,7 +1,9 @@
 <script lang="ts">
+	import { invalidateAll } from '$app/navigation';
+	import { changeStatus } from '#lib/api.ts';
 	import FilterChips from '#lib/components/FilterChips.svelte';
 	import Pill from '#lib/components/Pill.svelte';
-	import { formatLoadedAt, ordersWithStatus } from '#lib/warehouse.ts';
+	import { formatLoadedAt, ordersWithStatus, type Order } from '#lib/warehouse.ts';
 	import type { OrdersData } from './+page.ts';
 
 	let { data }: { data: OrdersData } = $props();
@@ -11,11 +13,25 @@
 
 	// One chip per status, with the number of orders in it
 	let options = $derived(
-		['All', ...data.statuses].map((status) => ({
+		['All', ...data.statuses.map((status) => status.label)].map((status) => ({
 			value: status,
 			label: `${status} · ${ordersWithStatus(data.orders, status).length}`
 		}))
 	);
+
+	// Shown when a status could not be saved
+	let saveError = $state('');
+
+	async function saveStatus(order: Order, statusId: number) {
+		try {
+			await changeStatus(order.id, statusId);
+			saveError = '';
+		} catch {
+			saveError = `The status of order ${order.id} could not be saved. Try again.`;
+		}
+		// Load the orders again, so the page shows what the backend has now
+		await invalidateAll();
+	}
 </script>
 
 <div class="page-head">
@@ -32,6 +48,10 @@
 	<div class="notice warning" role="status">The webshop could not be reached, so the product names are not shown.</div>
 {/if}
 
+{#if saveError}
+	<div class="notice" role="alert">{saveError}</div>
+{/if}
+
 <FilterChips bind:value={filter} {options} />
 
 <div class="card">
@@ -43,6 +63,7 @@
 				<th>Product</th>
 				<th class="number">Quantity</th>
 				<th>Status</th>
+				<th>Change status</th>
 			</tr>
 		</thead>
 		<tbody>
@@ -57,6 +78,18 @@
 						{#if order.delayDays > 0}
 							<span class="delay">+{order.delayDays} {order.delayDays === 1 ? 'day' : 'days'} delay</span>
 						{/if}
+					</td>
+					<td>
+						<select
+							class="status-select"
+							aria-label="Status of order {order.id}"
+							value={order.statusId}
+							onchange={(event) => saveStatus(order, Number(event.currentTarget.value))}
+						>
+							{#each data.statuses as status (status.id)}
+								<option value={status.id}>{status.label}</option>
+							{/each}
+						</select>
 					</td>
 				</tr>
 			{/each}

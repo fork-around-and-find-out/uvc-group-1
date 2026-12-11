@@ -40,7 +40,7 @@ const newOrder = {
 };
 
 // US-039: blank items from the warehouse to PRINTZ, already picked up. Linked to PRINTZ by the GFU order id.
-// The expected delivery date is calculated: pickup date + 1 day on this route, + 2 days while delayed
+// The expected delivery date is calculated: pickup date + 1 day on this route, + 2 days while there is a staff shortage
 const blankItemShipment = { ...newOrder, pickupDate: '2026-12-20' };
 let shipmentId;
 
@@ -154,14 +154,14 @@ const tests = [
   },
   { name: 'Invalid gfuOrderId filter returns 400', expect: 400, fn: () => request('GET', '/orders?gfuOrderId=abc') },
   {
-    name: 'A delay is a status change: the expected delivery date moves back by the delayed status days', expect: 200,
-    fn: async () => request('POST', `/orders/${shipmentId}/status`, { body: { statusId: await statusId('delayed') } }),
-    check: (res) => res.data?.data?.orderStatus?.label === 'delayed'
+    name: 'A delay is a status change: the expected delivery date moves back by the delay days of the status', expect: 200,
+    fn: async () => request('POST', `/orders/${shipmentId}/status`, { body: { statusId: await statusId('staff shortage') } }),
+    check: (res) => res.data?.data?.orderStatus?.label === 'staff shortage'
       && res.data.data.expectedDeliveryDate === '2026-12-23T00:00:00.000Z',
   },
   {
-    name: 'Back to shipped: the delay is gone and the pickup date stays the same', expect: 200,
-    fn: async () => request('POST', `/orders/${shipmentId}/status`, { body: { statusId: await statusId('shipped') } }),
+    name: 'Back to in transit: the delay is gone and the pickup date stays the same', expect: 200,
+    fn: async () => request('POST', `/orders/${shipmentId}/status`, { body: { statusId: await statusId('in transit') } }),
     check: (res) => res.data?.data?.pickupDate === '2026-12-20T00:00:00.000Z'
       && res.data.data.expectedDeliveryDate === '2026-12-21T00:00:00.000Z',
   },
@@ -171,10 +171,10 @@ const tests = [
     check: (res) => res.data?.data?.pickupDate === null && res.data.data.expectedDeliveryDate === null,
   },
   {
-    name: 'First move to shipped sets the pickup date to now, and expected delivery to a day later', expect: 200,
+    name: 'First move to in transit sets the pickup date to now, and expected delivery to a day later', expect: 200,
     fn: async () => {
       const created = await request('POST', '/orders', { body: newOrder });
-      return request('POST', `/orders/${created.data?.data?.id}/status`, { body: { statusId: await statusId('shipped') } });
+      return request('POST', `/orders/${created.data?.data?.id}/status`, { body: { statusId: await statusId('in transit') } });
     },
     check: (res) => {
       const pickup = Date.parse(res.data?.data?.pickupDate);

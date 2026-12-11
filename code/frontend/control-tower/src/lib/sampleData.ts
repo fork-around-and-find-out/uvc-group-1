@@ -1,6 +1,7 @@
 // Sample data from the high-fidelity prototype (products/prototype), for what is not connected to a backend yet:
-// the stock, the inbound shipments, production orders and DHL shipments, the stock alert and the organisation details.
-// The orders, tasks and status changes come from the control-tower-service (src/lib/controlTower.svelte.ts).
+// the stock, the inbound shipments, production orders, the stock alert and the organisation details.
+// The orders, tasks and status changes come from the control-tower-service, and the DHL shipments from the
+// dhl-service (src/lib/controlTower.svelte.ts).
 
 export type PartnerId = 'hong-kong' | 'printz' | 'dhl';
 
@@ -94,16 +95,6 @@ export const productionOrders = [
 	{ id: 'PRZ-001849', orderId: 'ORD-1849', product: 'Personalised mug', quantity: 1, dueDate: '2026-12-01', status: 'Scheduled' },
 	{ id: 'PRZ-001844', orderId: 'ORD-1844', product: 'Photo cushions', quantity: 24, dueDate: '2026-11-30', status: 'In production' },
 	{ id: 'PRZ-001841', orderId: 'ORD-1841', product: 'Personalised mugs', quantity: 36, dueDate: '2026-11-30', status: 'Ready' }
-];
-
-export const shipments = [
-	{ id: 'DHL-INT-880', orderId: 'PO-101', network: 'International', service: 'Freight', parcel: { heightMm: 600, widthMm: 400, depthMm: 400, weightGrams: 24000 }, delivery: '2026-11-30', status: 'In transit' },
-	{ id: 'DHL-INT-879', orderId: 'PO-100', network: 'International', service: 'Freight', parcel: { heightMm: 800, widthMm: 600, depthMm: 600, weightGrams: 21000 }, delivery: '2026-12-02', status: 'In customs' },
-	{ id: 'DHL-728401842', orderId: 'ORD-1842', network: 'Netherlands', service: 'Standard', parcel: { heightMm: 150, widthMm: 150, depthMm: 150, weightGrams: 450 }, delivery: '2026-11-30', status: 'Delayed' },
-	{ id: 'DHL-728401839', orderId: 'ORD-1839', network: 'Netherlands', service: 'Standard', parcel: { heightMm: 450, widthMm: 450, depthMm: 200, weightGrams: 1200 }, delivery: '2026-11-30', status: 'In transit' },
-	{ id: 'DHL-728401829', orderId: 'ORD-1829', network: 'Netherlands', service: 'Express', parcel: { heightMm: 300, widthMm: 250, depthMm: 50, weightGrams: 400 }, delivery: '2026-11-28', status: 'Delayed' },
-	{ id: 'DHL-728401826', orderId: 'ORD-1826', network: 'Netherlands', service: 'Standard', parcel: { heightMm: 400, widthMm: 300, depthMm: 300, weightGrams: 2500 }, delivery: '2026-11-28', status: 'Damaged' },
-	{ id: 'DHL-728401834', orderId: 'ORD-1834', network: 'Netherlands', service: 'Standard', parcel: { heightMm: 300, widthMm: 250, depthMm: 30, weightGrams: 300 }, delivery: '2026-11-28', status: 'Delivered' }
 ];
 
 // 600, 400, 400 mm and 24000 g → "60 × 40 × 40 cm · 24 kg"

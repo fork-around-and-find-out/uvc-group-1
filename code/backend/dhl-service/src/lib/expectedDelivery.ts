@@ -1,5 +1,5 @@
 // The expected delivery date is not stored: it is calculated from the pickup date every time an order is read.
-// expected delivery = pickup date + transit days of the route + the delay days of the status, if the order is delayed
+// expected delivery = pickup date + transit days of the route + the delay days of the current status
 
 // How many days DHL needs for each route leg
 export const TRANSIT_DAYS: Record<string, number> = {
@@ -8,10 +8,8 @@ export const TRANSIT_DAYS: Record<string, number> = {
   'PRINTZ - customer': 2,
 };
 
-// A delay is a status: an order in this status arrives its delayDays later
-export const DELAYED_STATUS_LABEL = 'delayed';
-// The first time an order gets this status, DHL has picked it up
-export const PICKED_UP_STATUS_LABEL = 'shipped';
+// The first time an order gets this status, DHL has picked it up and it is on its way
+export const PICKED_UP_STATUS_LABEL = 'in transit';
 
 const addDays = (date: Date, days: number) => {
   const result = new Date(date);
@@ -23,15 +21,15 @@ const addDays = (date: Date, days: number) => {
 export function expectedDeliveryDate(
   pickupDate: Date | null,
   route: string,
-  status: { label: string; delayDays: number },
+  status: { delayDays: number },
 ): Date | null {
   const transitDays = TRANSIT_DAYS[route];
   if (!pickupDate || transitDays === undefined) return null;
-  const delayDays = status.label === DELAYED_STATUS_LABEL ? status.delayDays : 0;
-  return addDays(pickupDate, transitDays + delayDays);
+  // A delay is a status (staff shortage, road accident, stuck in customs): while an order has it, it arrives its delayDays later
+  return addDays(pickupDate, transitDays + status.delayDays);
 }
 
 // Adds expectedDeliveryDate to an order read from the database
-export const withExpectedDelivery = <T extends { pickupDate: Date | null; route: string; orderStatus: { label: string; delayDays: number } }>(
+export const withExpectedDelivery = <T extends { pickupDate: Date | null; route: string; orderStatus: { delayDays: number } }>(
   order: T,
 ) => ({ ...order, expectedDeliveryDate: expectedDeliveryDate(order.pickupDate, order.route, order.orderStatus) });

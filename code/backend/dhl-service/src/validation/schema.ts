@@ -28,7 +28,7 @@ export const createOrderInputSchema = z.object({
   heightMillimeters: z.number().int("Height must be a whole number of millimeters").min(1, "Setting the height is mandatory"),
   widthMillimeters: z.number().int("Width must be a whole number of millimeters").min(1, "Setting the width is mandatory"),
   depthMillimeters: z.number().int("Depth must be a whole number of millimeters").min(1, "Setting the depth is mandatory"),
-  // Only when DHL already picked the order up; otherwise it is set on the first move to 'shipped'. ISO date, e.g. "2026-12-20"
+  // Only when DHL already picked the order up; otherwise it is set on the first move to 'in transit'. ISO date, e.g. "2026-12-20"
   pickupDate: z.coerce.date({ invalid_type_error: "Pickup date must be a valid date" }).optional(),
   // Optional, so callers that don't know about it (e.g. the warehouse) keep working; not fragile by default
   fragile: z.boolean({ invalid_type_error: "Fragile must be true or false" }).optional(),
