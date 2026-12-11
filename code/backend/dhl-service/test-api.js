@@ -143,6 +143,11 @@ const tests = [
     after: (res) => { shipmentId = res.data?.data?.id; },
   },
   {
+    name: 'Hong Kong - warehouse takes 14 days (the 2 weeks of FR32)', expect: 201,
+    fn: () => request('POST', '/orders', { body: { ...blankItemShipment, route: 'Hong Kong - warehouse' } }),
+    check: (res) => res.data?.data?.expectedDeliveryDate === '2027-01-03T00:00:00.000Z',
+  },
+  {
     name: 'Create order with an invalid pickup date returns 400', expect: 400,
     fn: () => request('POST', '/orders', { body: { ...blankItemShipment, pickupDate: 'not a date' } }),
   },

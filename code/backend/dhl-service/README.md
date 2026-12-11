@@ -165,7 +165,7 @@ GET /health
 
 ### Orders and statuses
 
-Every order is returned with its full status in `orderStatus` and an `expectedDeliveryDate`. That date is not stored but calculated on every read (`src/lib/expectedDelivery.ts`): pickup date + transit days of the route (`Hong Kong - warehouse` 30, `warehouse - PRINTZ` 1, `PRINTZ - customer` 2) + the `delayDays` of the order's current status. It is `null` before pickup or for an unknown route.
+Every order is returned with its full status in `orderStatus` and an `expectedDeliveryDate`. That date is not stored but calculated on every read (`src/lib/expectedDelivery.ts`): pickup date + transit days of the route (`Hong Kong - warehouse` 14, the 2 weeks of FR32; `warehouse - PRINTZ` 1, `PRINTZ - customer` 2) + the `delayDays` of the order's current status. It is `null` before pickup or for an unknown route.
 
 A delay is a status change: move the order to a status with a delay (`staff shortage`, `road accident` or `stuck in customs`) with `POST /orders/:id/status`. The first move to `in transit` sets `pickupDate` to now.
 
