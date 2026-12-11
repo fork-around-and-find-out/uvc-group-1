@@ -1,15 +1,13 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import Pill from '#lib/components/Pill.svelte';
+	import { statusText } from '#lib/orders.ts';
 
 	let { data } = $props();
 	let order = $derived(data.order);
 
 	// The reason chosen on the return form, e.g. ?reason=Damaged
 	let reason = $derived(page.url.searchParams.get('reason') ?? 'Other');
-
-	// Sample return number from the prototype; the backend will give a real one later
-	const returnId = 'RET-2041';
 
 	const nextSteps = [
 		{ title: 'We review your return', text: 'Our team checks the details you shared.' },
@@ -18,16 +16,16 @@
 	];
 </script>
 
-<p class="breadcrumb"><a href="/orders">My orders</a> / <a href="/orders/{order.id}">{order.id}</a> / Return</p>
+<p class="breadcrumb"><a href="/orders">My orders</a> / <a href="/orders/{order.id}">#{order.id}</a> / Return</p>
 <h1>Return confirmation</h1>
 <p class="subtitle">Thanks for letting us know. We’ll take it from here.</p>
 
 <div class="card">
 	<div class="row">
-		<h2>Return {returnId}</h2>
-		<Pill text="Request received" />
+		<h2>Return for order #{order.id}</h2>
+		<Pill text={statusText(order.status.label)} />
 	</div>
-	<strong>{order.id} · {reason}</strong>
+	<strong>#{order.id} · {reason}</strong>
 	<p>We have received your return request. You will get an email with the new delivery date.</p>
 </div>
 

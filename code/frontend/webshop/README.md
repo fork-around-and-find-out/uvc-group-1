@@ -2,7 +2,7 @@
 
 The GIFTS-4-U webshop, built with Svelte 5 and SvelteKit (NFR16), based on the high-fidelity prototype in [products/prototype](../../../products/prototype/prototype.md).
 
-The shop page (`/`) and the product pages (`/products/<sku>`) get their products from the webshop-service's products table and their stock from the warehouse-service, all through the API gateway: the shop calls `GET /webshop/products` and `GET /warehouse/stock`, a product page `GET /webshop/products/<sku>` and `GET /warehouse/stock/<sku>`. A product the warehouse doesn't list shows "Out of stock"; when the warehouse doesn't answer (it can't be reached, gives an error or takes more than 2 seconds) the pages show "Stock unknown". A product page reassures the customer when the warehouse has too few for the quantity they choose, together with what's already in their cart: it can still be ordered, as we restock it first, which takes a little longer ("Out of stock right now, but you can still order it…", or "We have 62 in stock, so we’ll restock the rest for you…"; US-075). The checkout asks the warehouse for its stock too (`GET /warehouse/stock`), to show each product's estimated delivery time; see [Delivery time](#delivery-time). The order pages still use sample data (`src/lib/sampleData.ts`). Logging in, registering, placing an order and returning an item only show the next page for now. Up to 100,000 of a product can be ordered at once, so businesses (B2B) can order large quantities.
+The shop page (`/`) and the product pages (`/products/<sku>`) get their products from the webshop-service's products table and their stock from the warehouse-service, all through the API gateway: the shop calls `GET /webshop/products` and `GET /warehouse/stock`, a product page `GET /webshop/products/<sku>` and `GET /warehouse/stock/<sku>`. A product the warehouse doesn't list shows "Out of stock"; when the warehouse doesn't answer (it can't be reached, gives an error or takes more than 2 seconds) the pages show "Stock unknown". A product page reassures the customer when the warehouse has too few for the quantity they choose, together with what's already in their cart: it can still be ordered, as we restock it first, which takes a little longer ("Out of stock right now, but you can still order it…", or "We have 62 in stock, so we’ll restock the rest for you…"; US-075). The checkout asks the warehouse for its stock too (`GET /warehouse/stock`), to show each product's estimated delivery time; see [Delivery time](#delivery-time). Logging in, registering, placing an order, My orders, an order's page, confirming receipt and returning an item all use the webshop-service; see [Account and orders](#account-and-orders). The staff page (`/staff`) changes an order's status; see [Staff page](#staff-page). Up to 100,000 of a product can be ordered at once, so businesses (B2B) can order large quantities.
 
 ## Run it
 
@@ -34,13 +34,34 @@ The frontend calls the gateway at `http://localhost:3000`. To use another addres
 | `/personalise/shirt` | A customizable product: choose its size and colour (with the stock of that blank), enter your text and its colour, choose a quantity, add to cart |
 | `/products/02-L-W-01` | A ready-made design and its stock: choose a quantity, add to cart. A blank's SKU (e.g. `/products/02-L-W-00`) goes to its product's page (`/personalise/mug`) |
 | `/cart` | Cart with the order summary and Go to checkout |
-| `/checkout` | Checkout: each product with its quantity and estimated delivery time, delivery address, payment method (bank transfer, credit card or Wero) and Place order |
-| `/login`, `/register` | Log in, and register as a consumer (B2C) or business (B2B) |
-| `/orders` | My orders |
-| `/orders/ORD-1842` | One order: progress, delay message, gift, shipment and summary |
-| `/orders/ORD-5530/return` | Return an item |
-| `/orders/ORD-5530/return/confirmation` | Return confirmation |
+| `/checkout` | Checkout: each product with its quantity and estimated delivery time, when the whole order arrives, delivery address, payment method (bank transfer, credit card or Wero) and Place order, once logged in |
+| `/login`, `/register` | Log in, and register as a consumer (B2C) or business (B2B), which the customer has to choose; `?next=/checkout` goes back to the checkout afterwards |
+| `/orders` | My orders: the logged-in customer's orders, newest first, with their status, latest update and expected delivery |
+| `/orders/12` | One order: status, latest update, progress, delays, products, summary, Confirm receipt and Return an item |
+| `/orders/12/return` | Return an item: how many of each product, the reason and a description |
+| `/orders/12/return/confirmation` | Return confirmation |
+| `/staff` | For the GIFTS-4-U staff: every order, with a dropdown to change its status |
 | any unknown URL | Error page ("Page not found") |
+
+## Account and orders
+
+- **Register and log in** (`/register`, `/login`) call the webshop-service. Registering asks whether the customer orders as a consumer or a business, with neither chosen, so they have to pick one (US-007); every order keeps that type (`customerType`), and the staff page shows it (`POST /webshop/customers`, `POST /webshop/customers/login`) and show its message when it refuses, e.g. "Invalid email or password" or "Username is already taken". Spaces and dashes in the phone number are left out, as the webshop-service takes digits only. The logged-in customer is remembered in the browser's localStorage (`src/lib/session.svelte.ts`), so a reload keeps them logged in; Log out in the header forgets them. The webshop-service has no sessions or tokens yet, so this only remembers who logged in.
+- **Seeded customers** log in with their email and the password `dolphin67`, e.g. `studentlukas@hz.nl` (B2B, order 1), `studentandrei@hz.nl` (order 2) or `studentdarina@hz.nl` (order 3). All five are listed in the webshop-service README, under Sample Data.
+- **Checkout** places the order for the logged-in customer. Without one it asks to log in or register, and comes back to the checkout with the cart still filled. The cart is kept in the browser's localStorage (`src/lib/cart.svelte.ts`), so a reload or a typed address keeps it; placing the order empties it. Paid by card or Wero, the order goes to production straight away; paid by bank transfer, it waits at "Placed" until the staff see the payment.
+- **My orders** (`/orders`) lists the customer's orders (`GET /webshop/customers/:id/orders`); an order's page (`/orders/:id`) shows one (`GET /webshop/orders/:id`), with its status, progress (Ordered, In production, Shipped, Delivered), products and total.
+- **Latest update and expected delivery** (US-008, US-042): each time My orders or an order's page loads, the webshop-service asks the Control Tower for the order's latest status, its delays and its expected delivery (the order's `tracking` and `estimatedDelivery`). My orders shows under the status who reported the latest update and when, e.g. "DHL: Road accident, 14 Dec 2026, 10:32 CET", and an Expected delivery column with the days of delay. The order's page shows the latest update the same way, and when the order is delayed a message listing each delay ("DHL reported a delay of 1 day"). Hong Kong's delay on restocking a product shows as "Our supplier in Hong Kong reported a delay of 3 days"; its own statuses don't show. The webshop shows as GIFTS-4-U. Times are in CET (CEST in summer, NFR7), written by `src/lib/orders.ts`. Without the Control Tower, the update isn't shown and the date is the webshop's own.
+- **Confirm receipt** shows on an order that is in transit or delivered (`POST /webshop/orders/:id/confirm-receipt`). In transit and delivered come from DHL, and the expected delivery (with the delays DHL, PRINTZ and the warehouse reported) from the Control Tower: each time orders are read, the webshop-service asks them. My orders and an order's page ask again every 10 seconds while they are open, and as soon as the customer comes back to the tab (`src/lib/refresh.ts`), so they show it without a reload.
+- **Return an item** (`/orders/:id/return`) works once the order is delivered, received or has an issue reported. The customer chooses how many of each product go back, a reason and a description (`POST /webshop/orders/:id/return`); everything in full returns the whole order. The photo isn't sent: the webshop-service can't store photos yet.
+
+## Staff page
+
+`/staff` lists every order (`GET /webshop/orders`), newest first, with a dropdown that only offers the statuses the webshop-service accepts next (`src/lib/staffStatuses.ts`):
+
+- While the order is at the webshop: the statuses after the one it has, so Placed offers Payment delayed (+2 days) and Processed, and Payment delayed only Processed (it can't go back, so its 2 days are added once). Processed is the webshop's last status: it hands the order to the warehouse and creates its production order at PRINTZ, and the page says so. An order without products (only possible through the API) can't be Processed; the row says "Needs a product first".
+- Once it went to the warehouse: nothing. In transit and Delivered come from DHL (the webshop-service reads them each time the page loads), so the row says "Comes from DHL".
+- After that the customer moves the order on (confirm receipt, report a problem, return).
+
+Change sends `POST /webshop/orders/:id/status`. The webshop-service sends every change to the Control Tower; Payment delayed also moves the expected delivery 2 days later there and in the webshop. The page has no login: anyone who opens it can change statuses.
 
 ## Personalising a product
 
@@ -64,8 +85,9 @@ The checkout (the page where the order is created) shows an estimated delivery d
 - **The warehouse has too few:** first restocking from Hong Kong, 15 days (14 days plus 1 day processing in Hong Kong, FR32), then the 5 working days.
 - **The warehouse doesn't answer** (it can't be reached, gives an error or takes more than 2 seconds): counted as too few, so the webshop never promises a date it can't keep (US-007). The checkout says the stock couldn't be checked.
 - Items of the same product (e.g. two mugs with different texts) share the warehouse's stock, so their quantities are added up.
+- The whole order arrives with its slowest product, so under the total the checkout shows "Your order arrives:" with the latest of the products' dates (US-006, `orderDelivery`).
 - The product pages (a ready-made design's and the personalise page, for the chosen size and colour) already tell the customer when the product has to be restocked, counting what's in their cart the same way, and point to the checkout for the date. They and the checkout go by `shortageOf` (`src/lib/stock.ts`), so they always agree; only unknown stock differs: the product pages say nothing, the checkout counts it as too few.
-- Working days are Monday to Friday; public holidays aren't skipped, as it isn't decided yet whether they count (US-040). The restocking days are calendar days. Dates are counted and shown in CET (NFR7).
+- Working days are Monday to Friday, except the Dutch public holidays that the Algemene termijnenwet lists: New Year's Day, Easter Monday, King's Day, Liberation Day, Ascension Day, Whit Monday, Christmas and Boxing Day (US-040). The webshop-service skips the same days. The restocking days are calendar days. Dates are counted and shown in CET (NFR7).
 
 The rules are in `src/lib/delivery.ts`. They match the webshop-service's `DeliveryService` (`code/backend/webshop-service/src/services/DeliveryService.ts`), except for its busy periods, which the checkout doesn't add yet; change both together.
 
@@ -76,7 +98,7 @@ The rules are in `src/lib/delivery.ts`. They match the webshop-service's `Delive
 - **server:** `*.test.ts`. They render the pages on the server and check the HTML, or test the rules and the pages' loads with a fake API gateway (`gateway.fixture.ts`), like `smoke.test.ts`.
 - **dom:** `*.dom.test.ts`. They run in jsdom, a browser-like page, and use Testing Library to click and type like a customer, like `customization.dom.test.ts`. Use these when the test is about what happens as the customer types or clicks.
 
-The tests use the webshop-service's products from `catalog.fixture.ts`.
+The tests use the webshop-service's products from `catalog.fixture.ts`, and its statuses and orders from `orders.fixture.ts`.
 
 ## Where things are
 
@@ -89,7 +111,8 @@ src/
   lib/stock.ts          whether the warehouse has too few for an order, so it has to be restocked first
   lib/delivery.ts       the estimated delivery time
   lib/sampleData.ts     the sample orders for the order pages, and shared settings (delivery cost, payment methods, ...)
-  lib/cart.svelte.ts    the shopping cart, shared by all pages (kept in memory only)
+  lib/cart.svelte.ts    the shopping cart, shared by all pages (kept in localStorage)
+  lib/refresh.ts        asks again every 10 seconds while My orders or an order's page is open
   app.css               the styles from the prototype
   *.test.ts             the tests; *.dom.test.ts the ones that click and type (see Tests)
   *.fixture.ts          what the tests share: the products, and a fake API gateway

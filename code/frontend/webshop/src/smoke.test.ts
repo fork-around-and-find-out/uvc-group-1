@@ -6,12 +6,26 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // The pages use SvelteKit's `page` (current URL) and `goto` (navigation); in the tests we fake them
 const page = vi.hoisted(() => ({ url: new URL('http://localhost/'), status: 404, error: { message: 'Not found' } }));
 vi.mock('$app/state', () => ({ page }));
-vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+vi.mock('$app/navigation', () => ({ goto: vi.fn(), invalidateAll: vi.fn() }));
 
-import { API_URL, DEMO_CUSTOMER_ID, STOCK_TIMEOUT_MS, placeOrder } from '#lib/api.ts';
+import {
+	API_URL,
+	STOCK_TIMEOUT_MS,
+	changeOrderStatus,
+	confirmReceipt,
+	getOrder,
+	logIn,
+	placeOrder,
+	register,
+	requestReturn,
+	type Order
+} from '#lib/api.ts';
 import { addToCart, cart, cartAsOrderParts, cartTotalCents, emptyCart, removeFromCart } from '#lib/cart.svelte.ts';
 import { customizableProducts } from '#lib/customization.ts';
-import { MAX_QUANTITY, orders, paymentMethods } from '#lib/sampleData.ts';
+import { MAX_QUANTITY, paymentMethods } from '#lib/sampleData.ts';
+import { endSession, nextPage, session, startSession } from '#lib/session.svelte.ts';
+import { changeMessage, statusChoices, whoMovesItOn } from '#lib/staffStatuses.ts';
+import { delayText, formatDateTime, latestUpdateText, serviceStatusText } from '#lib/orders.ts';
 import { bySku, catalog } from './catalog.fixture.ts';
 import Layout from './routes/+layout.svelte';
 import ErrorPage from './routes/+error.svelte';
@@ -27,11 +41,15 @@ import Checkout from './routes/checkout/+page.svelte';
 import Login from './routes/login/+page.svelte';
 import Register from './routes/register/+page.svelte';
 import MyOrders from './routes/orders/+page.svelte';
+import { load as loadMyOrders } from './routes/orders/+page.ts';
 import { load as loadOrder } from './routes/orders/[id]/+layout.ts';
 import OrderPage from './routes/orders/[id]/+page.svelte';
 import ReturnPage from './routes/orders/[id]/return/+page.svelte';
 import ReturnConfirmation from './routes/orders/[id]/return/confirmation/+page.svelte';
+import StaffPage from './routes/staff/+page.svelte';
+import { load as loadStaff } from './routes/staff/+page.ts';
 import { answerStatus, answerWith, fakeGateway, fakeStockTimeLimit, noAnswer, unreachable } from './gateway.fixture.ts';
+import { customer, orderAt, statusLabelled, statuses, tracking } from './orders.fixture.ts';
 
 // The webshop-service's products (see catalog.fixture.ts): a blank to personalise and two ready-made designs from it
 const products = catalog;
@@ -39,10 +57,10 @@ const mug = bySku('02-L-W-00');
 const bossMug = bySku('02-L-W-01');
 const mugs = customizableProducts(products).find((p) => p.id === 'mug')!;
 
-const delayedOrder = orders.find((o) => o.id === 'ORD-1842')!;
-const deliveredOrder = orders.find((o) => o.id === 'ORD-5530')!;
-
-beforeEach(() => emptyCart());
+beforeEach(() => {
+	emptyCart();
+	endSession();
+});
 
 describe('Webshop pages', () => {
 	it('renders the shop with each customizable product once, every ready-made design, and their stock', () => {
@@ -134,7 +152,7 @@ describe('Webshop pages', () => {
 		]);
 
 		const fetchFn = vi.fn(async () => new Response(JSON.stringify({ data: { id: 7, estimatedDelivery: '2026-12-17T00:00:00.000Z' } }), { status: 201 }));
-		const order = { customerId: DEMO_CUSTOMER_ID, paymentMethod: 'wero', parts };
+		const order = { customerId: customer.id, paymentMethod: 'wero', parts };
 		await expect(placeOrder(order, fetchFn)).resolves.toMatchObject({ id: 7 });
 		expect(fetchFn).toHaveBeenCalledWith(`${API_URL}/webshop/orders/place`, expect.objectContaining({ method: 'POST', body: JSON.stringify(order) }));
 
@@ -143,11 +161,22 @@ describe('Webshop pages', () => {
 		await expect(placeOrder(order, refused)).rejects.toThrow('Product not found');
 	});
 
+	it('asks to log in at checkout, and keeps the cart while the customer does', () => {
+		addToCart({ product: mug, quantity: 2, text: 'Best mum', textColour: 'Pink' });
+		const html = render(Checkout, { props: { data: { stockOf: null } } }).body;
+		expect(html).toContain('Log in or register to place your order');
+		expect(html).toContain('href="/login?next=/checkout"');
+		expect(html).toContain('href="/register?next=/checkout"');
+		expect(html).not.toContain('Place order');
+	});
+
 	it('asks for the address and payment method at checkout before the order can be placed', () => {
 		expect(render(Checkout, { props: { data: { stockOf: null } } }).body).toContain('Your cart is empty');
 
+		startSession(customer);
 		addToCart({ product: mug, quantity: 2, text: 'Best mum', textColour: 'Pink' });
 		const html = render(Checkout, { props: { data: { stockOf: null } } }).body;
+		expect(html).toContain('Ordering as Emma (emma@example.com)');
 		for (const field of ['Full name', 'Street and house number', 'Postcode', 'City', 'Country']) expect(html).toContain(field);
 		for (const method of paymentMethods) expect(html).toContain(method.label);
 		expect(html).toContain('Place order');
@@ -164,32 +193,132 @@ describe('Webshop pages', () => {
 		const html = render(Register).body;
 		expect(html).toContain('Consumer');
 		expect(html).toContain('Business');
+		// US-007: the customer has to choose; neither is chosen for them
+		expect(html).toContain('<input type="radio" name="type" value="B2C" required');
+		expect(html).not.toContain('checked');
 	});
 
-	it('renders My orders', () => {
-		const html = render(MyOrders).body;
-		expect(html).toContain('ORD-1842');
-		expect(html).toContain('ORD-5530');
+	it("renders My orders: the customer's orders, or a request to log in", () => {
+		const html = render(MyOrders, { props: { data: { customer, orders: [orderAt('payment delayed', 12), orderAt('delivered', 9)] } } }).body;
+		expect(html).toContain('href="/orders/12"');
+		expect(html).toContain('href="/orders/9"');
+		expect(html).toContain('Mug · Large · White × 2 and 1 more');
+		expect(html).toContain('11 Dec 2026');
+		expect(html).toContain('€56.95'); // €52.00 + €4.95 delivery
+		expect(html).toContain('Payment delayed');
+
+		expect(render(MyOrders, { props: { data: { customer, orders: [] } } }).body).toContain('You haven’t ordered anything yet');
+		expect(render(MyOrders, { props: { data: { customer, orders: null } } }).body).toContain('Your orders could not be loaded');
+		expect(render(MyOrders, { props: { data: { customer: null, orders: [] } } }).body).toContain('Log in to see your orders');
 	});
 
-	it('renders a delayed order with its progress, delay message and summary', () => {
-		const html = render(OrderPage, { props: { data: { order: delayedOrder } } }).body;
-		expect(html).toContain('My order · ORD-1842');
+	it('shows in My orders the latest update from the Control Tower with its time in CET, and the expected delivery (US-008, US-042)', () => {
+		const onItsWay = { ...orderAt('processed', 12), tracking };
+		const html = render(MyOrders, { props: { data: { customer, orders: [onItsWay, orderAt('received', 9)] } } }).body;
+		expect(html).toContain('<th>Expected delivery</th>');
+		expect(html).toContain('DHL: Road accident');
+		expect(html).toContain('14 Dec 2026, 10:32 CET');
+		expect(html).toContain('18 Dec 2026'); // its expected delivery
+		expect(html).toContain('Delayed 6 days');
+		// Received: no expected delivery any more, and no tracking without the Control Tower
+		expect(html.match(/<span class="muted">–<\/span>/g)).toHaveLength(1);
+	});
+
+	it("shows on an order's page the latest update and every delay, Hong Kong's as a delay of the order (US-042)", () => {
+		const html = render(OrderPage, { props: { data: { order: { ...orderAt('in transit'), tracking } } } }).body;
+		expect(html).toContain('Latest update: DHL: Road accident · 14 Dec 2026, 10:32 CET');
 		expect(html).toContain('Your gift is taking a little longer');
-		expect(html).toContain('DHL-728401842');
-		expect(html).toContain('€22.95');
-		expect(html).toContain('Return an item');
+		expect(html).toContain('GIFTS-4-U reported a delay of 2 days');
+		expect(html).toContain('DHL reported a delay of 1 day<');
+		expect(html).toContain('Our supplier in Hong Kong reported a delay of 3 days');
+		expect(html).toContain('The expected delivery above already includes this.');
+
+		// While the payment is late, that is told once, by the status
+		const late = render(OrderPage, { props: { data: { order: { ...orderAt('payment delayed'), tracking } } } }).body;
+		expect(late).toContain('This adds 2 days to the delivery');
+		expect(late).not.toContain('GIFTS-4-U reported a delay');
+		// Delivered: the delays don't matter any more; without the Control Tower there's no latest update
+		const delivered = render(OrderPage, { props: { data: { order: { ...orderAt('delivered'), tracking: null } } } }).body;
+		expect(delivered).not.toContain('taking a little longer');
+		expect(delivered).not.toContain('Latest update');
 	});
 
-	it('renders the return form and its confirmation', () => {
-		const form = render(ReturnPage, { props: { data: { order: deliveredOrder } } }).body;
+	it("writes the Control Tower's updates the way customers read them", () => {
+		expect(serviceStatusText('IN_TRANSIT')).toBe('In transit');
+		expect(serviceStatusText('Ready for Pickup')).toBe('Ready for pickup');
+		expect(latestUpdateText({ organization: 'Webshop', status: 'processed' })).toBe('GIFTS-4-U: Processed');
+		expect(latestUpdateText({ organization: 'Warehouse', status: 'Picking' })).toBe('Our warehouse: Picking');
+		expect(delayText({ organization: 'PRINTZ', days: 2 })).toBe('PRINTZ reported a delay of 2 days');
+		// In CEST in summer
+		expect(formatDateTime('2026-07-14T09:32:00.000Z')).toBe('14 Jul 2026, 11:32 CEST');
+	});
+
+	it('renders an order with its progress, products and summary', () => {
+		const html = render(OrderPage, { props: { data: { order: orderAt('processed') } } }).body;
+		expect(html).toContain('My order · #12');
+		expect(html).toContain('Processed');
+		expect(html).toContain('Warehouse is processing order for shipment');
+		expect(html).toContain('“Best mum” in pink');
+		expect(html).toContain('"Best Boss" mug');
+		expect(html).toContain('€56.95');
+		expect(html).toContain('Paid by Bank transfer');
+		expect(html.match(/class="step done"/g)).toHaveLength(2); // Ordered, In production
+		// Not shipped yet: nothing to confirm or return
+		expect(html).not.toContain('Confirm receipt');
+		expect(html).not.toContain('href="/orders/12/return"');
+	});
+
+	it('tells the customer when their payment is late, which delays the order', () => {
+		const html = render(OrderPage, { props: { data: { order: orderAt('payment delayed') } } }).body;
+		expect(html).toContain('Your gift is taking a little longer');
+		expect(html).toContain('This adds 2 days to the delivery');
+		expect(render(OrderPage, { props: { data: { order: orderAt('placed') } } }).body).not.toContain('taking a little longer');
+	});
+
+	it('lets the customer confirm receipt once the order is shipped, and return it once delivered', () => {
+		const shipped = render(OrderPage, { props: { data: { order: orderAt('in transit') } } }).body;
+		expect(shipped).toContain('Confirm receipt');
+		expect(shipped).not.toContain('href="/orders/12/return"');
+
+		const delivered = render(OrderPage, { props: { data: { order: orderAt('delivered') } } }).body;
+		expect(delivered).toContain('Confirm receipt');
+		expect(delivered).toContain('href="/orders/12/return"');
+
+		const received = render(OrderPage, { props: { data: { order: orderAt('received') } } }).body;
+		expect(received).not.toContain('Confirm receipt');
+		expect(received).toContain('You confirmed that your gifts arrived on 12 Dec 2026');
+		expect(received).toContain('href="/orders/12/return"');
+
+		expect(render(OrderPage, { props: { data: { order: orderAt('return requested') } } }).body).toContain('You requested a return');
+	});
+
+	it('renders the return form with each product, and its confirmation', () => {
+		const form = render(ReturnPage, { props: { data: { order: orderAt('delivered') } } }).body;
 		expect(form).toContain('Reason for return');
 		expect(form).toContain('Wrong product / wrong photo');
+		expect(form).toContain('ordered 2');
+		expect(form).toMatch(/max="2"[^>]*value="2"|value="2"[^>]*max="2"/);
+		expect(form).toContain('Submit return');
 
-		page.url = new URL('http://localhost/orders/ORD-5530/return/confirmation?reason=Damaged');
-		const confirmation = render(ReturnConfirmation, { props: { data: { order: deliveredOrder } } }).body;
+		expect(render(ReturnPage, { props: { data: { order: orderAt('in transit') } } }).body).toContain('can’t be returned right now');
+
+		page.url = new URL('http://localhost/orders/12/return/confirmation?reason=Damaged');
+		const confirmation = render(ReturnConfirmation, { props: { data: { order: orderAt('return requested') } } }).body;
 		expect(confirmation).toContain('Return confirmation');
-		expect(confirmation).toContain('ORD-5530 · Damaged');
+		expect(confirmation).toContain('#12 · Damaged');
+		expect(confirmation).toContain('Return requested');
+	});
+
+	it('renders the staff page with the statuses each order can move to', () => {
+		const orders = [orderAt('placed', 14), orderAt('processed', 13), orderAt('received', 12)];
+		const html = render(StaffPage, { props: { data: { orders, statuses } } }).body;
+		expect(html).toContain('href="/orders/14"');
+		expect(html).toContain('Emma');
+		expect(html).toContain('Payment delayed (+2 days)');
+		expect(html).not.toContain('In transit</option>');
+		expect(html).toContain('Comes from DHL');
+		expect(html).toContain('Set by the customer');
+		expect(render(StaffPage, { props: { data: { orders: null, statuses: [] } } }).body).toContain('The orders could not be loaded');
 	});
 
 	it('renders the error page', () => {
@@ -205,6 +334,14 @@ describe('Webshop pages', () => {
 		const html = render(Layout, { props: { children } }).body;
 		expect(html).toContain('Cart (3)');
 		expect(html).toContain('page content');
+		expect(html).toContain('href="/login"');
+		expect(html).toContain('href="/staff"');
+
+		startSession(customer);
+		const loggedIn = render(Layout, { props: { children } }).body;
+		expect(loggedIn).toContain('Hi, Emma');
+		expect(loggedIn).toContain('Log out');
+		expect(loggedIn).not.toContain('href="/login"');
 	});
 });
 
@@ -410,11 +547,129 @@ describe('Loading from the backend', () => {
 	});
 });
 
-describe('Unknown orders', () => {
-	it('gives a 404 for an order that does not exist', () => {
-		expect(() => loadOrder({ params: { id: 'ORD-0000' } } as Parameters<typeof loadOrder>[0])).toThrow(
-			expect.objectContaining({ status: 404 })
-		);
+const loadOrderWith = (id: string, fetch: typeof globalThis.fetch) =>
+	loadOrder({ params: { id }, fetch } as unknown as Parameters<typeof loadOrder>[0]);
+const loadMyOrdersWith = (fetch: typeof globalThis.fetch) => loadMyOrders({ fetch } as unknown as Parameters<typeof loadMyOrders>[0]);
+const loadStaffWith = (fetch: typeof globalThis.fetch) => loadStaff({ fetch } as unknown as Parameters<typeof loadStaff>[0]);
+// What a fake gateway was sent: the body of its only call
+const sentBody = (fetch: ReturnType<typeof fakeGateway>) => JSON.parse(String(fetch.mock.calls[0][1]?.body));
+
+describe('Orders from the backend', () => {
+	beforeEach(() => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+	});
+	afterEach(() => vi.restoreAllMocks());
+
+	it("gets the logged-in customer's orders for My orders, and none without a customer", async () => {
+		expect(await loadMyOrdersWith(fakeGateway({}))).toEqual({ customer: null, orders: [] });
+
+		startSession(customer);
+		const fetch = fakeGateway({ '/webshop/customers/6/orders': answerWith([orderAt('placed')]) });
+		const data = await loadMyOrdersWith(fetch);
+		expect(data.orders).toEqual([orderAt('placed')]);
+		expect(await loadMyOrdersWith(fakeGateway({ '/webshop/customers/6/orders': unreachable }))).toMatchObject({ orders: null });
+	});
+
+	it('gets one order, and gives a 404 for an order that does not exist', async () => {
+		const order = orderAt('delivered');
+		expect(await loadOrderWith('12', fakeGateway({ '/webshop/orders/12': answerWith(order) }))).toEqual({ order });
+		await expect(loadOrderWith('99', fakeGateway({}))).rejects.toMatchObject({ status: 404 });
+		await expect(loadOrderWith('abc', fakeGateway({ '/webshop/orders/abc': answerStatus(400) }))).rejects.toMatchObject({ status: 404 });
+		await expect(loadOrderWith('12', fakeGateway({ '/webshop/orders/12': unreachable }))).rejects.toMatchObject({ status: 503 });
+		expect(await getOrder('99', fakeGateway({}))).toBeNull();
+	});
+
+	it('gets every order, newest first, and every status for the staff page', async () => {
+		const fetch = fakeGateway({ '/webshop/orders': answerWith([orderAt('placed', 1), orderAt('placed', 2)]), '/webshop/order-statuses': answerWith(statuses) });
+		const data = await loadStaffWith(fetch);
+		expect(data.orders?.map((order) => order.id)).toEqual([2, 1]);
+		expect(data.statuses).toEqual(statuses);
+		expect(await loadStaffWith(fakeGateway({ '/webshop/orders': unreachable }))).toEqual({ orders: null, statuses: [] });
+	});
+
+	it('only offers the staff the moves the webshop-service accepts', () => {
+		const choices = (label: string) => statusChoices(orderAt(label), statuses).flatMap((choice) => choice.statuses.map((s) => s.label));
+		expect(choices('placed')).toEqual(['payment delayed', 'processed']);
+		// Only forward: a delayed payment can't go back to placed, so its 2 days are added once
+		expect(choices('payment delayed')).toEqual(['processed']);
+		expect(choices('processed')).toEqual([]);
+		expect(choices('in transit')).toEqual([]);
+		expect(choices('delivered')).toEqual([]);
+		expect(choices('received')).toEqual([]);
+		expect(choices('return requested')).toEqual([]);
+	});
+
+	it('only offers processed for an order with products, as the warehouse and PRINTZ need one', () => {
+		const empty = (label: string) => ({ ...orderAt(label), orderParts: [] });
+		const choices = (order: Order) => statusChoices(order, statuses).flatMap((choice) => choice.statuses.map((s) => s.label));
+		expect(choices(empty('placed'))).toEqual(['payment delayed']);
+		expect(choices(empty('payment delayed'))).toEqual([]);
+		expect(whoMovesItOn(empty('payment delayed'))).toBe('Needs a product first');
+	});
+
+	it('says who moves an order on when the staff can not: DHL, then the customer', () => {
+		expect(whoMovesItOn(orderAt('processed'))).toBe('Comes from DHL');
+		expect(whoMovesItOn(orderAt('in transit'))).toBe('Comes from DHL');
+		expect(whoMovesItOn(orderAt('delivered'))).toBe('Set by the customer');
+		expect(whoMovesItOn(orderAt('return requested'))).toBe('Set by the customer');
+	});
+
+	it('tells the staff where a processed order went, and when a delay moved its delivery', () => {
+		const placed = orderAt('placed');
+		expect(changeMessage(placed, orderAt('processed'))).toBe('Order #12 is now “Processed”. It was handed over to the warehouse and PRINTZ.');
+		const delayed = { ...orderAt('payment delayed'), estimatedDelivery: '2026-12-20T11:00:00.000Z' };
+		expect(changeMessage(placed, delayed)).toBe('Order #12 is now “Payment delayed”. Its expected delivery moved to Sunday, 20 December 2026.');
+		expect(changeMessage(orderAt('processed'), orderAt('in transit'))).toBe('Order #12 is now “In transit”.');
+	});
+
+	it('logs in, and shows the message when the email or password is wrong', async () => {
+		const fetch = fakeGateway({ '/webshop/customers/login': answerWith(customer) });
+		expect(await logIn('emma@example.com', 'supersecret1', fetch)).toEqual(customer);
+		expect(fetch).toHaveBeenCalledWith(`${API_URL}/webshop/customers/login`, expect.objectContaining({ method: 'POST' }));
+		expect(sentBody(fetch)).toEqual({ email: 'emma@example.com', password: 'supersecret1' });
+
+		const refused = fakeGateway({ '/webshop/customers/login': () => Response.json({ error: { message: 'Invalid email or password' } }, { status: 401 }) });
+		await expect(logIn('emma@example.com', 'wrong', refused)).rejects.toThrow('Invalid email or password');
+	});
+
+	it('registers a customer, and shows the message when the email is taken', async () => {
+		const input = { username: 'Emma', email: 'emma@example.com', phone: '+31612345678', password: 'supersecret1', type: 'B2C' as const };
+		const fetch = fakeGateway({ '/webshop/customers': answerWith(customer) });
+		expect(await register(input, fetch)).toEqual(customer);
+		expect(sentBody(fetch)).toEqual(input);
+
+		const refused = fakeGateway({ '/webshop/customers': () => Response.json({ error: { message: 'Email already in use' } }, { status: 409 }) });
+		await expect(register(input, refused)).rejects.toThrow('Email already in use');
+	});
+
+	it('changes a status, confirms receipt and requests a return', async () => {
+		const status = fakeGateway({ '/webshop/orders/12/status': answerWith(orderAt('processed')) });
+		expect((await changeOrderStatus(12, statusLabelled('processed').id, status)).status.label).toBe('processed');
+		expect(sentBody(status)).toEqual({ statusId: 3 });
+
+		const refused = fakeGateway({ '/webshop/orders/12/status': () => Response.json({ error: { message: 'Not allowed' } }, { status: 409 }) });
+		await expect(changeOrderStatus(12, 7, refused)).rejects.toThrow('Not allowed');
+
+		const receipt = fakeGateway({ '/webshop/orders/12/confirm-receipt': answerWith(orderAt('received')) });
+		expect((await confirmReceipt(12, receipt)).status.label).toBe('received');
+
+		const request = { reason: 'Damaged: the handle broke off', parts: [{ orderPartId: 30, quantity: 1 }] };
+		const returned = fakeGateway({ '/webshop/orders/12/return': answerWith(orderAt('return requested')) });
+		expect((await requestReturn(12, request, returned)).status.label).toBe('return requested');
+		expect(sentBody(returned)).toEqual(request);
+	});
+
+	it('remembers the logged-in customer, and only sends them on to pages of the webshop', () => {
+		startSession(customer);
+		expect(session.customer).toEqual(customer);
+		endSession();
+		expect(session.customer).toBeNull();
+
+		const next = (search: string) => nextPage(new URL(`http://localhost/login${search}`));
+		expect(next('?next=/checkout')).toBe('/checkout');
+		expect(next('')).toBe('/orders');
+		expect(next('?next=//evil.example')).toBe('/orders');
+		expect(next('?next=https://evil.example')).toBe('/orders');
 	});
 });
 

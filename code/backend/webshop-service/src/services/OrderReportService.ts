@@ -6,19 +6,22 @@ import { formatDate } from './DeliveryService.js';
 import { notificationService } from './NotificationService.js';
 import { ORDER_DEFECT, orderDefectService } from './OrderDefectService.js';
 import { ORDER_STATUS, hasLabel, orderStatusService } from './OrderStatusService.js';
+import { orderTrackingService } from './OrderTrackingService.js';
+import { orderSyncService } from './OrderSyncService.js';
 
 // The report with its defect, the part's SKU, and the order's customer type, which decides the priority
 const reportDetails = {
   orderDefect: true,
   orderPart: {
-    include: { order: { select: { id: true, customer: { select: { id: true, username: true, type: true } } } } },
+    include: { order: { select: { id: true, customerType: true, customer: { select: { id: true, username: true, type: true } } } } },
   },
 } satisfies OrderReportInclude;
 
-// Reports on B2B orders are priority (A4) and handled before B2C reports (B5)
-const withPriority = <T extends { orderPart: { order: { customer: { type: string } } } }>(report: T) => ({
+// Reports on B2B orders are priority (A4) and handled before B2C reports (B5). The order's own type counts: the one
+// its customer had when it was placed (US-007).
+const withPriority = <T extends { orderPart: { order: { customerType: string } } }>(report: T) => ({
   ...report,
-  priority: report.orderPart.order.customer.type === 'B2B',
+  priority: report.orderPart.order.customerType === 'B2B',
 });
 
 const reportKey = (orderPartId: number, orderDefectId: number) => ({
@@ -30,7 +33,7 @@ export class OrderReportService {
   async getAll({ limit, offset }: PaginationQuery) {
     const reports = await prisma.orderReport.findMany({
       include: reportDetails,
-      orderBy: [{ orderPart: { order: { customer: { type: 'asc' } } } }, { orderPartId: 'asc' }, { orderDefectId: 'asc' }],
+      orderBy: [{ orderPart: { order: { customerType: 'asc' } } }, { orderPartId: 'asc' }, { orderDefectId: 'asc' }],
       take: limit,
       skip: offset,
     });
@@ -51,7 +54,8 @@ export class OrderReportService {
     });
     if (!part) throw new HttpError(404, 'Order part not found');
     const defect = await orderDefectService.getById(input.orderDefectId);
-    const { order } = part;
+    // Whether it is in transit or delivered by now comes from DHL, its expected delivery from the Control Tower
+    const [order] = await orderSyncService.bringUpToDate([part.order]);
 
     if (hasLabel(defect, ORDER_DEFECT.return)) {
       throw new HttpError(400, 'Returns are requested with POST /orders/:id/return');
@@ -83,6 +87,11 @@ export class OrderReportService {
       prisma.orderReport.create({ data: input, include: reportDetails }),
       prisma.order.update({ where: { id: order.id }, data: { statusId: issueReported.id } }),
     ]);
+
+    // A second report on an order that already has an issue doesn't change its status, so there's nothing to send
+    if (order.statusId !== issueReported.id) {
+      await orderTrackingService.reportStatusChange(order.id, order.status.label, issueReported);
+    }
 
     const result = withPriority(report);
     if (result.priority) {
