@@ -133,8 +133,10 @@ export const updateImageInputSchema = z.object({
 // Placing an order: the order with all its parts in one request (FR27), so the warehouse gets the whole order at once.
 // A customized part (FR19) needs its color, size and text and can have an image; a pre-made part (FR57) has neither.
 // The status, price and estimated delivery are set by the webshop, not the customer.
+// The delivery address is stored with the order: a gift can go to someone other than the customer.
 export const placeOrderInputSchema = z.object({
   customerId: createOrderInputSchema.shape.customerId,
+  deliveryAddress: z.string({ required_error: 'Delivery address is mandatory' }).trim().min(1, 'Delivery address is mandatory'),
   paymentMethod: paymentMethodSchema,
   parts: z.array(z.object({
     sku: skuSchema,

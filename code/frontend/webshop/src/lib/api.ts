@@ -89,7 +89,7 @@ export interface PlacedOrder {
 // Places the order with all its products at once; the webshop-service saves it and sends it on to the warehouse.
 // Throws the webshop-service's error message when it refuses the order, e.g. a product that no longer exists.
 export async function placeOrder(
-	order: { customerId: number; paymentMethod: string; parts: PlaceOrderPart[] },
+	order: { customerId: number; paymentMethod: string; deliveryAddress: string; parts: PlaceOrderPart[] },
 	fetchFn: typeof fetch = fetch
 ): Promise<PlacedOrder> {
 	const response = await fetchFn(`${API_URL}/webshop/orders/place`, {

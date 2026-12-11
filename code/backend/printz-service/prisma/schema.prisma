@@ -26,6 +26,9 @@ model PrintzOrder {
   // Order id in the webshop service: a reference across services, not a database relation
   gfuOrderId    Int                  @map("gfu_order_id")
   sku           String
+  // Handle with care: DHL passes the tag on when it delivers the order here, and gets it back when it
+  // picks the finished order up
+  fragile       Boolean              @default(false)
   statusId      Int                  @map("status")
   status        PrintzStatus         @relation(fields: [statusId], references: [id])
   statusChanges PrintzStatusChange[]

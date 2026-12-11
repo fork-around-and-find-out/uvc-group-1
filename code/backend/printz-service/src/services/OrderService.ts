@@ -2,7 +2,7 @@ import { prisma } from '../lib/prisma.js';
 import { toCet } from '../lib/cet.js';
 import { HttpError } from '../middleware/errorHandling.js';
 import type { PrintzStatus } from '../generated/prisma/client.js';
-import type { CreateOrderInput, OrderFilterQuery, PaginationQuery } from '../validation/schemas.js';
+import type { CreateOrderInput, OrderFilterQuery, PaginationQuery, UpdateOrderInput } from '../validation/schemas.js';
 
 // Every order is returned with its full status, not just the statusId
 const withStatus = { status: true } as const;
@@ -16,6 +16,8 @@ const withCustomerOrderLink = <T extends { gfuOrderId: number }>(order: T) => ({
 const CONTROL_TOWER_SERVICE_URL = process.env.CONTROL_TOWER_SERVICE_URL || 'http://localhost:4000';
 // DHL brings a finished order from PRINTZ to the customer
 const DHL_SERVICE_URL = process.env.DHL_SERVICE_URL || 'http://localhost:4004';
+// The webshop has the customer's delivery address, which DHL needs
+const WEBSHOP_SERVICE_URL = process.env.WEBSHOP_SERVICE_URL || 'http://localhost:4008';
 const REQUEST_TIMEOUT_MS = 5000;
 
 // The author is PRINTZ's name exactly as the Control Tower seed has it (case-sensitive)
@@ -55,6 +57,13 @@ export class OrderService {
       data: { gfuOrderId: input.gfuOrderId, sku: input.sku, statusId: initialStatus.id },
       include: withStatus,
     });
+    return withCustomerOrderLink(order);
+  }
+
+  // DHL sets the fragile tag when it delivers the order here, so it can be sent back when DHL is booked
+  async updateOrder(id: number, input: UpdateOrderInput) {
+    await this.getOrderById(id);
+    const order = await prisma.printzOrder.update({ where: { id }, data: { fragile: input.fragile }, include: withStatus });
     return withCustomerOrderLink(order);
   }
 
@@ -121,17 +130,22 @@ export class OrderService {
   }
 
   // PRINTZ has one order per product of a GFU order, but DHL ships the GFU order as one parcel:
-  // it is booked once the last of them is ready for pickup.
+  // it is booked once the last of them is ready for pickup, with the fragile tag DHL delivered it with.
   private async bookDhlWhenAllReady(gfuOrderId: number) {
     const notReady = await prisma.printzOrder.count({
       where: { gfuOrderId, status: { label: { not: READY_FOR_PICKUP_STATUS } } },
     });
     if (notReady > 0) return;
 
+    const deliveryAddress = await this.getDeliveryAddress(gfuOrderId);
     try {
+      // One parcel: it is fragile as soon as one of its products is
+      const fragileProducts = await prisma.printzOrder.count({ where: { gfuOrderId, fragile: true } });
       await this.postJson(`${DHL_SERVICE_URL}/orders`, {
         gfuOrderId,
         route: DHL_ROUTE,
+        fragile: fragileProducts > 0,
+        ...(deliveryAddress && { deliveryAddress }),
         weightGrams: randomInt(100, 5000),
         heightMillimeters: randomInt(50, 1000),
         widthMillimeters: randomInt(50, 1000),
@@ -139,6 +153,24 @@ export class OrderService {
       });
     } catch (error) {
       console.error(`Order ${gfuOrderId} is ready for pickup, but DHL could not be booked:`, error);
+    }
+  }
+
+  // The customer's delivery address is stored with the order in the webshop (the GFU order id is its id there).
+  // Without it DHL is still booked, so the parcel isn't held up; the address is then missing in DHL.
+  private async getDeliveryAddress(gfuOrderId: number): Promise<string | undefined> {
+    try {
+      const url = `${WEBSHOP_SERVICE_URL}/orders/${gfuOrderId}`;
+      const response = await fetch(url, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+      const json = (await response.json().catch(() => undefined)) as
+        | { data?: { deliveryAddress?: string | null }; error?: { message?: string } }
+        | undefined;
+      if (!response.ok) throw new Error(`GET ${url} failed (${response.status}): ${json?.error?.message ?? 'no message'}`);
+      if (!json?.data?.deliveryAddress) throw new Error(`The webshop has no delivery address for order ${gfuOrderId}`);
+      return json.data.deliveryAddress;
+    } catch (error) {
+      console.error(`Order ${gfuOrderId} is booked with DHL without a delivery address:`, error);
+      return undefined;
     }
   }
 

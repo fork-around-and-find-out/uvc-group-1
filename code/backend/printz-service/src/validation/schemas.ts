@@ -42,8 +42,9 @@ export const changeOrderStatusInputSchema = z.object({
   statusId: z.number({ required_error: 'Selecting a status is mandatory' }).int().min(1, 'Selecting a status is mandatory'),
 });
 
+// Body of PATCH /orders/:id. The status is changed with POST /orders/:id/status, which keeps its history.
 export const updateOrderInputSchema = z.object({
-  statusId: z.number().int().min(1).optional(),
+  fragile: z.boolean({ required_error: 'Fragile is mandatory', invalid_type_error: 'Fragile must be true or false' }),
 });
 
 // export

@@ -3,8 +3,8 @@ import { prisma } from '../src/lib/prisma.js';
 import { toCet } from '../src/lib/cet.js';
 import { OrderService } from '../src/services/OrderService.js';
 import { HttpError } from '../src/middleware/errorHandling.js';
-import { changeOrderStatusInputSchema } from '../src/validation/schemas.js';
-import { CONTROL_TOWER_SERVICE_URL, DHL_SERVICE_URL } from './testEnv.js';
+import { changeOrderStatusInputSchema, updateOrderInputSchema } from '../src/validation/schemas.js';
+import { CONTROL_TOWER_SERVICE_URL, DHL_SERVICE_URL, WEBSHOP_SERVICE_URL } from './testEnv.js';
 
 // The four statuses of the seed
 const RECEIVED = 1;
@@ -20,13 +20,21 @@ interface FetchCall {
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
-// Fakes the Control Tower and DHL; every request PRINTZ makes is recorded in `calls`
+const DELIVERY_ADDRESS = 'Jan Jansen, Dorpsstraat 1, 1234 AB Amsterdam, Netherlands';
+
+// The webshop answers with the order and its delivery address; the Control Tower and DHL accept everything
+const answerAll = (url: string) =>
+  url.startsWith(WEBSHOP_SERVICE_URL)
+    ? json(200, { data: { id: 7, deliveryAddress: DELIVERY_ADDRESS } })
+    : json(201, { data: { id: 1 } });
+
+// Fakes the Control Tower, DHL and the webshop; every request PRINTZ makes is recorded in `calls`
 let calls: FetchCall[];
-const mockServices = (answer: (url: string) => Response | Promise<Response> = () => json(201, { data: { id: 1 } })) => {
+const mockServices = (answer: (url: string) => Response | Promise<Response> = answerAll) => {
   calls = [];
   jest.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const url = String(input);
-    calls.push({ url, body: JSON.parse(String(init?.body)) });
+    calls.push({ url, body: init?.body ? JSON.parse(String(init.body)) : {} });
     return answer(url);
   });
 };
@@ -90,6 +98,34 @@ describe('choosing a production status', () => {
     expect(changeOrderStatusInputSchema.safeParse({}).success).toBe(false);
     expect(changeOrderStatusInputSchema.safeParse({ statusId: [1, 2] }).success).toBe(false);
     expect(changeOrderStatusInputSchema.safeParse({ statusId: 'In Production' }).success).toBe(false);
+  });
+});
+
+describe('the fragile tag from DHL', () => {
+  it('starts as not fragile', async () => {
+    const order = await orderService.createOrder({ gfuOrderId: 1, sku: '02-L-W-00' });
+
+    expect(order.fragile).toBe(false);
+  });
+
+  it('is stored when DHL sets it, without changing the status', async () => {
+    const order = await createOrder(1);
+
+    const updated = await orderService.updateOrder(order.id, { fragile: true });
+
+    expect(updated.fragile).toBe(true);
+    expect(updated.status.label).toBe('Received');
+    expect(await prisma.printzStatusChange.count()).toBe(0);
+  });
+
+  it('gives a 404 for an unknown order', async () => {
+    await expect(orderService.updateOrder(99999, { fragile: true })).rejects.toEqual(new HttpError(404, 'Order not found'));
+  });
+
+  it('accepts only true or false', () => {
+    expect(updateOrderInputSchema.safeParse({ fragile: true }).success).toBe(true);
+    expect(updateOrderInputSchema.safeParse({}).success).toBe(false);
+    expect(updateOrderInputSchema.safeParse({ fragile: 'yes' }).success).toBe(false);
   });
 });
 
@@ -197,6 +233,44 @@ describe('booking DHL', () => {
 
     await orderService.changeOrderStatus(mug.id, READY_FOR_PICKUP);
     expect(dhlCalls()).toHaveLength(1);
+  });
+
+  it('books DHL as not fragile when DHL delivered no product as fragile', async () => {
+    const order = await createOrder(7, IN_PRODUCTION);
+
+    await orderService.changeOrderStatus(order.id, READY_FOR_PICKUP);
+
+    expect(dhlCalls()[0].body).toMatchObject({ fragile: false });
+  });
+
+  it('books DHL as fragile when one product of the parcel is fragile', async () => {
+    const shirt = await createOrder(7, IN_PRODUCTION);
+    const mug = await createOrder(7, IN_PRODUCTION);
+    await orderService.updateOrder(mug.id, { fragile: true });
+
+    await orderService.changeOrderStatus(shirt.id, READY_FOR_PICKUP);
+    await orderService.changeOrderStatus(mug.id, READY_FOR_PICKUP);
+
+    expect(dhlCalls()[0].body).toMatchObject({ gfuOrderId: 7, fragile: true });
+  });
+
+  it('books DHL with the delivery address the webshop has for the GFU order', async () => {
+    const order = await createOrder(7, IN_PRODUCTION);
+
+    await orderService.changeOrderStatus(order.id, READY_FOR_PICKUP);
+
+    expect(calls.some((c) => c.url === `${WEBSHOP_SERVICE_URL}/orders/7`)).toBe(true);
+    expect(dhlCalls()[0].body).toMatchObject({ gfuOrderId: 7, deliveryAddress: DELIVERY_ADDRESS });
+  });
+
+  it('still books DHL, without an address, when the webshop cannot give one', async () => {
+    mockServices((url) => (url.startsWith(WEBSHOP_SERVICE_URL) ? json(404, { error: { message: 'Order not found' } }) : answerAll(url)));
+    const order = await createOrder(7, IN_PRODUCTION);
+
+    await orderService.changeOrderStatus(order.id, READY_FOR_PICKUP);
+
+    expect(dhlCalls()).toHaveLength(1);
+    expect(dhlCalls()[0].body).not.toHaveProperty('deliveryAddress');
   });
 
   it('still saves the change when DHL cannot be booked', async () => {
