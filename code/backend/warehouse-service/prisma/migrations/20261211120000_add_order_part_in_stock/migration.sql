@@ -1,0 +1,2 @@
+-- AlterTable
+ALTER TABLE "order_parts" ADD COLUMN "in_stock" BOOLEAN NOT NULL DEFAULT true;

@@ -10,6 +10,8 @@ const REQUEST_TIMEOUT_MS = 5000;
 const RECEIVED_STATUS_LABEL = 'Received';
 // The last status of the chain: only then is the order passed on to DHL
 const READY_FOR_PICKUP_LABEL = 'Ready for pickup';
+// The first step after Received: an order that was waiting for stock starts here once the stock arrived
+const PICKING_STATUS_LABEL = 'Picking';
 const DHL_ROUTE = 'warehouse - PRINTZ';
 
 // DHL needs a weight and dimensions; the warehouse does not track them, so they are made up
@@ -92,6 +94,14 @@ export class OrderService {
       }
     }
 
+    // The short parts wait for the purchase order to arrive (see continueWaitingOrders)
+    if (shortParts.length > 0) {
+      await prisma.orderPart.updateMany({
+        where: { id: { in: shortParts.map((part) => part.id) } },
+        data: { inStock: false },
+      });
+    }
+
     // The order stays in the warehouse even if the Control Tower cannot be reached
     try {
       for (const part of shortParts) {
@@ -101,7 +111,42 @@ export class OrderService {
       console.error(`Order ${order.id} was created, but could not be passed on:`, error);
     }
 
-    return order;
+    return this.getById(order.id);
+  }
+
+  // Called when stock of a SKU arrives: the waiting parts take it, oldest order first
+  // An order that has all its parts in stock again starts the warehouse flow at Picking
+  // Returns the ids of those orders
+  async continueWaitingOrders(sku: string) {
+    const waitingParts = await prisma.orderPart.findMany({
+      where: { sku: sku, inStock: false },
+      orderBy: [{ orderId: 'asc' }, { id: 'asc' }],
+    });
+
+    const startedOrders: number[] = [];
+    for (const part of waitingParts) {
+      const taken = await prisma.stock.updateMany({
+        where: { sku: part.sku, quantity: { gte: part.quantity } },
+        data: { quantity: { decrement: part.quantity } },
+      });
+      if (taken.count === 0) {
+        continue;
+      }
+      await prisma.orderPart.update({ where: { id: part.id }, data: { inStock: true } });
+
+      const stillWaiting = await prisma.orderPart.count({ where: { orderId: part.orderId, inStock: false } });
+      const order = await this.getById(part.orderId);
+      if (stillWaiting === 0 && order.status.label === RECEIVED_STATUS_LABEL) {
+        const picking = await this.getStatusByLabel(PICKING_STATUS_LABEL);
+        try {
+          await this.changeStatus(order.id, picking.id);
+        } catch (error) {
+          console.error(`Order ${order.id} has its stock now, but could not be moved to ${PICKING_STATUS_LABEL}:`, error);
+        }
+        startedOrders.push(order.id);
+      }
+    }
+    return startedOrders;
   }
 
   // Ship the order from the warehouse to PRINTZ; DHL starts every new order at its own initial status

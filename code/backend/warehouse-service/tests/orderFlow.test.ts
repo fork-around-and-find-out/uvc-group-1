@@ -1,6 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { prisma } from '../src/lib/prisma.js';
 import { orderService } from '../src/services/OrderService.js';
+import { purchaseOrderService } from '../src/services/PurchaseOrderService.js';
 import { HttpError } from '../src/middleware/errorHandling.js';
 import { DHL_SERVICE_URL, CONTROL_TOWER_SERVICE_URL } from './testEnv.js';
 
@@ -293,5 +294,92 @@ describe('changing the status of a warehouse order', () => {
   it('rejects an unknown status with a 404 and sends nothing', async () => {
     await expect(orderService.changeStatus(200001, 99)).rejects.toMatchObject({ status: 404 });
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe('confirming the reception of a purchase order', () => {
+  const stockOf = async (sku: string) => (await prisma.stock.findUniqueOrThrow({ where: { sku } })).quantity;
+  const receptions = () => calls.filter((c) => c.url === `${CONTROL_TOWER_SERVICE_URL}/purchase-orders/300001/status`);
+
+  // The Control Tower has purchase order 300001; every other request gets a 201
+  const mockControlTower = (purchaseOrder: Record<string, unknown>) =>
+    mockServices((url) =>
+      url === `${CONTROL_TOWER_SERVICE_URL}/purchase-orders/300001`
+        ? json(200, { data: { id: 300001, expectedArrival: '2026-12-20T13:00:00+01:00', ...purchaseOrder } })
+        : json(201, { data: { id: 1 } }),
+    );
+
+  it('sends Received to the Control Tower with Warehouse as the author', async () => {
+    mockControlTower({ sku: 'NO-THRESHOLD', quantity: 30, status: 'Ready for pickup' });
+
+    await purchaseOrderService.confirmReception(300001);
+
+    expect(receptions()).toHaveLength(1);
+    expect(receptions()[0]).toMatchObject({
+      method: 'POST',
+      body: { author: 'Warehouse', status: 'Received', delayDays: 0, expectedArrival: '2026-12-20T13:00:00+01:00' },
+    });
+  });
+
+  it('adds the full ordered quantity to the stock', async () => {
+    mockControlTower({ sku: 'NO-THRESHOLD', quantity: 30, status: 'Ready for pickup' });
+
+    const reception = await purchaseOrderService.confirmReception(300001);
+
+    expect(await stockOf('NO-THRESHOLD')).toBe(42);
+    expect(reception).toMatchObject({ sku: 'NO-THRESHOLD', quantity: 30, stock: { quantity: 42 }, startedOrders: [] });
+  });
+
+  it('starts an order that was waiting for the stock at Picking', async () => {
+    // 25 in stock, 26 ordered: the part waits for the purchase order
+    await orderService.create(singlePart(300010, 'WITH-THRESHOLD', 26));
+    expect(await prisma.orderPart.findUnique({ where: { id: 300010 } })).toMatchObject({ inStock: false });
+    mockControlTower({ sku: 'WITH-THRESHOLD', quantity: 26, status: 'Ready for pickup' });
+
+    const reception = await purchaseOrderService.confirmReception(300001);
+
+    expect(reception.startedOrders).toEqual([300010]);
+    expect(await stockOf('WITH-THRESHOLD')).toBe(25);
+    expect(await prisma.orderPart.findUnique({ where: { id: 300010 } })).toMatchObject({ inStock: true });
+    expect((await orderService.getById(300010)).status.label).toBe('Picking');
+    expect(statusChanges()[0].body).toMatchObject({ orderId: 300010, lastStatus: 'Received', newStatus: 'Picking' });
+  });
+
+  it('gives the stock to the oldest waiting order first', async () => {
+    await orderService.create(singlePart(300011, 'WITH-THRESHOLD', 26));
+    await orderService.create(singlePart(300012, 'WITH-THRESHOLD', 26));
+    // 25 + 26 = 51: enough for one of the two
+    mockControlTower({ sku: 'WITH-THRESHOLD', quantity: 26, status: 'Ready for pickup' });
+
+    const reception = await purchaseOrderService.confirmReception(300001);
+
+    expect(reception.startedOrders).toEqual([300011]);
+    expect(await stockOf('WITH-THRESHOLD')).toBe(25);
+    expect((await orderService.getById(300012)).status.label).toBe('Received');
+  });
+
+  it('rejects a purchase order that was already received with a 409 and changes nothing', async () => {
+    mockControlTower({ sku: 'NO-THRESHOLD', quantity: 30, status: 'Received' });
+
+    await expect(purchaseOrderService.confirmReception(300001)).rejects.toMatchObject({ status: 409 });
+    expect(await stockOf('NO-THRESHOLD')).toBe(12);
+    expect(receptions()).toHaveLength(0);
+  });
+
+  it('rejects a purchase order the Control Tower does not know with a 404', async () => {
+    mockServices(() => json(404, { error: { message: 'Purchase order not found' } }));
+
+    await expect(purchaseOrderService.confirmReception(300001)).rejects.toMatchObject({ status: 404 });
+  });
+
+  it('adds nothing to stock when the Control Tower does not accept the reception', async () => {
+    mockServices((url) =>
+      url === `${CONTROL_TOWER_SERVICE_URL}/purchase-orders/300001`
+        ? json(200, { data: { id: 300001, sku: 'NO-THRESHOLD', quantity: 30, status: 'Ready for pickup', expectedArrival: null } })
+        : json(400, { error: { message: 'Status must be Confirmed, Preparing or Ready for pickup' } }),
+    );
+
+    await expect(purchaseOrderService.confirmReception(300001)).rejects.toMatchObject({ status: 502 });
+    expect(await stockOf('NO-THRESHOLD')).toBe(12);
   });
 });

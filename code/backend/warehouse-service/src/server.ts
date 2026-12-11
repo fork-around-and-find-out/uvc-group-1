@@ -3,6 +3,7 @@ import cors from 'cors';
 import dotenv from 'dotenv';
 import { errorHandler, notFoundHandler } from './middleware/errorHandling.js';
 import { ordersRouter } from './routes/orders.js';
+import { purchaseOrdersRouter } from './routes/purchaseOrders.js';
 import { statusesRouter } from './routes/statuses.js';
 import { stockRouter } from './routes/stock.js';
 
@@ -21,6 +22,7 @@ app.get('/health', (_req, res) => {
 });
 
 app.use('/orders', ordersRouter);
+app.use('/purchase-orders', purchaseOrdersRouter);
 app.use('/statuses', statusesRouter);
 app.use('/stock', stockRouter);
 

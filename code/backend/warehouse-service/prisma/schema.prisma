@@ -37,6 +37,8 @@ model OrderPart {
   order    Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
   sku      String
   quantity Int
+  // false while the stock doesn't cover the part; it waits for the purchase order to arrive
+  inStock  Boolean @default(true) @map("in_stock")
 
   @@map("order_parts")
 }
