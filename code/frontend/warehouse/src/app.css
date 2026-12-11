@@ -71,6 +71,8 @@ button { font: inherit; cursor: pointer; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 24px; }
 .chip { padding: 6px 16px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text); font-size: 13px; }
 .chip.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+/* Status dropdown on the orders page */
+.status-select { padding: 4px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); font-size: 13px; }
 
 /* Tables */
 table { width: 100%; border-collapse: collapse; font-size: 14px; }

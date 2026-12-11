@@ -13,7 +13,7 @@ export async function load({ fetch }): Promise<HongKongData> {
 		]);
 		return {
 			orders: orders.map((order) => toPurchaseOrder(order, products ?? [])),
-			statuses: statuses.map((status) => status.label),
+			statuses: statuses,
 			loadedAt: new Date(),
 			loadFailed: false,
 			productsFailed: products === null

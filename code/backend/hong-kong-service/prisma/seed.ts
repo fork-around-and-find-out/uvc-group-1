@@ -11,9 +11,9 @@ async function main() {
   console.log('Starting Hong Kong service database seed...');
 
   const statuses = [
-    { id: 1, label: 'Received', description: 'Order received', delay: 0 },
-    { id: 2, label: 'Processing', description: 'Order is being processed', delay: 0 },
-    { id: 3, label: 'Shipped', description: 'Order has been shipped', delay: 0 },
+    { id: 1, label: 'Confirmed', description: 'Hong Kong has confirmed the purchase order', delay: 0 },
+    { id: 2, label: 'Preparing', description: 'The goods are being prepared', delay: 0 },
+    { id: 3, label: 'Ready for pickup', description: 'The goods are ready for DHL to pick up', delay: 0 },
   ];
   for (const status of statuses) {
     await prisma.orderStatus.upsert({
@@ -47,10 +47,16 @@ async function main() {
     });
   }
 
+  // Expected arrival = today + 14 days + 1 day turnaround, in CET (the sample orders have no delay)
+  const arrival = new Date();
+  arrival.setUTCDate(arrival.getUTCDate() + 15);
+  const dutchTime = arrival.toLocaleString('sv-SE', { timeZone: 'Europe/Amsterdam', timeZoneName: 'longOffset' });
+  const expectedArrival = dutchTime.replace(' ', 'T').replace(' GMT', '');
+
   const orders = [
-    { gfuOrderId: 100001, sku: '02-L-W-01', quantity: 8216, statusId: 1 },
-    { gfuOrderId: 100002, sku: '06-M-W-00', quantity: 7140, statusId: 2 },
-    { gfuOrderId: 100003, sku: '03-M-B-01', quantity: 3340, statusId: 3 },
+    { gfuOrderId: 100001, sku: '02-L-W-01', quantity: 8216, statusId: 1, expectedArrival: expectedArrival },
+    { gfuOrderId: 100002, sku: '06-M-W-00', quantity: 7140, statusId: 2, expectedArrival: expectedArrival },
+    { gfuOrderId: 100003, sku: '03-M-B-01', quantity: 3340, statusId: 3, expectedArrival: expectedArrival },
   ];
   for (const order of orders) {
     const { gfuOrderId, ...data } = order;

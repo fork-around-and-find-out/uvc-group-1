@@ -179,6 +179,13 @@ describe('Control Tower pages', () => {
 		expect(html.indexOf('B2B')).toBeLessThan(html.indexOf('B2C'));
 	});
 
+	it("shows the status of each task's order", () => {
+		expect(controlTower.tasks.find((task) => task.orderId === 2)?.status).toBe('In transit');
+		const html = renderAt('/tasks', Tasks);
+		expect(html).toContain('<th>Status</th>');
+		expect(html).toContain('In transit');
+	});
+
 	it("shows an organisation's tasks in its Problems box", () => {
 		const html = renderAt('/organisations/printz', Printz);
 		expect(html).toContain('Print custom design on items');

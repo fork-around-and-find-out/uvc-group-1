@@ -10,7 +10,7 @@
  *
  * The checks leave the seeded data unchanged: PATCH requests send back the values a
  * record already has, and POST requests only send invalid bodies, which are rejected.
- * The one exception is a new purchase order, which isn't part of the seed.
+ * The one exception is a new purchase order with its status change and exception, which aren't part of the seed.
  */
 
 import 'dotenv/config';
@@ -200,6 +200,14 @@ async function main() {
   const delayedOrder = await get(`/orders/${orderId}`);
   check('Delay moves the delivery time', delayedOrder.body.data.estimatedDeliveryTime === expectedDelivery.toISOString(), delayedOrder);
 
+  const tasksAfterDelay = await get('/tasks');
+  const delayTask = tasksAfterDelay.body.data.find((item) => item.orderId === orderId && item.action === 'CONTACT');
+  check('Delay creates a task', delayTask !== undefined, tasksAfterDelay);
+
+  // Deletes the task the delay made, so the seeded data stays the same
+  const deletedDelayTask = await del(`/tasks/${delayTask.id}`);
+  check('Delete the delay task', deletedDelayTask.status === 200, deletedDelayTask);
+
   // Sends the original delivery time back, so the seeded data stays the same
   const restoredOrder = await patch(`/orders/${orderId}`, { estimatedDeliveryTime: order.body.data.estimatedDeliveryTime });
   check('Restore delivery time', restoredOrder.status === 200, restoredOrder);
@@ -243,6 +251,42 @@ async function main() {
 
   const unknownResend = await post('/purchase-orders/999999/resend');
   check('Resending an unknown purchase order returns 404', unknownResend.status === 404, unknownResend);
+
+  // Hong Kong reports a status change of the purchase order we just made
+  const changedAt = '2026-12-10T13:20:00+01:00';
+  const expectedArrival = '2026-12-25T13:00:00+01:00';
+  // The author must be spelled exactly as in the seed
+  const purchaseOrderUpdate = { author: 'Hong Kong', status: 'Preparing', delayDays: 0, changedAt, expectedArrival };
+  const purchaseOrderStatus = await post(`/purchase-orders/${purchaseOrder.body.data.id}/status`, purchaseOrderUpdate);
+  const lastChange = purchaseOrderStatus.body.data?.statusChanges?.at(-1);
+  check('Change purchase order status', purchaseOrderStatus.status === 200 && purchaseOrderStatus.body.data.status === 'Preparing'
+    && purchaseOrderStatus.body.data.expectedArrival === expectedArrival
+    && lastChange.author === 'Hong Kong' && lastChange.delayDays === 0, purchaseOrderStatus);
+
+  const wrongAuthor = await post(`/purchase-orders/${purchaseOrder.body.data.id}/status`, { ...purchaseOrderUpdate, author: 'hong kong' });
+  check('Author not spelled as in the seed returns 404', wrongAuthor.status === 404, wrongAuthor);
+
+  const noAuthor = await post(`/purchase-orders/${purchaseOrder.body.data.id}/status`, { ...purchaseOrderUpdate, author: undefined });
+  check('Purchase order status without author returns 400', noAuthor.status === 400, noAuthor);
+
+  const wrongStatus = await post(`/purchase-orders/${purchaseOrder.body.data.id}/status`, { ...purchaseOrderUpdate, status: 'Shipped' });
+  check('Unknown purchase order status returns 400', wrongStatus.status === 400, wrongStatus);
+
+  const unknownPurchaseOrder = await post('/purchase-orders/999999/status', purchaseOrderUpdate);
+  check('Status of an unknown purchase order returns 404', unknownPurchaseOrder.status === 404, unknownPurchaseOrder);
+
+  // Hong Kong reports an exception on the same purchase order, with the expected arrival moved 5 days
+  const newArrival = '2026-12-30T13:00:00+01:00';
+  const exception = { type: 'Incident', description: 'Fire in the factory', delayDays: 5, reportedAt: changedAt, expectedArrival: newArrival };
+  const withException = await post(`/purchase-orders/${purchaseOrder.body.data.id}/exceptions`, exception);
+  check('Add a purchase order exception', withException.status === 201 && withException.body.data.exceptions.length === 1
+    && withException.body.data.expectedArrival === newArrival, withException);
+
+  const wrongExceptionType = await post(`/purchase-orders/${purchaseOrder.body.data.id}/exceptions`, { ...exception, type: 'Flood' });
+  check('Unknown exception type returns 400', wrongExceptionType.status === 400, wrongExceptionType);
+
+  const unknownException = await post('/purchase-orders/999999/exceptions', exception);
+  check('Exception on an unknown purchase order returns 404', unknownException.status === 404, unknownException);
 
   console.log('Control tower service API checks passed.');
 }
