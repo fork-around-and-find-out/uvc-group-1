@@ -109,6 +109,41 @@ export async function getDhlShipments(fetchFn: typeof fetch = fetch): Promise<Ap
 	return readData(await fetchFn(`${API_URL}/dhl/orders`));
 }
 
+// The stock of one product, as the control-tower-service passes it on from the warehouse
+export interface ApiStockItem {
+	sku: string;
+	// Units in the warehouse now
+	quantity: number;
+	// The re-order threshold the CEO set; 0 until it is set
+	threshold: number;
+}
+
+// Every product's stock level and re-order threshold: GET /control-tower/stock
+export async function getStock(fetchFn: typeof fetch = fetch): Promise<ApiStockItem[]> {
+	return readData(await fetchFn(`${CONTROL_TOWER_URL}/stock`));
+}
+
+// The product names of the webshop, by SKU; the warehouse only knows SKUs
+export async function getProductTitles(fetchFn: typeof fetch = fetch): Promise<Record<string, string>> {
+	const products: { sku: string; title: string }[] = await readData(await fetchFn(`${API_URL}/webshop/products`));
+	return Object.fromEntries(products.map(({ sku, title }) => [sku, title]));
+}
+
+// Saves the re-order threshold of one product. Throws the backend's own message when it is refused,
+// e.g. an unknown SKU or a warehouse that can't be reached.
+export async function setStockThreshold(sku: string, threshold: number, fetchFn: typeof fetch = fetch): Promise<ApiStockItem> {
+	const response = await fetchFn(`${CONTROL_TOWER_URL}/stock/${encodeURIComponent(sku)}`, {
+		method: 'PATCH',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({ threshold })
+	});
+	if (!response.ok) {
+		const body: { error?: { message?: string } } | null = await response.json().catch(() => null);
+		throw new Error(body?.error?.message ?? `The API gateway answered ${response.status}`);
+	}
+	return readData(response);
+}
+
 // Resolving a task deletes it from the control-tower-service.
 // A 404 means it is already gone (e.g. resolved in another tab), which is fine too.
 export async function deleteTask(id: number, fetchFn: typeof fetch = fetch): Promise<void> {

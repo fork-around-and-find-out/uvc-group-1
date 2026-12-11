@@ -8,7 +8,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const page = vi.hoisted(() => ({ url: new URL('http://localhost/') }));
 vi.mock('$app/state', () => ({ page }));
 
-import { API_URL, type ApiDhlShipment, type ControlTowerData, type WebshopData } from '#lib/api.ts';
+import {
+	API_URL,
+	setStockThreshold,
+	type ApiDhlShipment,
+	type ApiStockItem,
+	type ControlTowerData,
+	type WebshopData
+} from '#lib/api.ts';
+import { parseThreshold, stockLevelStatus } from '#lib/stock.ts';
+import { load as loadStock, type StockPageData } from './routes/stock/+page.ts';
 import { controlTower, loadControlTower, resolveTask, showData } from '#lib/controlTower.svelte.ts';
 import { formatParcel } from '#lib/sampleData.ts';
 import Layout from './routes/+layout.svelte';
@@ -110,7 +119,6 @@ const pages: [string, Component, string[]][] = [
 	['/', Dashboard, ['Dashboard', 'Orders by status', 'Stock watch', 'Stock running low', 'Order #2 moved to in transit']],
 	['/orders', Orders, ['All orders', '#1', 'Lukas', '02-L-W-00', '20000 × Mug · Large · White', 'Warehouse']],
 	['/tasks', Tasks, ['Tasks &amp; exceptions', 'Open tasks (B2B first)', 'Pick items from aisle 4', 'Lukas · B2B']],
-	['/stock', Stock, ['Blank product inventory', '02 L W', 'Out of stock']],
 	['/stock/inbound', Inbound, ['Purchase orders on the way', 'PO-101', 'HKN-58209']],
 	['/organisations/hong-kong', HongKong, ['Inbound shipments', 'PO-102', 'Problems', 'Hong Kong operations']],
 	['/organisations/printz', Printz, ['Production orders', 'PRZ-001847', 'Printer fault']],
@@ -286,6 +294,71 @@ describe('Review feedback', () => {
 		expect(html).toContain('Inbound shipments');
 		expect(html).not.toContain('Stock availability');
 		expect(html).toContain('+5 days delay');
+	});
+});
+
+describe('Stock and re-order thresholds', () => {
+	// What the control-tower-service passes on from the warehouse; 03-M-B-00 has the default threshold
+	const stock: ApiStockItem[] = [
+		{ sku: '02-L-W-00', quantity: 400, threshold: 150 },
+		{ sku: '02-L-W-01', quantity: 0, threshold: 50 },
+		{ sku: '03-M-B-01', quantity: 62, threshold: 3340 },
+		{ sku: '03-M-B-00', quantity: 50000, threshold: 0 }
+	];
+	const stockAnswers = {
+		'/control-tower/stock': { data: stock },
+		'/webshop/products': { data: [{ sku: '02-L-W-00', title: 'Mug · Large · White' }] }
+	};
+	const renderStock = (data: StockPageData) => {
+		page.url = new URL('http://localhost/stock');
+		return render(Stock, { props: { data } }).body;
+	};
+
+	it('shows each threshold next to the stock level of its product', async () => {
+		const data = await loadStock({ fetch: fakeGateway(stockAnswers) as unknown as typeof fetch });
+		const html = renderStock(data);
+
+		expect(html).toContain('Re-order threshold');
+		expect(html).toContain('Mug · Large · White');
+		// The threshold field of each SKU holds its saved threshold
+		expect(html).toMatch(/aria-label="Re-order threshold for 02-L-W-00"[^>]*value="150"|value="150"[^>]*aria-label="Re-order threshold for 02-L-W-00"/);
+		expect(html).toMatch(/aria-label="Re-order threshold for 03-M-B-00"[^>]*value="0"|value="0"[^>]*aria-label="Re-order threshold for 03-M-B-00"/);
+		expect(html).toContain('Below re-order threshold · 2');
+	});
+
+	it('flags a product as low once its stock is below its threshold, and out of stock at 0', () => {
+		expect(stockLevelStatus({ quantity: 62, threshold: 3340 })).toBe('Low stock');
+		expect(stockLevelStatus({ quantity: 150, threshold: 150 })).toBe('OK');
+		expect(stockLevelStatus({ quantity: 0, threshold: 0 })).toBe('Out of stock');
+		expect(stockLevelStatus({ quantity: 1, threshold: 0 })).toBe('OK');
+	});
+
+	it('accepts only a whole number of 0 or more as threshold', () => {
+		expect(parseThreshold(0)).toBe(0);
+		expect(parseThreshold(150)).toBe(150);
+		expect(parseThreshold('150')).toBe(150);
+		expect(parseThreshold(-1)).toBeNull();
+		expect(parseThreshold(2.5)).toBeNull();
+		expect(parseThreshold('')).toBeNull();
+		expect(parseThreshold(null)).toBeNull();
+	});
+
+	it('saves a threshold by its SKU and shows the backend message when it is refused', async () => {
+		const fetchFn = fakeGateway({ '/control-tower/stock/02-L-W-00': { data: { sku: '02-L-W-00', quantity: 400, threshold: 200 } } });
+		await expect(setStockThreshold('02-L-W-00', 200, fetchFn)).resolves.toMatchObject({ threshold: 200 });
+		expect(fetchFn).toHaveBeenCalledWith(
+			`${API_URL}/control-tower/stock/02-L-W-00`,
+			expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ threshold: 200 }) })
+		);
+
+		const refused = vi.fn(async () => new Response(JSON.stringify({ error: { message: 'Stock item not found' } }), { status: 404 }));
+		await expect(setStockThreshold('99-X-X-99', 10, refused)).rejects.toThrow('Stock item not found');
+	});
+
+	it('still opens, and says so, when the warehouse cannot be reached', async () => {
+		const data = await loadStock({ fetch: fakeGateway({}) as unknown as typeof fetch });
+		expect(data).toMatchObject({ stock: [], loadFailed: true });
+		expect(renderStock(data)).toContain('the warehouse could not be reached');
 	});
 });
 

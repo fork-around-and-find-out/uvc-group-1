@@ -4,21 +4,62 @@
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Pill from '#lib/components/Pill.svelte';
 	import StatCard from '#lib/components/StatCard.svelte';
-	import { formatDate, inbound, stock, stockStatus } from '#lib/sampleData.ts';
+	import { setStockThreshold, type ApiStockItem } from '#lib/api.ts';
+	import { parseThreshold, stockLevelStatus } from '#lib/stock.ts';
+	// The inbound deliveries are still sample data
+	import { formatDate, inbound } from '#lib/sampleData.ts';
+	import type { StockPageData } from './+page.ts';
 
-	const belowReorderPoint = stock.filter((item) => stockStatus(item) !== 'OK');
-	const availableUnits = stock.reduce((sum, item) => sum + item.available, 0);
+	let { data }: { data: StockPageData } = $props();
+
+	// The rows change when a threshold is saved, so the status and the counts follow at once
+	// svelte-ignore state_referenced_locally
+	let stock: ApiStockItem[] = $state(data.stock);
+
+	let belowThreshold = $derived(stock.filter((item) => stockLevelStatus(item) !== 'OK'));
+	let availableUnits = $derived(stock.reduce((sum, item) => sum + item.quantity, 0));
 
 	let filter = $state('all');
-	let visible = $derived(filter === 'all' ? stock : belowReorderPoint);
+	let visible = $derived(filter === 'all' ? stock : belowThreshold);
+
+	// What is typed in each threshold field, and how saving it went, by SKU
+	// svelte-ignore state_referenced_locally
+	let drafts: Record<string, number | null> = $state(Object.fromEntries(data.stock.map((item) => [item.sku, item.threshold])));
+	let saving: Record<string, boolean> = $state({});
+	let errors: Record<string, string> = $state({});
+
+	async function saveThreshold(event: SubmitEvent, sku: string) {
+		event.preventDefault();
+		const threshold = parseThreshold(drafts[sku]);
+		if (threshold === null) {
+			errors[sku] = 'Enter a whole number of 0 or more';
+			return;
+		}
+
+		saving[sku] = true;
+		delete errors[sku];
+		try {
+			const updated = await setStockThreshold(sku, threshold);
+			stock = stock.map((item) => (item.sku === sku ? updated : item));
+			drafts[sku] = updated.threshold;
+		} catch (err) {
+			errors[sku] = err instanceof Error ? err.message : 'The threshold could not be saved';
+		} finally {
+			saving[sku] = false;
+		}
+	}
 </script>
 
-<PageHeader title="Stock" subtitle="Monitor blanks, availability and replenishment." />
+<PageHeader title="Stock" subtitle="Monitor blanks and set when each product is re-ordered." />
+
+{#if data.loadFailed}
+	<div class="notice" role="alert">The stock could not be loaded: the warehouse could not be reached.</div>
+{/if}
 
 <div class="grid-4">
 	<StatCard label="Tracked SKUs" value={stock.length} hint="Across all blank products" />
-	<StatCard label="Below reorder point" value={belowReorderPoint.length} hint="Review replenishment" tone="warning" />
-	<StatCard label="Available units" value={availableUnits} hint="Excludes reserved stock" />
+	<StatCard label="Below re-order threshold" value={belowThreshold.length} hint="Review replenishment" tone="warning" />
+	<StatCard label="Units in stock" value={availableUnits} hint="In the warehouse now" />
 	<a href="/stock/inbound" class="stat-link">
 		<StatCard
 			label="Inbound deliveries"
@@ -33,23 +74,22 @@
 	bind:value={filter}
 	options={[
 		{ value: 'all', label: `All stock · ${stock.length}` },
-		{ value: 'below', label: `Below reorder point · ${belowReorderPoint.length}` }
+		{ value: 'below', label: `Below re-order threshold · ${belowThreshold.length}` }
 	]}
 />
 
 <Card
 	title="Blank product inventory"
-	meta="Reorder points are shown in units"
-	footer="Showing {visible.length} tracked SKUs · Availability is shared with production partners"
+	meta="Thresholds are in units; a product is re-ordered when its stock drops below it"
+	footer="Showing {visible.length} tracked SKUs · Thresholds are saved in the warehouse"
 >
 	<table>
 		<thead>
 			<tr>
 				<th>SKU</th>
 				<th>Product</th>
-				<th>Available</th>
-				<th>Reserved</th>
-				<th>Reorder at</th>
+				<th>In stock</th>
+				<th>Re-order threshold</th>
 				<th>Status</th>
 			</tr>
 		</thead>
@@ -57,11 +97,33 @@
 			{#each visible as item (item.sku)}
 				<tr>
 					<td>{item.sku}</td>
-					<td>{item.product}</td>
-					<td>{item.available}</td>
-					<td>{item.reserved}</td>
-					<td>{item.reorderAt}</td>
-					<td><Pill text={stockStatus(item)} /></td>
+					<td>{data.titles[item.sku] ?? '—'}</td>
+					<td>{item.quantity}</td>
+					<td>
+						<form class="threshold" onsubmit={(event) => saveThreshold(event, item.sku)}>
+							<input
+								type="number"
+								min="0"
+								step="1"
+								inputmode="numeric"
+								aria-label="Re-order threshold for {item.sku}"
+								aria-invalid={errors[item.sku] ? 'true' : undefined}
+								bind:value={drafts[item.sku]}
+							/>
+							<!-- Greyed out while the field holds the saved threshold, so it dims once a save has gone through -->
+							<button
+								type="submit"
+								class="btn-save"
+								disabled={saving[item.sku] || parseThreshold(drafts[item.sku]) === item.threshold}
+							>
+								{saving[item.sku] ? 'Saving…' : 'Save'}
+							</button>
+							{#if errors[item.sku]}
+								<span class="threshold-error" role="alert">{errors[item.sku]}</span>
+							{/if}
+						</form>
+					</td>
+					<td><Pill text={stockLevelStatus(item)} /></td>
 				</tr>
 			{/each}
 		</tbody>

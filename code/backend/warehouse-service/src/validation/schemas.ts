@@ -48,12 +48,20 @@ export const updateOrderStatusInputSchema = z.object({
 export const createStockInputSchema = z.object({
   sku: z.string().trim().min(1, 'SKU is mandatory'),
   quantity: z.number().int().min(0, 'Quantity cannot be negative'),
-  threshold: z.number().int().min(0, 'Threshold cannot be negative').nullable().optional(),
+  threshold: z.number().int().min(0, 'Threshold cannot be negative').optional(),
 });
 
 export const updateStockInputSchema = z.object({
   quantity: z.number().int().min(0).optional(),
-  threshold: z.number().int().min(0).nullable().optional(),
+  threshold: z.number().int().min(0).optional(),
+});
+
+// Body of PATCH /stock/:sku: the re-order threshold the CEO sets in the Control Tower
+export const stockThresholdInputSchema = z.object({
+  threshold: z
+    .number({ required_error: 'Threshold is mandatory', invalid_type_error: 'Threshold must be a whole number' })
+    .int('Threshold must be a whole number')
+    .min(0, 'Threshold cannot be negative'),
 });
 
 // export
@@ -63,4 +71,5 @@ export type CreateOrderStatusInput = z.infer<typeof createOrderStatusInputSchema
 export type UpdateOrderStatusInput = z.infer<typeof updateOrderStatusInputSchema>;
 export type CreateStockInput = z.infer<typeof createStockInputSchema>;
 export type UpdateStockInput = z.infer<typeof updateStockInputSchema>;
+export type StockThresholdInput = z.infer<typeof stockThresholdInputSchema>;
 export type PaginationQuery = z.infer<typeof paginationQuerySchema>;
