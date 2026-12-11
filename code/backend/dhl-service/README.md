@@ -72,6 +72,7 @@ erDiagram
         int    height_millimeters
         int    width_millimeters
         int    depth_millimeters
+        date   pickup_date
     }
     STATUS {
         int    id PK
@@ -83,7 +84,7 @@ erDiagram
 
 | Table | Purpose |
 | --- | --- |
-| `orders` | A shipment for a GFU order, travelling along a route leg (e.g. `Hong Kong - warehouse`), with its weight, dimensions and whether it is `fragile` |
+| `orders` | A shipment for a GFU order, travelling along a route leg (e.g. `Hong Kong - warehouse`), with its weight, dimensions and whether it is `fragile`. Blank items on the `warehouse - PRINTZ` leg have the same GFU order id as their production order in the PRINTZ service. `pickup_date` is when DHL picked the order up |
 | `statuses` | The lifecycle steps an order goes through; `delayDays` is the simulated time (in days) before the next step |
 
 ---
@@ -164,11 +165,15 @@ GET /health
 
 ### Orders and statuses
 
-Every order is returned with its full status in `orderStatus`.
+Every order is returned with its full status in `orderStatus` and an `expectedDeliveryDate`. That date is not stored but calculated on every read (`src/lib/expectedDelivery.ts`): pickup date + transit days of the route (`Hong Kong - warehouse` 14, the 2 weeks of FR32; `warehouse - PRINTZ` 1, `PRINTZ - customer` 2) + the `delayDays` of the order's current status. It is `null` before pickup or for an unknown route.
+
+A delay is a status change: move the order to a status with a delay (`staff shortage`, `road accident` or `stuck in customs`) with `POST /orders/:id/status`. The first move to `in transit` sets `pickupDate` to now.
+
+Every new order and status change is also sent to the Control Tower (`POST /status-changes`) with the GFU order id, the old and new status, `DHL` as the `author` and the status's `delayDays` when it has one. When an order is `delivered`, the next service on its route sets its order to `Received`: the warehouse for `Hong Kong - warehouse`, PRINTZ for `warehouse - PRINTZ`. If another service can't be reached, the status still changes and an error is logged.
 
 | Method | Route | Description |
 | --- | --- | --- |
-| GET | `/orders` | All orders, *paged* |
+| GET | `/orders` | All orders, *paged*. Filter with `?route=warehouse - PRINTZ` and/or `?gfuOrderId=3`, e.g. the blank items on their way to PRINTZ for a GFU order |
 | GET | `/orders/:id` | One order |
 | POST | `/orders` | Create an order; it starts at the initial status (the one with the lowest id): `{ "gfuOrderId": 42, "route": "warehouse - PRINTZ", "weightGrams": 1500, "heightMillimeters": 200, "widthMillimeters": 300, "depthMillimeters": 100, "fragile": true }`; `fragile` is optional and false by default |
 | POST | `/orders/:id/status` | Move an order to another status: `{ "statusId": 2 }` |
@@ -180,7 +185,8 @@ The request bodies are defined in `src/validation/schema.ts`:
 
 | Schema | Fields |
 | --- | --- |
-| `createOrderInputSchema` | `gfuOrderId`, `route`, `weightGrams`, `heightMillimeters`, `widthMillimeters`, `depthMillimeters` (all required, whole numbers); `fragile` (optional, true or false) |
+| `createOrderInputSchema` | `gfuOrderId`, `route`, `weightGrams`, `heightMillimeters`, `widthMillimeters`, `depthMillimeters` (all required, whole numbers); optional `pickupDate` (ISO date, e.g. `"2026-12-20"`); `fragile` (optional, true or false) |
+| `orderFilterQuerySchema` | `?route=` and `?gfuOrderId=` on `GET /orders`, both optional |
 | `changeOrderStatusInputSchema` | `statusId` (required) |
 | `updateOrderInputSchema` | same as create minus `gfuOrderId`, plus `statusId`, all optional (no route uses it yet) |
 | `createStatusInputSchema` | `label`, `description`, `delayDays` (all required; no route uses it yet) |
@@ -292,6 +298,13 @@ DATABASE_URL="file:./data/database.sqlite"
 # Server
 PORT=4004
 NODE_ENV=development
+
+# Control Tower, which DHL sends every status change to
+CONTROL_TOWER_SERVICE_URL=http://localhost:4000
+
+# Where a delivered order is handed over to, depending on its route
+WAREHOUSE_SERVICE_URL=http://localhost:4003
+PRINTZ_SERVICE_URL=http://localhost:4005
 ```
 
 In Docker, `SEED_DATABASE=true` additionally seeds the database on start (see [Docker](#docker)).

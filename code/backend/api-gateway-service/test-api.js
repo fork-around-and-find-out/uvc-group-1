@@ -51,6 +51,13 @@ const dhlOrder = {
   depthMillimeters: 100,
 };
 
+// US-039: a PRINTZ production order and the DHL shipment of its blank items share the GFU order id
+let productionOrder;
+const blankItemsFor = (gfuOrderId) =>
+  request('GET', `/dhl/orders?route=${encodeURIComponent('warehouse - PRINTZ')}&gfuOrderId=${gfuOrderId}`);
+const delayStatusId = async () =>
+  (await request('GET', '/dhl/statuses')).data?.data?.find((status) => status.label === 'staff shortage')?.id;
+
 const tests = [
   { name: 'Health check', expect: 200, fn: () => request('GET', '/health') },
   ...services.map(({ name, prefix }) => ({
@@ -69,6 +76,76 @@ const tests = [
     check: (res) => res.data?.data?.gfuOrderId === dhlOrder.gfuOrderId,
   },
   { name: 'Path that only starts with a prefix is not forwarded', expect: 404, fn: () => request('GET', '/dhlx') },
+  {
+    name: 'US-039: a production order shows its blank-item shipment with DHL status and expected delivery date', expect: 200,
+    fn: async () => {
+      productionOrder = (await request('GET', '/printz/orders?limit=1')).data?.data?.[0];
+      await request('POST', '/dhl/orders', { body: { ...dhlOrder, gfuOrderId: productionOrder?.gfuOrderId, pickupDate: '2026-12-20' } });
+      return blankItemsFor(productionOrder?.gfuOrderId);
+    },
+    check: (res) => res.data?.data?.some((shipment) => shipment.gfuOrderId === productionOrder.gfuOrderId
+      && typeof shipment.orderStatus?.label === 'string'
+      && shipment.expectedDeliveryDate === '2026-12-21T00:00:00.000Z'),
+  },
+  {
+    name: 'US-039: a delay from DHL moves the expected delivery date of the production order', expect: 200,
+    fn: async () => {
+      const shipment = (await blankItemsFor(productionOrder?.gfuOrderId)).data?.data
+        ?.find((order) => order.pickupDate === '2026-12-20T00:00:00.000Z');
+      await request('POST', `/dhl/orders/${shipment?.id}/status`, { body: { statusId: await delayStatusId() } });
+      return blankItemsFor(productionOrder?.gfuOrderId);
+    },
+    check: (res) => res.data?.data?.some((shipment) => shipment.orderStatus?.label === 'staff shortage'
+      && shipment.expectedDeliveryDate === '2026-12-23T00:00:00.000Z'),
+  },
+  {
+    name: 'A DHL status change is sent to the Control Tower with DHL as the author', expect: 200,
+    fn: async () => {
+      // The DHL order uses the id of a Control Tower order as its GFU order id
+      const controlTowerOrder = (await request('GET', '/control-tower/orders?limit=1')).data?.data?.[0];
+      const shipment = (await request('POST', '/dhl/orders', { body: { ...dhlOrder, gfuOrderId: controlTowerOrder?.id } })).data?.data;
+      await request('POST', `/dhl/orders/${shipment?.id}/status`, { body: { statusId: await delayStatusId() } });
+      const dhl = (await request('GET', '/control-tower/organizations')).data?.data?.find((org) => org.name === 'DHL');
+      const res = await request('GET', '/control-tower/status-changes');
+      return { ...res, expected: { orderId: controlTowerOrder?.id, author: dhl?.id, lastStatus: shipment?.orderStatus?.label } };
+    },
+    check: (res) => res.data?.data?.some((change) => change.orderId === res.expected.orderId
+      && change.author === res.expected.author
+      && change.lastStatus === res.expected.lastStatus
+      && change.newStatus === 'staff shortage'),
+  },
+  {
+    name: 'US-040: confirming reception moves the DHL shipment to delivered, and the Control Tower records it from DHL', expect: 200,
+    fn: async () => {
+      const controlTowerOrder = (await request('GET', '/control-tower/orders?limit=1')).data?.data?.[0];
+      const shipment = (await request('POST', '/dhl/orders', { body: { ...dhlOrder, gfuOrderId: controlTowerOrder?.id } })).data?.data;
+      const delivered = (await request('GET', '/dhl/statuses')).data?.data?.find((status) => status.label === 'delivered');
+      const confirmed = await request('POST', `/dhl/orders/${shipment?.id}/status`, { body: { statusId: delivered?.id } });
+      const dhl = (await request('GET', '/control-tower/organizations')).data?.data?.find((org) => org.name === 'DHL');
+      const res = await request('GET', '/control-tower/status-changes');
+      return { ...res, confirmed, expected: { orderId: controlTowerOrder?.id, author: dhl?.id } };
+    },
+    check: (res) => res.confirmed.data?.data?.orderStatus?.label === 'delivered'
+      && res.data?.data?.some((change) => change.orderId === res.expected.orderId
+        && change.author === res.expected.author
+        && change.newStatus === 'delivered'),
+  },
+  {
+    name: 'A PRINTZ status change is sent to the Control Tower with PRINTZ as the author', expect: 200,
+    fn: async () => {
+      const controlTowerOrder = (await request('GET', '/control-tower/orders?limit=1')).data?.data?.[0];
+      const printzOrder = (await request('POST', '/printz/orders', { body: { gfuOrderId: controlTowerOrder?.id, sku: '02-L-W-00' } })).data?.data;
+      const inProduction =(await request('GET', '/printz/statuses')).data?.data?.find((status) => status.label === 'In Production');
+      await request('POST', `/printz/orders/${printzOrder?.id}/status`, { body: { statusId: inProduction?.id } });
+      const printz = (await request('GET', '/control-tower/organizations')).data?.data?.find((org) => org.name === 'PRINTZ');
+      const res = await request('GET', '/control-tower/status-changes');
+      return { ...res, expected: { orderId: controlTowerOrder?.id, author: printz?.id, lastStatus: printzOrder?.status?.label } };
+    },
+    check: (res) => res.data?.data?.some((change) => change.orderId === res.expected.orderId
+      && change.author === res.expected.author
+      && change.lastStatus === res.expected.lastStatus
+      && change.newStatus === 'In Production'),
+  },
   {
     name: 'POST /auth/register -> auth-service (body is forwarded)', expect: 201,
     fn: () => request('POST', '/auth/register', { body: { email, password } }),

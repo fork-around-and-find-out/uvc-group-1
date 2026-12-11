@@ -19,9 +19,11 @@ model Order {
   heightMillimeters      Int @map("height_millimeters")
   widthMillimeters       Int @map("width_millimeters")
   depthMillimeters       Int @map("depth_millimeters")
+  // When DHL picked up the order; the expected delivery date is calculated from it (src/lib/expectedDelivery.ts)
+  pickupDate             DateTime? @map("pickup_date")
   // Handle with care; shown as a tag in the DHL portal
   fragile                Boolean @default(false)
-  orderStatus           Status  @relation(fields: [statusId], references: [id])
+  orderStatus            Status  @relation(fields: [statusId], references: [id])
 
   @@map("orders")
 }
