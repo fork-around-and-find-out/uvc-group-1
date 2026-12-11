@@ -4,6 +4,8 @@ The GIFTS-4-U Control Tower, built with Svelte 5 and SvelteKit (NFR16), based on
 
 The orders, tasks and status changes come from the [control-tower-service](../../backend/control-tower-service), through the API gateway: when the Control Tower opens it calls `GET /control-tower/organizations`, `/control-tower/orders`, `/control-tower/tasks` and `/control-tower/status-changes` at the same time. The customer details (name, email, phone, B2B or B2C) and what each order contains (SKU, product, quantity) come from the [webshop-service](../../backend/webshop-service): `GET /webshop/customers` and `GET /webshop/orders`. A Control Tower order has the same id as its webshop order, and its `customer` is a webshop customer id. Without the webshop the orders and tasks are still shown, without customer details and products. The DHL shipments come from the [dhl-service](../../backend/dhl-service): `GET /dhl/orders`; a shipment's `gfuOrderId` is the Control Tower order id, which gives its expected delivery date. Without the dhl-service the DHL page says so and shows no shipments. Resolving a task calls `DELETE /control-tower/tasks/<id>`. When the backend can't be reached, the pages still open and say so above the page.
 
+The purchase orders to Hong Kong on the Dashboard and the Hong Kong page come from the control-tower-service too (`GET /control-tower/purchase-orders`): Hong Kong reports every status change and its expected arrival (in CET) to the Control Tower. A purchase order is late when its expected arrival has passed and Hong Kong hasn't reached its last status, "Ready for pickup", yet. When they can't be loaded, those pages say so instead of showing the list.
+
 The stock, the inbound shipments, the PRINTZ production orders, the stock alert and the organisations' contact details are still the sample data from the prototype (`src/lib/sampleData.ts`): they belong to the other services.
 
 ## Run it
@@ -21,7 +23,7 @@ Then the frontend:
 cd code/frontend/control-tower
 npm install
 npm run dev      # http://localhost:5173
-npm test         # smoke tests: every page renders, loading from the backend and resolving tasks work
+npm test         # smoke tests (every page renders, loading from the backend and resolving tasks work) and the purchase order tests
 npm run check    # type check
 npm run build    # production build into build/
 ```
@@ -32,12 +34,12 @@ The frontend calls the gateway at `http://localhost:3000`. To use another addres
 
 | URL | Page |
 | --- | --- |
-| `/` | Dashboard: open, late and delivered orders, orders by status (click a status to see its orders and their current owner; updates every 5 seconds), open tasks and the latest status changes, with the alert popup |
+| `/` | Dashboard: the late purchase orders to Hong Kong, open, late and delivered orders, orders by status (click a status to see its orders and their current owner; updates every 5 seconds), open tasks and the latest status changes, with the alert popup |
 | `/orders` | All orders with their customer (and email and phone links), SKU, product, current owner, status and expected delivery (and how many days late), with filters (B2B, B2C, needs attention, each status); the search box in the header opens `/orders?q=...` |
 | `/tasks` | Tasks & exceptions, business (B2B) customers first, then late orders,, each with a Resolve button |
 | `/stock` | Blank product inventory |
 | `/stock/inbound` | Purchase orders on their way from Hong Kong |
-| `/organisations/hong-kong` | Hong Kong Novelty Goods Inc.: the inbound shipments (purchase orders on their way) |
+| `/organisations/hong-kong` | Hong Kong Novelty Goods Inc.: every purchase order with its number, SKU, quantity, latest status and expected arrival, late ones highlighted, sortable by expected arrival |
 | `/organisations/printz` | PRINTZ |
 | `/organisations/dhl` | DHL shipments on all three routes (Hong Kong → Warehouse, Warehouse → PRINTZ, PRINTZ → Customer), filterable by route, with the order number, route, latest DHL status, expected delivery date and whether the shipment is international |
 
@@ -55,9 +57,11 @@ src/
   lib/api.ts                the requests to the control-tower- and webshop-service, through the API gateway
   lib/controlTower.svelte.ts the orders, tasks and status changes, shared by every page; resolving a task
                             deletes it in the backend and removes it on every page
+  lib/purchaseOrders.ts     loads the purchase orders from the control-tower-service, works out which are late, sorts them
   lib/sampleData.ts         the sample data from the prototype, for what isn't connected yet
   app.css                   the styles from the prototype
   smoke.test.ts             the smoke tests
+  purchaseOrders.test.ts    the purchase order tests (US-017), with purchaseOrders.fixtures.ts as API data
 ```
 
 `AlertPopup.svelte` is the template for alerts: they always appear in the same place, top right under the header.
