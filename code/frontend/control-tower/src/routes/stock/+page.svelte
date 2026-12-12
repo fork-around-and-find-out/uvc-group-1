@@ -57,15 +57,16 @@
 {/if}
 
 <div class="grid-4">
-	<StatCard label="Tracked SKUs" value={stock.length} hint="Across all blank products" />
-	<StatCard label="Below re-order threshold" value={belowThreshold.length} hint="Review replenishment" tone="warning" />
-	<StatCard label="Units in stock" value={availableUnits} hint="In the warehouse now" />
+	<StatCard label="Tracked SKUs" value={stock.length} hint="Across all blank products" icon="stock" />
+	<StatCard label="Below re-order threshold" value={belowThreshold.length} hint="Review replenishment" tone="warning" icon="alert" />
+	<StatCard label="Units in stock" value={availableUnits} hint="In the warehouse now" tone="ok" icon="orders" />
 	<a href="/stock/inbound" class="stat-link">
 		<StatCard
 			label="Inbound deliveries"
 			value={inbound.length}
 			hint="Next arrival: {formatDate(inbound[0].expectedArrival)} →"
 			tone="info"
+			icon="truck"
 		/>
 	</a>
 </div>
