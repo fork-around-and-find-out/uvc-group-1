@@ -50,7 +50,6 @@ import ReturnPage from './routes/orders/[id]/return/+page.svelte';
 import ReturnConfirmation from './routes/orders/[id]/return/confirmation/+page.svelte';
 import StaffPage from './routes/staff/+page.svelte';
 import { load as loadStaff } from './routes/staff/+page.ts';
-import StaffLoginPage from './routes/staff/login/+page.svelte';
 import { answerStatus, answerWith, fakeGateway, fakeStockTimeLimit, noAnswer, unreachable } from './gateway.fixture.ts';
 import { customer, orderAt, statusLabelled, statuses, tracking } from './orders.fixture.ts';
 
@@ -345,12 +344,6 @@ describe('Webshop pages', () => {
 		expect(loggedIn).toContain('Log out as staff');
 	});
 
-	it('renders the staff login', () => {
-		const html = render(StaffLoginPage).body;
-		expect(html).toContain('Staff login');
-		expect(html).toContain('type="password"');
-	});
-
 	it('renders the error page', () => {
 		page.status = 404;
 		expect(render(ErrorPage).body).toContain('Page not found');
@@ -376,6 +369,11 @@ describe('Webshop pages', () => {
 		expect(loggedIn).not.toContain('href="/staff"');
 		startStaffSession(staff);
 		expect(render(Layout, { props: { children } }).body).toContain('href="/staff"');
+		// Logged in as staff only: the menu doesn't ask to log in again
+		endSession();
+		const staffOnly = render(Layout, { props: { children } }).body;
+		expect(staffOnly).toContain('href="/staff"');
+		expect(staffOnly).not.toContain('href="/login"');
 	});
 });
 
@@ -627,8 +625,8 @@ describe('Orders from the backend', () => {
 		expect(session.staff).toEqual(staff);
 	});
 
-	it('sends everyone who is not staff from the staff page to the staff login, without loading any order', async () => {
-		const toLogin = { status: 307, location: '/staff/login' };
+	it('sends everyone who is not staff from the staff page to the login page, without loading any order', async () => {
+		const toLogin = { status: 307, location: '/login?as=staff' };
 		const everything = { '/webshop/orders': answerWith([orderAt('placed')]), '/webshop/order-statuses': answerWith(statuses) };
 
 		// Nobody logged in, and a logged-in customer

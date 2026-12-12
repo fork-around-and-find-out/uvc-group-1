@@ -117,6 +117,8 @@ services:
       # Every status change is sent to the Control Tower; without this it would try localhost inside its own container
       # When stock is short the warehouse asks the Control Tower to reorder it
       CONTROL_TOWER_SERVICE_URL: http://control-tower-service:4000
+      # DHL is booked to bring an order to PRINTZ once it is ready for pickup
+      DHL_SERVICE_URL: http://dhl-service:4004
       # Creates/resets the sample statuses, orders and stock on every start; other rows are kept
       SEED_DATABASE: "true"
     volumes:

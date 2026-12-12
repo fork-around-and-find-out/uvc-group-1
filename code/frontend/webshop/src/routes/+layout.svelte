@@ -30,10 +30,10 @@
 		{#if session.customer}
 			<span class="nav-user muted">Hi, {session.customer.username}</span>
 			<button class="nav-button" type="button" onclick={logOut}>Log out</button>
-		{:else}
+		{:else if !session.staff}
 			<a href="/login" class:active={path === '/login' || path === '/register'}>Log in</a>
 		{/if}
-		<!-- Only for the staff, who log in at /staff/login -->
+		<!-- Only for the staff, who choose Staff on the login page -->
 		{#if session.staff}
 			<a href="/staff" class:active={path.startsWith('/staff')}>Staff</a>
 		{/if}

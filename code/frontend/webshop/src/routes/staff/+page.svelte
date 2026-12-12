@@ -27,7 +27,7 @@
 			await invalidateAll();
 		} catch (err) {
 			message = { orderId: order.id, ok: false, text: err instanceof Error ? err.message : 'The status could not be changed' };
-			// The login expired while the page was open: loading again goes to the staff login
+			// The login expired while the page was open: loading again goes to the login page
 			if (err instanceof RefusedError && err.status === 401) await invalidateAll();
 		} finally {
 			changing = null;
@@ -36,7 +36,7 @@
 
 	function logOut() {
 		endStaffSession();
-		goto('/staff/login');
+		goto('/login?as=staff');
 	}
 </script>
 

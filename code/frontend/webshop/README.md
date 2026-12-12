@@ -35,13 +35,12 @@ The frontend calls the gateway at `http://localhost:3000`. To use another addres
 | `/products/02-L-W-01` | A ready-made design and its stock: choose a quantity, add to cart. A blank's SKU (e.g. `/products/02-L-W-00`) goes to its product's page (`/personalise/mug`) |
 | `/cart` | Cart with the order summary and Go to checkout |
 | `/checkout` | Checkout: each product with its quantity and estimated delivery time, when the whole order arrives, delivery address, payment method (bank transfer, credit card or Wero) and Place order, once logged in |
-| `/login`, `/register` | Log in, and register as a consumer (B2C) or business (B2B), which the customer has to choose; `?next=/checkout` goes back to the checkout afterwards |
+| `/login`, `/register` | Log in as a customer or as staff (`/login?as=staff` opens with staff chosen), and register as a consumer (B2C) or business (B2B), which the customer has to choose; `?next=/checkout` goes back to the checkout afterwards |
 | `/orders` | My orders: the logged-in customer's orders, newest first, with their status, latest update and expected delivery |
 | `/orders/12` | One order: status, latest update, progress, delays, products, summary, Confirm receipt and Return an item |
 | `/orders/12/return` | Return an item: how many of each product, the reason and a description |
 | `/orders/12/return/confirmation` | Return confirmation |
-| `/staff` | For the GIFTS-4-U staff, once logged in: every order, with a dropdown to change its status |
-| `/staff/login` | Log in as staff; anyone who opens `/staff` without it comes here |
+| `/staff` | For the GIFTS-4-U staff, once logged in as staff: every order, with a dropdown to change its status |
 | any unknown URL | Error page ("Page not found") |
 
 ## Account and orders
@@ -64,7 +63,7 @@ The frontend calls the gateway at `http://localhost:3000`. To use another addres
 
 Change sends `POST /webshop/orders/:id/status`. The webshop-service sends every change to the Control Tower; Payment delayed also moves the expected delivery 2 days later there and in the webshop.
 
-The staff log in at `/staff/login` with an account of the auth-service (`POST /auth/login`), apart from the webshop's customers: seeded is `staff@example.com`, password `supersecret1`. Only the roles `STAFF` and `ADMIN` get in, and registering never gives those. The token is kept in localStorage next to the customer's login, so both can be logged in at once. Each time the page loads it asks the auth-service whether the token is still good (`GET /auth/me`); if not, also for a logged-in customer, it goes to the staff login. The Staff link only shows in the header once logged in as staff. Change sends the token along, and the webshop-service refuses it without one, so hiding the page isn't what protects the orders.
+The staff log in on the same page as customers (`/login`) by choosing Staff, with an account of the auth-service (`POST /auth/login`), apart from the webshop's customers: seeded is `staff@example.com`, password `supersecret1`. Only the roles `STAFF` and `ADMIN` get in, and registering never gives those. The token is kept in localStorage next to the customer's login, so both can be logged in at once. Each time the page loads it asks the auth-service whether the token is still good (`GET /auth/me`); if not, also for a logged-in customer, it goes to the login page with Staff chosen. The Staff link only shows in the header once logged in as staff. Change sends the token along, and the webshop-service refuses it without one, so hiding the page isn't what protects the orders.
 
 ## Personalising a product
 
