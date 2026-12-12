@@ -89,6 +89,7 @@ erDiagram
         int      price_cents
         int      status_id FK
         datetime estimated_delivery_time "nullable"
+        string   delivery_address "nullable, as filled in at checkout"
         datetime created_at
         datetime updated_at
     }
@@ -259,7 +260,7 @@ List endpoints marked *paged* accept `?limit=` and `?offset=`. Dates are sent as
 | GET | `/orders` | All orders with customer, status and parts (SKU, quantity, product), *paged*; the Control Tower shows these. In transit and delivered are read from DHL first |
 | GET | `/orders/:id` | One order with its customer, status, and parts with product, text, image and reports (FR20), plus its `productionOrders` at PRINTZ with SKU and current status (US-012; `null` when PRINTZ can't be reached) and its `tracking` from the Control Tower (US-042). In transit and delivered are read from DHL first |
 | POST | `/orders` | **Staff.** Place an order; without `estimatedDelivery` it gets the standard delivery time; the new order and its status are also sent to the Control Tower |
-| POST | `/orders/place` | Place an order with all its parts at once (FR27): customized parts need `customization` (color, size, text) and can have an `imagePath` (FR19). The order starts as `placed` and gets its price and estimated delivery from the products. It is sent to the Control Tower (`POST /orders` with the same id, as `CREATED`, then the status change to `placed`). Paid by `credit-card` or `wero` it moves on to `processed` straight away, which hands it to the warehouse and PRINTZ; paid by `bank-transfer` it waits at `placed` (see [Order flow](#business-rules)) |
+| POST | `/orders/place` | Place an order with all its parts at once (FR27): customized parts need `customization` (color, size, text) and can have an `imagePath` (FR19). `deliveryAddress` is mandatory, as one line; PRINTZ reads it from the order when it books DHL. The order starts as `placed` and gets its price and estimated delivery from the products. It is sent to the Control Tower (`POST /orders` with the same id, as `CREATED`, then the status change to `placed`). Paid by `credit-card` or `wero` it moves on to `processed` straight away, which hands it to the warehouse and PRINTZ; paid by `bank-transfer` it waits at `placed` (see [Order flow](#business-rules)) |
 | POST | `/orders/:id/status` | **Staff.** Move an order to another status, `{ "statusId": 8 }`: the webshop's staff. Only moves along the order flow are allowed, and never to `in transit` or `delivered`, which come from DHL (409 otherwise); each is sent to the Control Tower, and reaching `processed` hands the order to the warehouse and PRINTZ |
 | PATCH | `/orders/:id` | **Staff.** Update an order; moving `estimatedDelivery` later needs a `delayReason` and emails the customer (FR21); a new `statusId` follows the same rules as `POST /orders/:id/status` |
 | POST | `/orders/:id/confirm-receipt` | Confirm a shipped order arrived correctly (FR25) |
@@ -297,7 +298,7 @@ POST /products
 { "sku": "02-L-W-02", "title": "\"World's Best Dad\" mug", "summary": "A white 330 ml mug with a ready-made \"World's Best Dad\" print.", "priceCents": 1600, "imagePath": "images/products/02lw02.jpg", "customizable": false }
 
 POST /orders                 { "customerId": 6, "statusId": 3, "paymentMethod": "wero", "priceCents": 1800 }
-POST /orders/place           { "customerId": 6, "paymentMethod": "wero", "parts": [{ "sku": "02-L-W-00", "quantity": 1, "customization": { "color": "white", "size": "L", "text": "Emma's morning magic" } }, { "sku": "02-L-W-01", "quantity": 2 }] }
+POST /orders/place           { "customerId": 6, "paymentMethod": "wero", "deliveryAddress": "Jan Jansen, Dorpsstraat 1, 1234 AB Amsterdam, Netherlands", "parts": [{ "sku": "02-L-W-00", "quantity": 1, "customization": { "color": "white", "size": "L", "text": "Emma's morning magic" } }, { "sku": "02-L-W-01", "quantity": 2 }] }
 POST /order-parts            { "orderId": 4, "sku": "02-L-W-00", "quantity": 1 }
 POST /order-part-texts       { "orderPartId": 4, "color": "white", "size": "L", "text": "Emma's morning magic" }
 PATCH /orders/4              { "estimatedDelivery": "2026-12-30", "delayReason": "Printer fault at PRINTZ" }

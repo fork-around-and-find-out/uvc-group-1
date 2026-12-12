@@ -23,7 +23,8 @@
 	// The browser only submits the form once every required field is filled in, and only a logged-in customer can
 	// submit it. The webshop-service saves the order for them; paid by card or Wero it goes on to the warehouse straight
 	// away, paid by bank transfer it waits for the payment. The cart is only emptied once the order is saved, so a
-	// failed attempt can be retried. The delivery address isn't sent: the webshop-service has nowhere to store it yet.
+	// failed attempt can be retried.
+	// The address fields are sent as one line, e.g. 'Jan Jansen, Dorpsstraat 1, 1234 AB Amsterdam, Netherlands'.
 	let placed: PlacedOrder | null = $state(null);
 	let placing = $state(false);
 	let error: string | null = $state(null);
@@ -31,11 +32,14 @@
 	async function onsubmit(event: SubmitEvent) {
 		event.preventDefault();
 		if (!session.customer) return;
-		const paymentMethod = new FormData(event.currentTarget as HTMLFormElement).get('paymentMethod') as string;
+		const form = new FormData(event.currentTarget as HTMLFormElement);
+		const field = (name: string) => String(form.get(name) ?? '').trim();
+		const paymentMethod = field('paymentMethod');
+		const deliveryAddress = `${field('name')}, ${field('street')}, ${field('postcode')} ${field('city')}, ${field('country')}`;
 		placing = true;
 		error = null;
 		try {
-			placed = await placeOrder({ customerId: session.customer.id, paymentMethod, parts: cartAsOrderParts() });
+			placed = await placeOrder({ customerId: session.customer.id, paymentMethod, deliveryAddress, parts: cartAsOrderParts() });
 			emptyCart();
 		} catch (err) {
 			error = err instanceof Error ? err.message : 'The order could not be placed';

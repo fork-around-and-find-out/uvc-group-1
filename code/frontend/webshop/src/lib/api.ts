@@ -304,7 +304,7 @@ export interface PlacedOrder {
 // goes on to the warehouse straight away, paid by bank transfer it waits until the webshop's staff see the payment.
 // Throws the webshop-service's error message when it refuses the order, e.g. a product that no longer exists.
 export async function placeOrder(
-	order: { customerId: number; paymentMethod: string; parts: PlaceOrderPart[] },
+	order: { customerId: number; paymentMethod: string; deliveryAddress: string; parts: PlaceOrderPart[] },
 	fetchFn: typeof fetch = fetch
 ): Promise<PlacedOrder> {
 	return readDataOrMessage(

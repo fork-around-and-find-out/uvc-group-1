@@ -105,7 +105,7 @@ export class OrderService {
   // The order starts at 'placed', the first status of the webshop's flow, and is reported to the Control Tower.
   // Paid by card or Wero, it moves on to 'processed' straight away, which hands it to the warehouse; the warehouse
   // takes each part out of stock or orders it from Hong Kong. Paid by bank transfer, it waits at 'placed'.
-  async place({ customerId, paymentMethod, parts }: PlaceOrderInput) {
+  async place({ customerId, paymentMethod, parts, deliveryAddress }: PlaceOrderInput) {
     const customer = await customerService.getById(customerId);
 
     const products = await Promise.all(parts.map(({ sku }) => productService.findBySku(sku)));
@@ -134,6 +134,7 @@ export class OrderService {
         priceCents,
         statusId: placed.id,
         estimatedDelivery,
+        deliveryAddress,
         orderParts: {
           create: parts.map(({ sku, quantity, customization, imagePath }) => ({
             sku,

@@ -45,6 +45,8 @@ model Stock {
   sku       String @id
   quantity  Int
   threshold Int?
+  // Handle with care, e.g. ceramic mugs; a shipment with a fragile product is sent to DHL as fragile
+  fragile   Boolean @default(false)
 
   @@map("stock")
 }

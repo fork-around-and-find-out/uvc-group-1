@@ -72,6 +72,7 @@ const SEED = {
 };
 const CUSTOM_SKU = '02-L-W-00';
 const PRE_MADE_SKU = '02-L-W-01';
+const DELIVERY_ADDRESS = 'Jan Jansen, Dorpsstraat 1, 1234 AB Amsterdam, Netherlands';
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 // Unique per run, so registering a customer and adding a product can be repeated
@@ -673,13 +674,24 @@ const tests = [
     fn: (ctx) => request('POST', '/orders/place', { body: {
       customerId: ctx.customer.id,
       paymentMethod: 'credit-card',
+      deliveryAddress: DELIVERY_ADDRESS,
       parts: [
         { sku: PRE_MADE_SKU, quantity: 1 },
         { sku: CUSTOM_SKU, quantity: 2, customization: { color: 'white', size: 'L', text: 'Morning magic' } },
       ],
     } }),
-    check: statusIs('processed'),
+    check: (res) => statusIs('processed')(res) && dataOf(res).deliveryAddress === DELIVERY_ADDRESS && dataOf(res).customerType === 'B2C',
     save: (res, ctx) => { ctx.paidOrder = dataOf(res); },
+  },
+  {
+    name: 'Its page has the delivery address, which PRINTZ asks for when it books DHL', expect: 200,
+    fn: (ctx) => request('GET', `/orders/${ctx.paidOrder.id}`),
+    check: (res) => dataOf(res)?.deliveryAddress === DELIVERY_ADDRESS,
+  },
+  {
+    name: 'Place an order without a delivery address', expect: 400,
+    fn: (ctx) => request('POST', '/orders/place', { body: { customerId: ctx.customer.id, paymentMethod: 'wero', parts: [{ sku: PRE_MADE_SKU, quantity: 1 }] } }),
+    check: isError('VALIDATION_ERROR'),
   },
   {
     name: 'PRINTZ has one production order for it, for the personalised mug (skipped when PRINTZ is not running)', expect: 200,
