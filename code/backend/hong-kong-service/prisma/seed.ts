@@ -25,24 +25,25 @@ async function main() {
 
   // Stock must exist before orders, since orders reference a stock SKU.
   // The SKUs are the webshop's (and the warehouse's), so the frontend can look up the product names.
+  // Only the ceramic mugs (02-*) are fragile.
   const stockItems = [
-    { sku: '01-S-P-00', quantity: 40000 },
-    { sku: '01-S-P-01', quantity: 15000 },
-    { sku: '02-L-B-00', quantity: 30000 },
-    { sku: '02-L-W-00', quantity: 60000 },
-    { sku: '02-L-W-01', quantity: 20000 },
-    { sku: '03-L-W-00', quantity: 25000 },
-    { sku: '03-M-B-00', quantity: 45000 },
-    { sku: '03-M-B-01', quantity: 10000 },
-    { sku: '03-M-P-00', quantity: 18000 },
-    { sku: '03-M-W-00', quantity: 35000 },
-    { sku: '06-M-B-00', quantity: 22000 },
-    { sku: '06-M-W-00', quantity: 16000 },
+    { sku: '01-S-P-00', quantity: 40000, fragile: false },
+    { sku: '01-S-P-01', quantity: 15000, fragile: false },
+    { sku: '02-L-B-00', quantity: 30000, fragile: true },
+    { sku: '02-L-W-00', quantity: 60000, fragile: true },
+    { sku: '02-L-W-01', quantity: 20000, fragile: true },
+    { sku: '03-L-W-00', quantity: 25000, fragile: false },
+    { sku: '03-M-B-00', quantity: 45000, fragile: false },
+    { sku: '03-M-B-01', quantity: 10000, fragile: false },
+    { sku: '03-M-P-00', quantity: 18000, fragile: false },
+    { sku: '03-M-W-00', quantity: 35000, fragile: false },
+    { sku: '06-M-B-00', quantity: 22000, fragile: false },
+    { sku: '06-M-W-00', quantity: 16000, fragile: false },
   ];
   for (const item of stockItems) {
     await prisma.stock.upsert({
       where: { sku: item.sku },
-      update: { quantity: item.quantity },
+      update: { quantity: item.quantity, fragile: item.fragile },
       create: item,
     });
   }

@@ -63,10 +63,12 @@ export const updateOrderStatusInputSchema = z.object({
 export const createStockInputSchema = z.object({
   sku: z.string().trim().min(1, "SKU is mandatory"),
   quantity: z.number().int().min(0, "Quantity cannot be negative"),
+  fragile: z.boolean({ invalid_type_error: "Fragile must be true or false" }).default(false),
 });
 
 export const updateStockInputSchema = z.object({
-  quantity: z.number().int().min(0, "Quantity cannot be negative"),
+  quantity: z.number().int().min(0, "Quantity cannot be negative").optional(),
+  fragile: z.boolean({ invalid_type_error: "Fragile must be true or false" }).optional(),
 });
 
 // export
