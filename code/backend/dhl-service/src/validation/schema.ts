@@ -32,6 +32,8 @@ export const createOrderInputSchema = z.object({
   pickupDate: z.coerce.date({ invalid_type_error: "Pickup date must be a valid date" }).optional(),
   // Optional, so callers that don't know about it (e.g. the warehouse) keep working; not fragile by default
   fragile: z.boolean({ invalid_type_error: "Fragile must be true or false" }).optional(),
+  // Only orders to the customer have one; the other routes end at a service, not an address
+  deliveryAddress: z.string({ invalid_type_error: "Delivery address must be text" }).trim().min(1, "Delivery address cannot be empty").optional(),
 });
 
 // Body of POST /orders/:id/status

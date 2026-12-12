@@ -54,8 +54,10 @@ model OrderException {
 }
 
 model Stock {
-  sku      String @id
+  sku      String  @id
   quantity Int
+  // Handle with care, e.g. ceramic mugs; DHL gets it with every shipment of this SKU
+  fragile  Boolean @default(false)
   orders   Order[]
 
   @@map("stock")
