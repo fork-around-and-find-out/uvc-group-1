@@ -16,7 +16,7 @@ flowchart LR
     warehouse -->|"Stock levels"| webshop
     webshop -->|"Production requests<br/>Customisation details"| printz
     printz -->|"Production order status"| webshop
-    webshop -->|"Customer orders"| ct
+    webshop -->|"Customer orders<br/>Sales trends per product"| ct
     ct -->|"Order status<br/>Delivery time"| webshop
 
     class webshop process

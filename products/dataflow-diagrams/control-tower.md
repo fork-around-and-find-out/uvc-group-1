@@ -13,7 +13,7 @@ flowchart LR
     printz["PRINTZ"]
     dhl["DHL"]
 
-    webshop -->|"Customer orders"| ct
+    webshop -->|"Customer orders<br/>Sales trends per product"| ct
     ct -->|"Order status<br/>Delivery time"| webshop
     warehouse -->|"Reorder requests (SKU, quantity)<br/>Order status changes"| ct
     ct -->|"Order details<br/>Reorder thresholds"| warehouse
@@ -25,7 +25,7 @@ flowchart LR
     staff -->|"Task actions"| ct
     ct -->|"Task list<br/>Delay and customs alerts<br/>Purchase and production order overviews<br/>Supply exceptions"| staff
     director -->|"Production report requests<br/>Reorder thresholds"| ct
-    ct -->|"Production reports"| director
+    ct -->|"Production reports<br/>Sales trends"| director
 
     class ct process
     class staff,director,webshop,warehouse,hk,printz,dhl entity
