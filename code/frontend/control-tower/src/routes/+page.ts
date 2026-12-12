@@ -1,5 +1,10 @@
 import { loadPurchaseOrders } from '#lib/purchaseOrders.ts';
+import { loadSalesTrends } from '#lib/salesTrends.ts';
 import type { PageLoad } from './$types';
 
-// The purchase orders come from the control-tower-service, which Hong Kong reports to, through the API gateway
-export const load: PageLoad = ({ fetch }) => loadPurchaseOrders(fetch);
+// Both through the API gateway, at the same time: the purchase orders from the control-tower-service, which
+// Hong Kong reports to, and the sales summary from the webshop service
+export const load: PageLoad = async ({ fetch }) => {
+	const [purchaseOrders, salesTrends] = await Promise.all([loadPurchaseOrders(fetch), loadSalesTrends(fetch)]);
+	return { ...purchaseOrders, salesTrends };
+};

@@ -6,12 +6,11 @@
 // - For the customer's own pages (My orders, an order's page) also the Control Tower's latest status and the
 //   reported delays (US-042), including Hong Kong's on the purchase orders that restock the order's products.
 import { prisma } from '../lib/prisma.js';
-import { HANDOVER_STATUS, ORDER_STATUS, hasLabel } from './OrderStatusService.js';
+import { ORDER_STATUS, hasLabel } from './OrderStatusService.js';
 import {
   type ControlTowerDate,
   type ControlTowerHistory,
   type ReportedDelay,
-  WEBSHOP_ORGANIZATION,
   orderTrackingService,
 } from './OrderTrackingService.js';
 import { type FollowedOrder, shipmentService } from './ShipmentService.js';
@@ -23,12 +22,8 @@ const ON_ITS_WAY = [ORDER_STATUS.placed, ORDER_STATUS.paymentDelayed, ORDER_STAT
 // show as a delay of the orders they restock, never as a status (US-042).
 export const HONG_KONG_ORGANIZATION = 'Hong Kong';
 
-// The warehouse orders a short part from Hong Kong (through the Control Tower) while it takes the order in, so the
-// purchase order is requested right after the webshop reported the hand-over. The warehouse answers within 15 seconds.
-const PURCHASE_ORDER_WINDOW_MS = { before: 2_000, after: 30_000 };
-
-const isHandover = ({ organization, newStatus }: { organization: string; newStatus: string }) =>
-  organization === WEBSHOP_ORGANIZATION && hasLabel({ label: newStatus }, HANDOVER_STATUS);
+// The Control Tower's clock can be a little behind the webshop's
+const CLOCK_DIFFERENCE_MS = 2_000;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -38,7 +33,7 @@ export interface SyncedOrder extends FollowedOrder {
 }
 
 export interface TrackedOrder extends SyncedOrder {
-  orderParts: { sku: string; quantity: number }[];
+  createdAt: Date;
 }
 
 // What My orders and an order's page show from the Control Tower (US-042)
@@ -115,44 +110,20 @@ export class OrderSyncService {
     };
   }
 
-  // The days Hong Kong delayed the restocking of each of these orders. A purchase order has no order id, so it is
-  // matched to the order it was for: the warehouse requests it while it takes in the order (US-003), so it belongs to
-  // the hand-over just before it (the Control Tower has when each was) whose order has a part with the same SKU and
-  // quantity. Every hand-over counts, not only these orders', so each purchase order goes to one part of one order.
+  // The days Hong Kong delayed the restocking of each of these orders. The warehouse puts the order's id on the purchase
+  // orders for the products it had too few of (US-003), not on the ones that only refill its stock.
+  // The Control Tower keeps its purchase orders when the webshop is seeded again, so one from before the order was
+  // placed is for an older order with the same id.
   // An order waits for its slowest restock, so it gets the longest delay of its purchase orders.
   private async restockDelays(orders: TrackedOrder[], history: ControlTowerHistory): Promise<Map<number, number>> {
-    const days = new Map<number, number>();
-    const wanted = new Set(orders.map(({ id }) => id));
-    const ordered = new Set(orders.flatMap(({ orderParts }) => orderParts.map(({ sku, quantity }) => `${sku}×${quantity}`)));
-    const purchaseOrders = history.purchaseOrders
-      .filter(({ sku, quantity }) => ordered.has(`${sku}×${quantity}`))
-      .sort((a, b) => a.requestedDate.getTime() - b.requestedDate.getTime());
-    if (purchaseOrders.length === 0) return days;
-
-    const handovers = [...history.statusChanges].flatMap(([orderId, changes]) =>
-      changes.filter(isHandover).map(({ changedAt }) => ({ orderId, at: changedAt.getTime() })));
-    const parts = await prisma.orderPart.findMany({
-      where: { orderId: { in: [...new Set(handovers.map(({ orderId }) => orderId))] } },
-      select: { id: true, orderId: true, sku: true, quantity: true },
+    const placedAt = new Map(orders.map(({ id, createdAt }) => [id, createdAt.getTime()]));
+    const links = history.purchaseOrders.flatMap(({ id, orderId, requestedDate }) => {
+      const placed = orderId === null ? undefined : placedAt.get(orderId);
+      if (orderId === null || placed === undefined || requestedDate.getTime() < placed - CLOCK_DIFFERENCE_MS) return [];
+      return [{ orderId, purchaseOrderId: id }];
     });
 
-    const claimed = new Set<number>();
-    const links: { orderId: number; purchaseOrderId: number }[] = [];
-    for (const { id, sku, quantity, requestedDate } of purchaseOrders) {
-      const requested = requestedDate.getTime();
-      // The closest hand-over before the request first, then one just after it (clocks a little apart)
-      const candidates = handovers
-        .filter(({ at }) => requested - at >= -PURCHASE_ORDER_WINDOW_MS.before && requested - at <= PURCHASE_ORDER_WINDOW_MS.after)
-        .sort((a, b) => Number(b.at <= requested) - Number(a.at <= requested) || Math.abs(requested - a.at) - Math.abs(requested - b.at));
-      for (const { orderId } of candidates) {
-        const part = parts.find((p) => p.orderId === orderId && !claimed.has(p.id) && p.sku === sku && p.quantity === quantity);
-        if (!part) continue;
-        claimed.add(part.id);
-        if (wanted.has(orderId)) links.push({ orderId, purchaseOrderId: id });
-        break;
-      }
-    }
-
+    const days = new Map<number, number>();
     const delays = await Promise.all(links.map(({ purchaseOrderId }) => orderTrackingService.getPurchaseOrderDelay(purchaseOrderId)));
     links.forEach(({ orderId }, index) => days.set(orderId, Math.max(days.get(orderId) ?? 0, delays[index] ?? 0)));
     return days;

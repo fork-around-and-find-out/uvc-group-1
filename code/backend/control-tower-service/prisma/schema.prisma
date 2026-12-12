@@ -65,6 +65,9 @@ model PurchaseOrder {
   id            Int      @id @default(autoincrement())
   sku           String
   quantity      Int
+  // The customer order that waits for this stock; null when it only refills the stock. Not a relation: the warehouse
+  // can have an order the Control Tower missed while it was down
+  orderId       Int?     @map("order_id")
   requestedDate DateTime @default(now()) @map("requested_date")
   // false while Hong Kong hasn't received it, so it can be resent
   sent          Boolean  @default(false)

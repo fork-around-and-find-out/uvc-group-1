@@ -21,6 +21,7 @@ import { load as loadStock, type StockPageData } from './routes/stock/+page.ts';
 import { controlTower, loadControlTower, resolveTask, showData } from '#lib/controlTower.svelte.ts';
 import { formatParcel } from '#lib/sampleData.ts';
 import { loaded } from './purchaseOrders.fixtures.ts';
+import { loaded as salesTrends } from './salesTrends.fixtures.ts';
 import Layout from './routes/+layout.svelte';
 import Dashboard from './routes/+page.svelte';
 import Orders from './routes/orders/+page.svelte';
@@ -110,13 +111,13 @@ beforeEach(() =>
 // Any page component, whatever props it takes
 type Page = Component<never>;
 
-// The dashboard and the Hong Kong page get their purchase orders from their load function
+// The dashboard and the Hong Kong page get their purchase orders from their load function, the dashboard also its sales trends
 const pagesWithData = new Set<Page>([Dashboard, HongKong]);
 
 // Opens a page at the given URL and returns its HTML
 function renderAt(path: string, pageComponent: Page) {
 	page.url = new URL(path, 'http://localhost');
-	const props = pagesWithData.has(pageComponent) ? { data: loaded, params: {} } : {};
+	const props = pagesWithData.has(pageComponent) ? { data: { ...loaded, salesTrends }, params: {} } : {};
 	return render(pageComponent as Component<Record<string, unknown>>, { props }).body;
 }
 
@@ -124,7 +125,7 @@ const pageContent = createRawSnippet(() => ({ render: () => '<p>page content</p>
 
 // URL, page, and some text that must be on it
 const pages: [string, Page, string[]][] = [
-	['/', Dashboard, ['Dashboard', 'Late purchase orders', 'Orders by status', 'Stock watch', 'Stock running low', 'Order #2 moved to in transit']],
+	['/', Dashboard, ['Dashboard', 'Late purchase orders', 'Sales trends', 'Orders by status', 'Stock watch', 'Stock running low', 'Order #2 moved to in transit']],
 	['/orders', Orders, ['All orders', '#1', 'Lukas', '02-L-W-00', '20000 × Mug · Large · White', 'Warehouse']],
 	['/tasks', Tasks, ['Tasks &amp; exceptions', 'Open tasks (B2B first)', 'Pick items from aisle 4', 'Lukas · B2B']],
 	['/stock/inbound', Inbound, ['Purchase orders on the way', 'PO-101', 'HKN-58209']],

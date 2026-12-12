@@ -92,6 +92,35 @@ async function main() {
     ]
   });
 
+  // US-031 (#164): pre-made products sold over the last 12 months, about two orders a week,
+  // so the sales trends in the Control Tower show numbers for every period
+  const HISTORY_SKUS = ['02-L-W-01', '03-M-B-01', '01-S-P-01', '02-L-W-01', '03-M-B-01', '02-L-W-01'];
+  const PRICES: Record<string, number> = { '01-S-P-01': 1700, '02-L-W-01': 1600, '03-M-B-01': 2000 };
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  const HISTORY_ORDERS = 110;
+  const history = Array.from({ length: HISTORY_ORDERS }, (_, i) => {
+    const sku = HISTORY_SKUS[i % HISTORY_SKUS.length];
+    const quantity = 1 + ((i * 7) % 5);
+    const daysAgo = i * 3 + 1;
+    return { id: 4 + i, sku, quantity, daysAgo, customerId: 1 + (i % 5), priceCents: PRICES[sku] * quantity };
+  });
+  await prisma.order.createMany({
+    data: history.map(({ id, customerId, priceCents, daysAgo }) => ({
+      id,
+      customerId,
+      // As the customers above: only customer 1 is a business
+      customerType: customerId === 1 ? 'B2B' : 'B2C',
+      paymentMethod: 'credit-card',
+      priceCents,
+      // All delivered: DHL has no shipments for them, and 'in transit' is read from DHL
+      statusId: 1,
+      createdAt: new Date(Date.now() - daysAgo * DAY_MS),
+    })),
+  });
+  await prisma.orderPart.createMany({
+    data: history.map(({ id, sku, quantity }) => ({ id, orderId: id, sku, quantity })),
+  });
+
   await prisma.orderPartText.createMany({
     data: [
       { id: 1, orderPartId: 1, color: "white", size: "L", text: "Best Boss" },
@@ -121,8 +150,8 @@ async function main() {
   console.log('Created 12 products.');
   console.log('Created 8 order statuses.');
   console.log('Created 5 customers.');
-  console.log('Created 3 orders.');
-  console.log('Created 3 order parts.')
+  console.log(`Created ${3 + HISTORY_ORDERS} orders.`);
+  console.log(`Created ${3 + HISTORY_ORDERS} order parts.`);
   console.log('Created 3 order part texts.');
   console.log('Created 3 images.');
   console.log('Created 4 order defects.')

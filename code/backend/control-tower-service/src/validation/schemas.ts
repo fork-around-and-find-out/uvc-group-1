@@ -91,6 +91,8 @@ export const updateOrganizationInputSchema = z.object({
 export const createPurchaseOrderInputSchema = z.object({
   sku: z.string().trim().min(1, "SKU is mandatory"),
   quantity: z.number().int().min(1, "Quantity must be at least 1"),
+  // The customer order that waits for this stock; left out when it only refills the stock
+  orderId: z.number().int().min(1, "Order id must be at least 1").optional(),
 });
 
 // The statuses Hong Kong reports, then Received once the warehouse has the purchase order

@@ -13,6 +13,7 @@ import {
 	sortByExpectedArrival
 } from '#lib/purchaseOrders.ts';
 import { loaded, purchaseOrders } from './purchaseOrders.fixtures.ts';
+import { loaded as salesTrends } from './salesTrends.fixtures.ts';
 import Dashboard from './routes/+page.svelte';
 import { load as loadDashboard } from './routes/+page.ts';
 import HongKong from './routes/organisations/hong-kong/+page.svelte';
@@ -21,7 +22,7 @@ import { load as loadHongKong } from './routes/organisations/hong-kong/+page.ts'
 type PageData = typeof loaded;
 
 const renderHongKong = (data: PageData) => render(HongKong, { props: { data, params: {} } }).body;
-const renderDashboard = (data: PageData) => render(Dashboard, { props: { data, params: {} } }).body;
+const renderDashboard = (data: PageData) => render(Dashboard, { props: { data: { ...data, salesTrends }, params: {} } }).body;
 
 // The table row of one purchase order
 const rowOf = (html: string, poNumber: string) => {
@@ -52,7 +53,7 @@ describe('The section receives the data Hong Kong reports, through the API gatew
 		expect(fetchHongKong).toHaveBeenCalledWith(PURCHASE_ORDERS_URL);
 
 		const fetchDashboard = fakeFetch(200, { meta: {}, data: purchaseOrders });
-		expect(await loadDashboard({ fetch: fetchDashboard } as unknown as Parameters<typeof loadDashboard>[0])).toEqual(loaded);
+		expect(await loadDashboard({ fetch: fetchDashboard } as unknown as Parameters<typeof loadDashboard>[0])).toMatchObject(loaded);
 		expect(fetchDashboard).toHaveBeenCalledWith(PURCHASE_ORDERS_URL);
 	});
 

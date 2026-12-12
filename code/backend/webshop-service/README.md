@@ -161,7 +161,8 @@ src/
 │   ├── images.ts
 │   ├── orderStatuses.ts
 │   ├── orderDefects.ts
-│   └── orderReports.ts
+│   ├── orderReports.ts
+│   └── reports.ts         # Sales trends (US-031)
 ├── services/              # Business rules and database access; index.ts exports the ones the routes use
 │   ├── CustomerService.ts       # Register, log in (bcrypt password hashes), "My Orders"
 │   ├── ProductService.ts        # Product catalog with stock status and delivery time per product
@@ -174,6 +175,7 @@ src/
 │   ├── OrderReportService.ts    # Problem reports and their priority
 │   ├── DeliveryService.ts       # Delivery time from stock, supplier delay and busy periods
 │   ├── StockService.ts          # Reads stock levels from the warehouse-service
+│   ├── SalesTrendService.ts     # Sales trends per product from the orders (US-031)
 │   ├── ShipmentService.ts       # Reads in transit and delivered from the dhl-service
 │   ├── OrderSyncService.ts      # Brings orders up to date from DHL and the Control Tower when they are read
 │   └── NotificationService.ts   # Delay emails and B2B alerts (written to the log for now)
@@ -181,6 +183,7 @@ src/
 │   └── prisma/            # Generated Prisma client (git-ignored, do not edit)
 ├── lib/
 │   ├── apiResponse.ts     # sendData / sendError: the { meta, data } and { meta, error } envelopes
+│   ├── salesTrends.ts     # Units sold per product in the last 4 weeks, 3 months and 12 months (tests/salesTrends.test.ts: npm test)
 │   └── prisma.ts          # Shared Prisma client (SQLite adapter)
 ├── middleware/
 │   ├── requireStaff.ts    # Checks the staff's token (signed by the auth-service) on the staff's routes
@@ -286,6 +289,7 @@ List endpoints marked *paged* accept `?limit=` and `?offset=`. Dates are sent as
 | GET | `/order-reports/:orderPartId/:orderDefectId` | One report |
 | POST | `/order-reports` | Report a part as damaged, not received or the wrong quantity (FR26) |
 | PATCH | `/order-reports/:orderPartId/:orderDefectId` | Change a report's `additionalInfo` |
+| GET | `/reports/sales-trends` | Units sold per product in the last 4 weeks, 3 months and 12 months: total, average and trend (FR9) |
 
 ```http
 GET /health
@@ -374,7 +378,7 @@ Statuses are changed with `POST /orders/:id/status` (or `statusId` in `PATCH /or
 - `delays` are the delays reported on it, from the Control Tower's tasks "`<organization>` reported a delay of `<n>` days".
 - `tracking` is `null` when the Control Tower can't be reached.
 
-**Hong Kong's delays show as a delay of the order.** Hong Kong reports on the purchase orders the warehouse makes when it has too few of a product (`POST /purchase-orders { sku, quantity }` at the Control Tower), not on customer orders. A purchase order has no order id, so the webshop matches it to the order it was for: the warehouse makes it while it takes in the order, so it belongs to the hand-over (`processed`, which the Control Tower has with its time) just before it, of an order with a part of the same SKU and quantity. Each purchase order goes to one part.
+**Hong Kong's delays show as a delay of the order.** Hong Kong reports on the purchase orders the warehouse makes when it has too few of a product (`POST /purchase-orders { sku, quantity, orderId }` at the Control Tower), not on customer orders. The purchase order's `orderId` says which order waits for it. A purchase order without one only refills the warehouse's stock, so its delays aren't shown to a customer. A purchase order from before the order was placed is skipped: it is for an older order with the same id, from before the webshop was seeded again.
 
 - The delays Hong Kong reported on it (`GET /purchase-orders/:id`: the `delayDays` of its status changes and exceptions) move the order's expected delivery that many days later, once, and show in `tracking.delays` as `{ "organization": "Hong Kong", "days": … }`. An order waits for its slowest restock, so it gets the longest of them.
 - A status change or delay that Hong Kong reported on the customer order itself isn't shown as the order's status or delay.
@@ -398,16 +402,34 @@ Customers then move orders on themselves:
 
 All eight statuses come from the seed (see [Sample Data](#sample-data)). The order flow finds them by label, so their label and description can't be changed (`PATCH` returns 409), and if one is missing these actions fail with a 500 until the database is reseeded. The same goes for the four defects `Damaged`, `Not Received`, `Incorrect Quantity` and `Return`: they come from the seed and their label can't be changed (`PATCH` returns 409); returns fail with a 500 if `Return` is missing. Reports and their status change are saved in one transaction, so a failed save leaves the order as it was. Reports on orders placed by a Business account (the order's `customerType`) have `priority: true`, are listed first, and email an alert to `STAFF_EMAIL` (NFR1).
 
+**Sales trends (FR9, US-031).** `GET /reports/sales-trends` is calculated from the orders every time it is called, so there is nothing to enter by hand. Every order line counts as units sold on the day the order was placed (`createdAt`), whatever the order's status. For every product it gives the `total` units sold and the `average` for three periods, counted back from now: the last 4 weeks (28 days, average per week), the last 3 months and the last 12 months (both since the same date that many months ago, average per month). Averages are rounded to 1 decimal. Each product also gets a `trend`: `up` when it sold more per week in the last 4 weeks than its weekly average over the last 12 months (total / 52), `down` when less, `flat` when the same (both rounded to 1 decimal). With fewer than 10 units sold in the last 12 months it is `too-few`, as one order would already turn the trend around, and without any `none`. Every product is listed, also one that didn't sell (0 everywhere), most sold in the last 12 months first:
+
+```http
+GET /reports/sales-trends
+→ "data": {
+    "to": "2026-12-09T15:05:51.821Z",
+    "from": { "last4Weeks": "2026-11-11T15:05:51.821Z", "last3Months": "2026-09-09T15:05:51.821Z", "last12Months": "2025-12-09T15:05:51.821Z" },
+    "products": [{
+      "sku": "02-L-W-01", "title": "\"Best Boss\" mug",
+      "last4Weeks": { "total": 11, "average": 2.8 },
+      "last3Months": { "total": 36, "average": 12 },
+      "last12Months": { "total": 140, "average": 11.7 },
+      "trend": "up"
+    }, ...]
+  }
+```
+
 **Emails.** No mail transport is installed yet, so `NotificationService.send()` writes each email to the server log. Replace its body with a real transport (for example nodemailer) to send them.
 
 ### Requirements coverage
 
 | Requirement | Where | Open |
 | --- | --- | --- |
+| FR9 sales trends | `GET /reports/sales-trends` | Dead stock (US-004) is not built yet |
 | FR19 customizable products | `/order-parts`, `/order-part-texts`, `/images` | Sizes and colors aren't checked against the options a product offers |
 | FR20 delivery time of an order | `/orders/:id`, `/customers/:id/orders` | |
 | US-007 customer type on every order | `customerType` on `/orders` | |
-| US-008, US-042 latest status, delays and expected delivery from the Control Tower | `tracking` and `estimatedDelivery` on `/orders/:id`, `/customers/:id/orders` | Hong Kong's purchase orders are matched to orders by SKU, quantity and time, as they have no order id |
+| US-008, US-042 latest status, delays and expected delivery from the Control Tower | `tracking` and `estimatedDelivery` on `/orders/:id`, `/customers/:id/orders` | |
 | FR21 delay email | `PATCH /orders/:id` | Emails go to the log until a mail transport is added |
 | FR22 register as Consumer or Business | `POST /customers` | Login returns the customer, not a token: only the staff have one, from the auth-service |
 | FR23 delivery time per product | `/products` | Supplier delay is a setting; busy periods are fixed in code |
@@ -625,7 +647,7 @@ npm run prisma:generate  # Regenerate Prisma client after schema changes
 npm run prisma:studio    # Open Prisma Studio GUI
 npm run type-check       # TypeScript check without building
 npm run lint             # Lint with ESLint
-npm test                 # Run unit tests (Jest)
+npm test                 # Run the unit tests in tests/ with Jest (ts-jest, ESM), the same setup as the other services
 npm run test:api         # Smoke-test every endpoint on its own throwaway server (see below)
 ```
 
@@ -699,7 +721,8 @@ This service uses native ESM (`"type": "module"` + `moduleResolution: NodeNext`)
 - 8 order statuses, in flow order: `placed` (id 7), `payment delayed` (8, delay 2 days), `processed` (3), `in transit` (2), `delivered` (1), `received` (4), `issue reported` (5) and `return requested` (6). The ids are those from before `placed` and `payment delayed` were added, so data that refers to them keeps its meaning
 - 5 customers: 1 B2B and 4 B2C
 - 3 orders, one for each payment method, each with one order part that has a text and an image. They are at the same stage as in the other services' seeds: order 1 `processed` (DHL is taking it to PRINTZ), order 2 `in transit` (DHL's last leg to the customer) and order 3 `processed` (waiting for Hong Kong). Their expected deliveries are the Control Tower seed's: in 2, 1 and 10 days
-- 4 order defects: `Damaged` (id 1), `Not Received` (2), `Incorrect Quantity` (3) and `Return` (4); no order reports, as no order is delivered yet
+- 110 older, `delivered` orders (ids 4–113) of the 3 pre-made products, about two a week over the last 12 months, so the sales trends show numbers for every period. Their dates are counted back from the moment you seed. The other services don't have them
+- 4 order defects: `Damaged` (id 1), `Not Received` (2), `Incorrect Quantity` (3) and `Return` (4); no order reports
 
 The seed sets the ids itself (starting at 1), so the sample data can be referred to by id in tests.
 

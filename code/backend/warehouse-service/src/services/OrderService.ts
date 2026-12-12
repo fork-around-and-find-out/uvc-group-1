@@ -86,9 +86,10 @@ export class OrderService {
     // in one update stops two orders at the same time from both taking the same stock
     // A part the stock doesn't cover is reordered in full and waits for the purchase order. A part that takes the stock
     // from at or above its re-order threshold to below it is reordered up to the threshold; stock that was already
-    // below it is not reordered again.
+    // below it is not reordered again. Only a part the stock doesn't cover gives the purchase order this order's id:
+    // the customer waits for that one, not for the one that refills the stock.
     const partsWithoutStock = [];
-    const reorders: { sku: string; quantity: number }[] = [];
+    const reorders: { sku: string; quantity: number; orderId?: number }[] = [];
     for (const part of input.parts) {
       const taken = await prisma.stock.updateMany({
         where: { sku: part.sku, quantity: { gte: part.quantity } },
@@ -96,7 +97,7 @@ export class OrderService {
       });
       if (taken.count === 0) {
         partsWithoutStock.push(part);
-        reorders.push({ sku: part.sku, quantity: part.quantity });
+        reorders.push({ sku: part.sku, quantity: part.quantity, orderId: order.id });
         continue;
       }
 
@@ -118,7 +119,7 @@ export class OrderService {
     // The order is saved first, so if the Control Tower cannot be reached the request fails but the order stays
     try {
       for (const reorder of reorders) {
-        await this.reorderStock(reorder.sku, reorder.quantity);
+        await this.reorderStock(reorder.sku, reorder.quantity, reorder.orderId);
       }
     } catch {
       throw new HttpError(502, `Order ${order.id} was saved, but its stock could not be reordered through the Control Tower`);
@@ -177,9 +178,10 @@ export class OrderService {
     });
   }
 
-  // Not enough stock: the Control Tower starts the Reorder stock flow and sends the purchase order to Hong Kong
-  async reorderStock(sku: string, quantity: number) {
-    await this.postJson(`${CONTROL_TOWER_SERVICE_URL}/purchase-orders`, { sku, quantity });
+  // Not enough stock: the Control Tower starts the Reorder stock flow and sends the purchase order to Hong Kong.
+  // orderId is the customer order that waits for it; left out when it only refills the stock
+  async reorderStock(sku: string, quantity: number, orderId?: number) {
+    await this.postJson(`${CONTROL_TOWER_SERVICE_URL}/purchase-orders`, { sku, quantity, orderId });
   }
 
   async postJson(url: string, body: unknown) {

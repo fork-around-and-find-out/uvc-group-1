@@ -318,6 +318,12 @@ td { padding: 14px 8px; border-top: 1px solid var(--border); vertical-align: mid
 tbody tr:first-child td { border-top: 0; }
 .sub { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
 .empty { padding: 24px; color: var(--muted); text-align: center; }
+/* The sales trends table: compact rows, scrolls sideways on a narrow screen */
+.table-scroll { overflow-x: auto; }
+.trend-table th, .trend-table td { padding: 8px; white-space: nowrap; }
+.trend-table .avg { color: var(--muted); font-size: 12px; margin-left: 6px; }
+.trend-toggle { padding-top: 12px; }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
 /* A late purchase order: red row, plus a "Late" pill so colour is not the only signal */
 tr.late td { background: var(--danger-soft); }
 tr.late td:first-child { box-shadow: inset 3px 0 0 var(--danger); }

@@ -35,11 +35,11 @@ export interface ReportedDelay {
   days: number;
 }
 
-// A purchase order: the warehouse had too few of a SKU for an order, so the Control Tower ordered it from Hong Kong
+// A purchase order the Control Tower sent to Hong Kong. orderId is the order the warehouse had too few products for;
+// null when the purchase order only refills the warehouse's stock, as no customer waits for that
 export interface PurchaseOrder {
   id: number;
-  sku: string;
-  quantity: number;
+  orderId: number | null;
   requestedDate: Date;
 }
 
@@ -134,15 +134,14 @@ export class OrderTrackingService {
 
   // US-042: the status changes, delays and purchase orders of every order, from the Control Tower's existing lists
   // (GET /status-changes, /tasks, /purchase-orders and /organizations for the authors' names), read at the same time.
-  // Every order's, as a purchase order is matched to the order it was for among all of them. null when the Control
-  // Tower can't be reached.
+  // null when the Control Tower can't be reached.
   async getHistory(): Promise<ControlTowerHistory | null> {
     try {
       const [organizations, statusChanges, tasks, purchaseOrders] = await Promise.all([
         this.readList<{ id: number; name: string }>('/organizations'),
         this.readList<{ orderId: number; author: number; lastStatus: string; newStatus: string; changedAt: string }>('/status-changes'),
         this.readList<{ orderId: number; description: string }>('/tasks'),
-        this.readList<{ id: number; sku: string; quantity: number; requestedDate: string }>('/purchase-orders'),
+        this.readList<{ id: number; orderId?: number | null; requestedDate: string }>('/purchase-orders'),
       ]);
       controlTowerUnreadable = false;
       const names = new Map(organizations.map(({ id, name }) => [id, name]));
@@ -169,7 +168,7 @@ export class OrderTrackingService {
         history.delays.set(task.orderId, list);
       }
 
-      history.purchaseOrders = purchaseOrders.map(({ id, sku, quantity, requestedDate }) => ({ id, sku, quantity, requestedDate: new Date(requestedDate) }));
+      history.purchaseOrders = purchaseOrders.map(({ id, orderId, requestedDate }) => ({ id, orderId: orderId ?? null, requestedDate: new Date(requestedDate) }));
       return history;
     } catch (err) {
       warnUnreadable('The orders\' history', err);

@@ -238,10 +238,21 @@ async function main() {
   const purchaseOrders = await get('/purchase-orders');
   check('List purchase orders', purchaseOrders.status === 200 && Array.isArray(purchaseOrders.body.data), purchaseOrders);
 
-  // Adds one purchase order (there are none in the seed); it's sent when Hong Kong is running, otherwise it stays "not sent"
+  // Adds purchase orders (there are none in the seed); each is sent when Hong Kong is running, otherwise it stays "not sent"
   const purchaseOrder = await post('/purchase-orders', { sku: '02-L-W-01', quantity: 100 });
   check('Create purchase order', purchaseOrder.status === 201 && purchaseOrder.body.data.id
     && purchaseOrder.body.data.requestedDate && typeof purchaseOrder.body.data.sent === 'boolean', purchaseOrder);
+
+  check('Purchase order without an order id has none', purchaseOrder.body.data.orderId === null, purchaseOrder);
+
+  // The warehouse adds the id of the customer order that waits for the stock
+  const forOrder = await post('/purchase-orders', { sku: '02-L-W-01', quantity: 100, orderId: 4 });
+  check('Create purchase order for a customer order', forOrder.status === 201 && forOrder.body.data.orderId === 4, forOrder);
+  const listed = await get('/purchase-orders');
+  check('The list has the order id', listed.body.data?.find(({ id }) => id === forOrder.body.data.id)?.orderId === 4, listed);
+
+  const wrongOrderId = await post('/purchase-orders', { sku: '02-L-W-01', quantity: 100, orderId: 0 });
+  check('Purchase order with an invalid order id returns 400', wrongOrderId.status === 400, wrongOrderId);
 
   const resent = await post(`/purchase-orders/${purchaseOrder.body.data.id}/resend`);
   check('Resend purchase order', resent.status === (purchaseOrder.body.data.sent ? 409 : 200), resent);

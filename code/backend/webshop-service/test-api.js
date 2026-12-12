@@ -106,7 +106,7 @@ const newFakes = () => ({
   organizations: ['Hong Kong', 'Warehouse', 'Webshop', 'DHL', 'PRINTZ'].map((name, index) => ({ id: index + 1, name })),
   statusChanges: [],
   tasks: [],
-  // { id, sku, quantity, requestedDate, status, statusChanges: [{ status, delayDays }], exceptions: [{ type, delayDays }] }
+  // { id, sku, quantity, orderId, requestedDate, status, statusChanges: [{ status, delayDays }], exceptions: [{ type, delayDays }] }
   purchaseOrders: [],
   // The orders the warehouse got: { id, parts }
   warehouse: [],
@@ -606,9 +606,9 @@ const tests = [
   },
   {
     name: 'The warehouse has too few "Best Boss" mugs, so it will order them from Hong Kong', expect: 200, fakes: true,
-    fn: () => {
-      // One for an earlier order, an hour ago
-      fakes.purchaseOrders.push({ id: 100, sku: PRE_MADE_SKU, quantity: 1, requestedDate: new Date(Date.now() - 3600 * 1000).toISOString(), status: 'Confirmed', statusChanges: [{ status: 'Confirmed', delayDays: 5 }], exceptions: [] });
+    fn: (ctx) => {
+      // An hour ago, before this order was placed: for an older order with the same id, from before the webshop was seeded again
+      fakes.purchaseOrders.push({ id: 100, sku: PRE_MADE_SKU, quantity: 1, orderId: ctx.unpaidOrder.id, requestedDate: new Date(Date.now() - 3600 * 1000).toISOString(), status: 'Confirmed', statusChanges: [{ status: 'Confirmed', delayDays: 5 }], exceptions: [] });
       fakes.shortSkus.add(PRE_MADE_SKU);
       return request('GET', '/health');
     },
@@ -628,7 +628,7 @@ const tests = [
     name: "Hong Kong delays the restock of its product by 3 days: the order's date moves 3 days, shown as Hong Kong's delay", expect: 200, fakes: true,
     fn: (ctx) => {
       // The purchase order the warehouse made when it took the order in; Hong Kong reports 2 + 1 days of delay on it
-      const purchaseOrder = fakes.purchaseOrders.find(({ id, sku }) => id !== 100 && sku === PRE_MADE_SKU);
+      const purchaseOrder = fakes.purchaseOrders.find(({ id, orderId }) => id !== 100 && orderId === ctx.unpaidOrder.id);
       Object.assign(purchaseOrder, {
         status: 'Preparing',
         statusChanges: [{ status: 'Confirmed', delayDays: 0 }, { status: 'Preparing', delayDays: 2 }],
@@ -687,6 +687,16 @@ const tests = [
     name: 'Its page has the delivery address, which PRINTZ asks for when it books DHL', expect: 200,
     fn: (ctx) => request('GET', `/orders/${ctx.paidOrder.id}`),
     check: (res) => dataOf(res)?.deliveryAddress === DELIVERY_ADDRESS,
+  },
+  {
+    name: "Hong Kong delays a purchase order that only refills the stock: the order it was made with has no delay", expect: 200, fakes: true,
+    fn: (ctx) => {
+      // As many as the order has, made while the warehouse took it in: what it does when its stock was exactly at the threshold
+      fakes.purchaseOrders.push({ id: 101, sku: CUSTOM_SKU, quantity: 2, orderId: null, requestedDate: new Date().toISOString(), status: 'Preparing', statusChanges: [{ status: 'Preparing', delayDays: 9 }], exceptions: [] });
+      return request('GET', `/orders/${ctx.paidOrder.id}`);
+    },
+    check: (res, ctx) => dataOf(res)?.estimatedDelivery === ctx.paidOrder.estimatedDelivery
+      && !dataOf(res).tracking.delays.some(({ organization }) => organization === 'Hong Kong'),
   },
   {
     name: 'Place an order without a delivery address', expect: 400,
@@ -936,6 +946,50 @@ const tests = [
     fn: () => request('GET', `/order-reports/999999/${SEED.defect.damaged}`),
     check: isError('NOT_FOUND'),
   },
+  // US-031: sales summary per product for the last 4 weeks, 3 months and 12 months
+  {
+    name: 'Sales trends give every product a total and average for the 3 periods', expect: 200,
+    fn: () => request('GET', '/reports/sales-trends'),
+    check: (res) => {
+      const trends = dataOf(res);
+      const isSummary = (s) => Number.isInteger(s?.total) && typeof s.average === 'number';
+      return hasMeta(res) && trends?.products.length >= 12 &&
+        trends.products.every((p) => isSummary(p.last4Weeks) && isSummary(p.last3Months) && isSummary(p.last12Months) &&
+          p.last4Weeks.total <= p.last3Months.total && p.last3Months.total <= p.last12Months.total &&
+          ['up', 'down', 'flat', 'too-few', 'none'].includes(p.trend)) &&
+        // Most sold in the last 12 months first
+        trends.products.every((p, i, all) => i === 0 || all[i - 1].last12Months.total >= p.last12Months.total);
+    },
+    save: (res, ctx) => { ctx.trendsBefore = dataOf(res).products.find((p) => p.sku === PRE_MADE_SKU); },
+  },
+  {
+    name: 'A product that never sold has 0 in every period, and no trend', expect: 200,
+    fn: () => request('GET', '/reports/sales-trends'),
+    check: (res) => dataOf(res)?.products.some((p) => p.trend === 'none' &&
+      [p.last4Weeks, p.last3Months, p.last12Months].every((s) => s.total === 0 && s.average === 0)),
+  },
+  {
+    name: 'Place an order for the sales trends', expect: 201,
+    fn: () => asStaff('POST', '/orders', { body: { customerId: SEED.b2bCustomer, statusId: SEED.status.processed, paymentMethod: 'wero', priceCents: 4800 } }),
+    save: (res, ctx) => { ctx.trendOrder = dataOf(res); },
+  },
+  {
+    name: 'Add 3 pre-made mugs to that order', expect: 201,
+    fn: (ctx) => request('POST', '/order-parts', { body: { orderId: ctx.trendOrder.id, sku: PRE_MADE_SKU, quantity: 3 } }),
+  },
+  {
+    name: 'The new order is counted automatically in all 3 periods', expect: 200,
+    fn: () => request('GET', '/reports/sales-trends'),
+    check: (res, ctx) => {
+      const before = ctx.trendsBefore;
+      const after = dataOf(res)?.products.find((p) => p.sku === PRE_MADE_SKU);
+      return Boolean(before && after) &&
+        after.last4Weeks.total === before.last4Weeks.total + 3 &&
+        after.last3Months.total === before.last3Months.total + 3 &&
+        after.last12Months.total === before.last12Months.total + 3 &&
+        after.last4Weeks.average === Math.round((after.last4Weeks.total / 4) * 10) / 10;
+    },
+  },
 ];
 
 // A status change as the Control Tower saves it (control-tower-service OrderService.createStatusChange): the order takes
@@ -1003,9 +1057,9 @@ async function answerAsFake(req, res) {
     if (route === 'POST /orders') {
       if (!input.parts?.length) return send(400, 'An order needs at least one part');
       fakes.warehouse.push(input);
-      // Like the warehouse's reorderStock: POST /purchase-orders { sku, quantity } at the Control Tower
+      // Like the warehouse's reorderStock: POST /purchase-orders { sku, quantity, orderId } at the Control Tower
       for (const { sku, quantity } of input.parts.filter(({ sku }) => fakes.shortSkus.has(sku))) {
-        fakes.purchaseOrders.push({ id: fakes.purchaseOrders.length + 1, sku, quantity, requestedDate: new Date().toISOString(), status: null, statusChanges: [], exceptions: [] });
+        fakes.purchaseOrders.push({ id: fakes.purchaseOrders.length + 1, sku, quantity, orderId: input.id, requestedDate: new Date().toISOString(), status: null, statusChanges: [], exceptions: [] });
       }
       return send(201, input);
     }

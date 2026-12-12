@@ -4,6 +4,7 @@
 	import ContactLinks from '#lib/components/ContactLinks.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Pill from '#lib/components/Pill.svelte';
+	import SalesTrends from '#lib/components/SalesTrends.svelte';
 	import ShipmentTracker from '#lib/components/ShipmentTracker.svelte';
 	import StatCard from '#lib/components/StatCard.svelte';
 	import { controlTower, formatDay, formatDayAndTime, loadControlTower, type TaskView } from '#lib/controlTower.svelte.ts';
@@ -12,7 +13,8 @@
 	import { alerts, inbound, stock, stockStatus, type StockItem } from '#lib/sampleData.ts';
 	import type { PageProps } from './$types';
 
-	// Purchase orders to Hong Kong, from the control-tower-service: the late ones are shown here (US-017)
+	// Purchase orders to Hong Kong, from the control-tower-service: the late ones are shown here (US-017).
+	// Sales trends from the webshop service (US-031)
 	let { data }: PageProps = $props();
 	let latePOs = $derived(latePurchaseOrders(data.purchaseOrders));
 
@@ -151,6 +153,10 @@
 			{/if}
 		</div>
 	</Card>
+</div>
+
+<div class="section">
+	<SalesTrends result={data.salesTrends} />
 </div>
 
 <div class="grid-2">
