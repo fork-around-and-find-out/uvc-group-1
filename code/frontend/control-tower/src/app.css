@@ -252,5 +252,29 @@ button.bar-row { width: 100%; padding: 0; border: 0; background: none; font-fami
 }
 .problem-actions { display: flex; justify-content: space-between; align-items: center; }
 
+/* Re-order threshold field on the Stock page */
+.threshold { display: flex; align-items: center; gap: 8px; }
+.threshold input {
+  width: 96px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  font: inherit;
+  font-size: 13px;
+}
+.threshold input:focus { outline: 2px solid var(--accent); }
+.threshold input[aria-invalid='true'] { border-color: var(--danger); }
+.btn-save {
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--accent);
+  font-size: 13px;
+}
+.btn-save:disabled { cursor: default; opacity: 0.6; }
+.threshold-error { color: var(--danger); font-size: 12px; }
+
 /* A problem with the backend (it can't be reached, a task couldn't be resolved), above the page */
 .notice { margin-bottom: 24px; padding: 12px 16px; border-radius: 8px; color: var(--danger); background: var(--danger-soft); font-size: 14px; }

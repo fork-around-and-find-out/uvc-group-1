@@ -46,7 +46,8 @@ export class OrderService {
     return order;
   }
 
-  // Create a new order with its parts and take them out of stock; parts the stock doesn't cover are reordered through the Control Tower.
+  // Create a new order with its parts and take them out of stock; parts the stock doesn't cover, or that leave the stock
+  // below its re-order threshold, are reordered through the Control Tower.
   // The order goes to DHL later, when it reaches Ready for pickup
   async create(input: CreateOrderInput) {
     const existingOrder = await prisma.order.findUnique({
@@ -83,7 +84,11 @@ export class OrderService {
 
     // Take each part out of stock only if the stock covers it; checking and subtracting
     // in one update stops two orders at the same time from both taking the same stock
+    // A part the stock doesn't cover is reordered in full and waits for the purchase order. A part that takes the stock
+    // from at or above its re-order threshold to below it is reordered up to the threshold; stock that was already
+    // below it is not reordered again.
     const partsWithoutStock = [];
+    const reorders: { sku: string; quantity: number }[] = [];
     for (const part of input.parts) {
       const taken = await prisma.stock.updateMany({
         where: { sku: part.sku, quantity: { gte: part.quantity } },
@@ -91,6 +96,14 @@ export class OrderService {
       });
       if (taken.count === 0) {
         partsWithoutStock.push(part);
+        reorders.push({ sku: part.sku, quantity: part.quantity });
+        continue;
+      }
+
+      const { quantity, threshold } = await stockService.getBySku(part.sku);
+      const wasBelow = quantity + part.quantity < threshold;
+      if (quantity < threshold && !wasBelow) {
+        reorders.push({ sku: part.sku, quantity: threshold - quantity });
       }
     }
 
@@ -104,8 +117,8 @@ export class OrderService {
 
     // The order is saved first, so if the Control Tower cannot be reached the request fails but the order stays
     try {
-      for (const part of partsWithoutStock) {
-        await this.reorderStock(part.sku, part.quantity);
+      for (const reorder of reorders) {
+        await this.reorderStock(reorder.sku, reorder.quantity);
       }
     } catch {
       throw new HttpError(502, `Order ${order.id} was saved, but its stock could not be reordered through the Control Tower`);

@@ -84,6 +84,8 @@ services:
       PORT: 4000
       # Purchase orders from the Reorder stock flow are sent to Hong Kong
       HONG_KONG_SERVICE_URL: http://hong-kong-service:4002
+      # Stock levels and re-order thresholds are read from and saved in the warehouse
+      WAREHOUSE_SERVICE_URL: http://warehouse-service:4003
       # Replaces all staff, organizations, orders, tasks and status changes with the sample data on every start; set to "false" to keep your data
       SEED_DATABASE: "true"
     volumes:
