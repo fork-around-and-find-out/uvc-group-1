@@ -56,9 +56,9 @@ describe('total and average per period', () => {
     expect(mug.last12Months.average).toBe(93.2); // 1118 / 12 = 93.17
   });
 
-  it('gives a product without sales 0 everywhere, and a flat trend', () => {
+  it('gives a product without sales 0 everywhere, and no trend', () => {
     const zero = { total: 0, average: 0 };
-    expect(rowOf(trends, BEAR.sku)).toEqual({ ...BEAR, last4Weeks: zero, last3Months: zero, last12Months: zero, trend: 'flat' });
+    expect(rowOf(trends, BEAR.sku)).toEqual({ ...BEAR, last4Weeks: zero, last3Months: zero, last12Months: zero, trend: 'none' });
   });
 
   it('lists every product, most sold in the last 12 months first', () => {
@@ -86,9 +86,19 @@ describe('trend: the last 4 weeks against the usual week of the last 12 months',
     expect(trendOf(4, 520)).toBe('down');
   });
 
-  it('is flat when both are the same, also without any sales', () => {
+  it('is flat when both are the same', () => {
     expect(trendOf(8, 104)).toBe('flat');
-    expect(trendOf(0, 0)).toBe('flat');
+  });
+
+  it('is none when the product did not sell', () => {
+    expect(trendOf(0, 0)).toBe('none');
+  });
+
+  it('is too-few below 10 units in the last 12 months, however they are spread', () => {
+    expect(trendOf(1, 1)).toBe('too-few');
+    expect(trendOf(0, 9)).toBe('too-few');
+    expect(trendOf(10, 10)).toBe('up');
+    expect(trendOf(0, 10)).toBe('down');
   });
 
   it('is given for every product', () => {

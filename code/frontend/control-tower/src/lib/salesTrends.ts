@@ -11,8 +11,9 @@ export interface PeriodSales {
 	average: number;
 }
 
-// Selling more, less or the same per week in the last 4 weeks than on average over the last 12 months
-export type Trend = 'up' | 'down' | 'flat';
+// Selling more, less or the same per week in the last 4 weeks than on average over the last 12 months;
+// 'too-few' when it sold too little to tell, 'none' when it didn't sell at all
+export type Trend = 'up' | 'down' | 'flat' | 'too-few' | 'none';
 
 // One product as GET /webshop/reports/sales-trends returns it
 export interface ProductSales {
@@ -40,13 +41,15 @@ export const PERIODS: { key: 'last4Weeks' | 'last3Months' | 'last12Months'; labe
 ];
 
 // How many products the dashboard shows before "Show all"
-export const TOP_PRODUCTS = 10;
+export const TOP_PRODUCTS = 5;
 
-// The trend as an arrow, a word and a pill colour: colour is never the only signal
+// The trend as an arrow, a word and a pill colour: colour is never the only signal. Without a trend there is no arrow
 export const TREND_LABELS: Record<Trend, { arrow: string; text: string; tone: string }> = {
 	up: { arrow: '↑', text: 'Up', tone: 'ok' },
 	down: { arrow: '↓', text: 'Down', tone: 'danger' },
-	flat: { arrow: '→', text: 'Steady', tone: 'neutral' }
+	flat: { arrow: '→', text: 'Steady', tone: 'neutral' },
+	'too-few': { arrow: '', text: 'Too few sales', tone: 'neutral' },
+	none: { arrow: '', text: 'No sales', tone: 'neutral' }
 };
 
 // What the dashboard gets to show: the summary, or why it could not be loaded

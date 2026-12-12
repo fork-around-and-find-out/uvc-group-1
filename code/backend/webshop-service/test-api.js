@@ -946,16 +946,16 @@ const tests = [
       return hasMeta(res) && trends?.products.length >= 12 &&
         trends.products.every((p) => isSummary(p.last4Weeks) && isSummary(p.last3Months) && isSummary(p.last12Months) &&
           p.last4Weeks.total <= p.last3Months.total && p.last3Months.total <= p.last12Months.total &&
-          ['up', 'down', 'flat'].includes(p.trend)) &&
+          ['up', 'down', 'flat', 'too-few', 'none'].includes(p.trend)) &&
         // Most sold in the last 12 months first
         trends.products.every((p, i, all) => i === 0 || all[i - 1].last12Months.total >= p.last12Months.total);
     },
     save: (res, ctx) => { ctx.trendsBefore = dataOf(res).products.find((p) => p.sku === PRE_MADE_SKU); },
   },
   {
-    name: 'A product that never sold has 0 in every period', expect: 200,
+    name: 'A product that never sold has 0 in every period, and no trend', expect: 200,
     fn: () => request('GET', '/reports/sales-trends'),
-    check: (res) => dataOf(res)?.products.some((p) =>
+    check: (res) => dataOf(res)?.products.some((p) => p.trend === 'none' &&
       [p.last4Weeks, p.last3Months, p.last12Months].every((s) => s.total === 0 && s.average === 0)),
   },
   {

@@ -34,12 +34,11 @@ const periodsOf = (html: string, sku: string) =>
 		(match) => `${match[1]} ${match[2]}`
 	);
 
-// The trend of a product, as shown: arrow and word
-const trendOf = (html: string, sku: string) =>
-	rowOf(html, sku)
-		.match(/<span class="pill ([a-z]+)">[\s\S]*?<\/span>\s*([A-Za-z]+)/)
-		?.slice(1, 3)
-		.join(' ');
+// The trend of a product, as shown: the colour and the text, with the arrow if it has one
+const trendOf = (html: string, sku: string) => {
+	const [, tone, pill] = rowOf(html, sku).match(/<span class="pill ([a-z]+)">([\s\S]*?)<\/td>/) ?? [];
+	return `${tone}: ${pill?.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()}`;
+};
 
 // How many product rows the table shows
 const rowCount = (html: string) => html.match(/<td title=/g)?.length ?? 0;
@@ -100,10 +99,8 @@ describe('A compact summary: one row per product', () => {
 
 	it('shows whether a product sells more or less than usual, with an arrow and a word', () => {
 		const html = renderCard(loaded);
-		expect(trendOf(html, '02-L-W-01')).toBe('ok Up');
-		expect(trendOf(html, '03-M-B-01')).toBe('danger Down');
-		expect(html).toContain('↑');
-		expect(html).toContain('↓');
+		expect(trendOf(html, '02-L-W-01')).toBe('ok: ↑ Up');
+		expect(trendOf(html, '03-M-B-01')).toBe('danger: ↓ Down');
 	});
 
 	it('lists the most sold products first, by name', () => {
@@ -112,19 +109,23 @@ describe('A compact summary: one row per product', () => {
 		expect(html.indexOf('02-L-W-01')).toBeLessThan(html.indexOf('03-M-B-01'));
 	});
 
-	it('shows only the top 10, with a button to show all products', () => {
+	it('says so, without an arrow, when a product sold too little for a trend', () => {
+		expect(trendOf(renderCard(loaded), '04-S-W-00')).toBe('neutral: Too few sales');
+	});
+
+	it('shows only the top 5, with a button to show all products', () => {
 		const html = renderCard(loaded);
-		expect(rowCount(html)).toBe(10);
-		expect(html).toContain('Top 10 by units sold in the last 12 months');
+		expect(rowCount(html)).toBe(5);
+		expect(html).toContain('Top 5 by units sold in the last 12 months');
 		expect(html).toContain('Show all 12 products');
 		// The 12th product, the teddy bear that didn't sell, is only in the full list
 		expect(html).not.toContain('Teddy bear');
 	});
 
-	it('shows 0 and a steady trend for a product that did not sell', () => {
+	it('shows 0 and "No sales" for a product that did not sell', () => {
 		const html = renderCard({ trends: { ...trends, products: trends.products.slice(-1) }, error: null });
 		expect(periodsOf(html, '01-S-P-00')).toEqual(['0 0.0/wk', '0 0.0/mo', '0 0.0/mo']);
-		expect(trendOf(html, '01-S-P-00')).toBe('neutral Steady');
+		expect(trendOf(html, '01-S-P-00')).toBe('neutral: No sales');
 		// Nothing to hide with only one product
 		expect(html).not.toContain('Show all');
 	});

@@ -3,14 +3,14 @@ import type { ProductSales, SalesTrends, SalesTrendsResult } from '#lib/salesTre
 
 const zero = { total: 0, average: 0 };
 
-// 9 more products that sold a little, so there are 12 in all: more than the top 10 the dashboard shows
+// 9 more products that sold too little for a trend, so there are 12 in all: more than the top 5 the dashboard shows
 const smallSellers: ProductSales[] = Array.from({ length: 9 }, (_, i) => ({
 	sku: `0${i + 4}-S-W-00`,
 	title: `Small seller ${i + 1}`,
 	last4Weeks: zero,
 	last3Months: zero,
 	last12Months: { total: 9 - i, average: Math.round(((9 - i) / 12) * 10) / 10 },
-	trend: 'down'
+	trend: 'too-few'
 }));
 
 export const trends: SalesTrends = {
@@ -44,7 +44,7 @@ export const trends: SalesTrends = {
 			last4Weeks: zero,
 			last3Months: zero,
 			last12Months: zero,
-			trend: 'flat'
+			trend: 'none'
 		}
 	]
 };

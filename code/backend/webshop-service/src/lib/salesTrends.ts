@@ -21,8 +21,9 @@ export interface PeriodSales {
   average: number;
 }
 
-// Selling more, less or the same per week in the last 4 weeks than on average over the last 12 months
-export type Trend = 'up' | 'down' | 'flat';
+// Selling more, less or the same per week in the last 4 weeks than on average over the last 12 months;
+// 'too-few' when it sold too little to tell, 'none' when it didn't sell at all
+export type Trend = 'up' | 'down' | 'flat' | 'too-few' | 'none';
 
 export interface ProductSales extends ProductInfo {
   last4Weeks: PeriodSales;
@@ -32,6 +33,8 @@ export interface ProductSales extends ProductInfo {
 }
 
 const WEEKS_PER_YEAR = 52;
+// With fewer units sold in the last 12 months, one order more or less would already turn the trend around
+export const MIN_UNITS_FOR_TREND = 10;
 
 export interface SalesTrends {
   // When the summary was calculated, and the first moment each period counts
@@ -56,6 +59,8 @@ const round1 = (value: number) => Math.round(value * 10) / 10;
 
 // The weekly average of the last 4 weeks against the weekly average of the last 12 months, both rounded to 1 decimal
 export function trendOf(last4WeeksTotal: number, last12MonthsTotal: number): Trend {
+  if (last12MonthsTotal === 0) return 'none';
+  if (last12MonthsTotal < MIN_UNITS_FOR_TREND) return 'too-few';
   const recent = round1(last4WeeksTotal / 4);
   const usual = round1(last12MonthsTotal / WEEKS_PER_YEAR);
   return recent > usual ? 'up' : recent < usual ? 'down' : 'flat';

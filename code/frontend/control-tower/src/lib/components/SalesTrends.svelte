@@ -53,7 +53,12 @@
 									<span class="avg">{formatAverage(product[period.key].average)}/{period.per}</span>
 								</td>
 							{/each}
-							<td><span class="pill {trend.tone}"><span aria-hidden="true">{trend.arrow}</span> {trend.text}</span></td>
+							<td>
+								<span class="pill {trend.tone}">
+									{#if trend.arrow}<span aria-hidden="true">{trend.arrow}</span>{/if}
+									{trend.text}
+								</span>
+							</td>
 						</tr>
 					{:else}
 						<tr><td class="empty" colspan={PERIODS.length + 2}>No products yet.</td></tr>
