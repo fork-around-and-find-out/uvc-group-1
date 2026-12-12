@@ -3,6 +3,7 @@ import { prisma } from '../lib/prisma.js';
 import { HttpError } from '../middleware/errorHandling.js';
 import type { CreateOrderPartInput, UpdateOrderPartInput } from '../validation/schemas.js';
 import { deliveryService } from './DeliveryService.js';
+import { orderTrackingService } from './OrderTrackingService.js';
 import { productService } from './ProductService.js';
 
 const partDetails = {
@@ -54,12 +55,14 @@ export class OrderPartService {
   }
 
   // An order arrives when its slowest product does (US-082), so a later estimate for this part moves the order's date.
-  // No delay email: the date moves while the order is being put together, not after a delay.
+  // No delay email: the date moves while the order is being put together, not after a delay. The Control Tower gets
+  // the new date, as the webshop reads it back from there.
   private async moveOrderDelivery({ orderId, sku, quantity }: { orderId: number; sku: string; quantity: number }) {
     const order = await prisma.order.findUnique({ where: { id: orderId }, select: { estimatedDelivery: true } });
     const { estimatedDelivery } = await deliveryService.estimate(sku, quantity);
     if (order?.estimatedDelivery && order.estimatedDelivery >= estimatedDelivery) return;
     await prisma.order.update({ where: { id: orderId }, data: { estimatedDelivery } });
+    await orderTrackingService.reportExpectedDelivery(orderId, estimatedDelivery);
   }
 }
 

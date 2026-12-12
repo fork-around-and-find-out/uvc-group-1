@@ -24,11 +24,14 @@ export interface PrintzRow {
 	quantity: number | null;
 	// Ready-made products are sent to PRINTZ too, without customisation
 	customisation: Customisation | null;
+	statusId: number;
 	status: string;
+	// The days the status adds to the delivery, e.g. 2 for Delayed
+	delay: number;
 }
 
-// Once DHL has collected the printed products they have left PRINTZ; every other status means they are at PRINTZ
-export const PICKED_UP = 'Picked up';
+// The last status of PRINTZ: the order is finished and DHL is booked to collect it
+export const READY_FOR_PICKUP = 'Ready for Pickup';
 
 // "white" → "White"
 const capitalise = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
@@ -50,7 +53,13 @@ function customisationOf(part: WebshopOrderPart): Customisation | null {
 // partsOf gives the products of a GFU order, or null when they are unknown
 export function toRows(orders: ApiPrintzOrder[], partsOf: (gfuOrderId: number) => WebshopOrderPart[] | null): PrintzRow[] {
 	return orders.flatMap((order): PrintzRow[] => {
-		const base = { id: order.id, gfuOrderId: order.gfuOrderId, status: order.status.label };
+		const base = {
+			id: order.id,
+			gfuOrderId: order.gfuOrderId,
+			statusId: order.status.id,
+			status: order.status.label,
+			delay: order.status.delay
+		};
 		const parts = partsOf(order.gfuOrderId);
 		if (!parts || parts.length === 0) return [{ ...base, sku: null, product: null, quantity: null, customisation: null }];
 		return parts.map((part) => ({
@@ -64,9 +73,12 @@ export function toRows(orders: ApiPrintzOrder[], partsOf: (gfuOrderId: number) =
 	});
 }
 
+// A PRINTZ order with several products has several rows in a row; its status is changed on the first one
+export const isFirstRowOfOrder = (rows: PrintzRow[], index: number) => index === 0 || rows[index - 1].id !== rows[index].id;
+
 export function rowsFor(rows: PrintzRow[], filter: string) {
-	if (filter === 'at-printz') return rows.filter((row) => row.status !== PICKED_UP);
-	if (filter === 'picked-up') return rows.filter((row) => row.status === PICKED_UP);
+	if (filter === 'to-do') return rows.filter((row) => row.status !== READY_FOR_PICKUP);
+	if (filter === 'ready') return rows.filter((row) => row.status === READY_FOR_PICKUP);
 	if (filter === 'customised') return rows.filter((row) => row.customisation);
 	return rows;
 }

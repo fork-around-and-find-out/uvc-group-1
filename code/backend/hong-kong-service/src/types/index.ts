@@ -17,4 +17,5 @@ export interface Order {
 export interface Stock {
   sku: string;
   quantity: number;
+  fragile: boolean;
 }

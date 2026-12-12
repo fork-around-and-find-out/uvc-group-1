@@ -1,5 +1,6 @@
 <script lang="ts">
-	let { text }: { text: string } = $props();
+	// tone overrides the colour looked up from the text
+	let { text, tone }: { text: string; tone?: string } = $props();
 
 	// The colour of each status or urgency. The text is always shown too, so colour is never the only signal.
 	const tones: Record<string, string> = {
@@ -29,6 +30,7 @@
 		Confirmed: 'info',
 		Preparing: 'info',
 		'Ready for pickup': 'ok',
+		Received: 'ok',
 		'Not sent': 'warning',
 		// Exception types Hong Kong reports ('Out of stock' is above)
 		'Unable to fulfil': 'danger',
@@ -38,4 +40,4 @@
 	};
 </script>
 
-<span class="pill {tones[text] ?? 'neutral'}">{text}</span>
+<span class="pill {tone ?? tones[text] ?? 'neutral'}">{text}</span>

@@ -4,10 +4,10 @@ import { API_URL } from './api.ts';
 
 export const PURCHASE_ORDERS_URL = `${API_URL}/control-tower/purchase-orders`;
 
+// The last status: the warehouse confirmed the goods arrived, so the order is done
+export const RECEIVED = 'Received';
 // Hong Kong's last status: the goods are ready for DHL, so Hong Kong is done with the order
 export const READY_FOR_PICKUP = 'Ready for pickup';
-// The status after it: the warehouse has the goods
-export const RECEIVED = 'Received';
 
 // A problem Hong Kong reported on a purchase order (US-019), shown on it in the Control Tower (US-020)
 export interface PurchaseOrderException {
@@ -66,9 +66,9 @@ export const poNumber = (po: PurchaseOrder) => `PO-${po.id}`;
 // What to show as the status: Hong Kong's latest, or why there is none yet
 export const statusOf = (po: PurchaseOrder) => po.status ?? (po.sent ? 'Sent' : 'Not sent');
 
-// Late: the expected arrival has passed and Hong Kong isn't done with the order yet
+// Late: the expected arrival has passed and the warehouse hasn't received the order yet
 export const isLate = (po: PurchaseOrder, now: Date = new Date()) =>
-	po.expectedArrival !== null && po.status !== READY_FOR_PICKUP && new Date(po.expectedArrival) < now;
+	po.expectedArrival !== null && po.status !== RECEIVED && new Date(po.expectedArrival) < now;
 
 // An exception stays open until Hong Kong has the order ready for pickup: then the problem is behind it,
 // also once the warehouse has received the order

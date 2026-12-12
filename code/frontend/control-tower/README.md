@@ -4,7 +4,9 @@ The GIFTS-4-U Control Tower, built with Svelte 5 and SvelteKit (NFR16), based on
 
 The orders, tasks and status changes come from the [control-tower-service](../../backend/control-tower-service), through the API gateway: when the Control Tower opens it calls `GET /control-tower/organizations`, `/control-tower/orders`, `/control-tower/tasks` and `/control-tower/status-changes` at the same time. The customer details (name, email, phone, B2B or B2C) and what each order contains (SKU, product, quantity) come from the [webshop-service](../../backend/webshop-service): `GET /webshop/customers` and `GET /webshop/orders`. A Control Tower order has the same id as its webshop order, and its `customer` is a webshop customer id. Without the webshop the orders and tasks are still shown, without customer details and products. The DHL shipments come from the [dhl-service](../../backend/dhl-service): `GET /dhl/orders`; a shipment's `gfuOrderId` is the Control Tower order id, which gives its expected delivery date. Without the dhl-service the DHL page says so and shows no shipments. Resolving a task calls `DELETE /control-tower/tasks/<id>`. When the backend can't be reached, the pages still open and say so above the page.
 
-The purchase orders to Hong Kong on the Dashboard and the Hong Kong page come from the control-tower-service too (`GET /control-tower/purchase-orders`): Hong Kong reports every status change and its expected arrival (in CET) to the Control Tower. A purchase order is late when its expected arrival has passed and Hong Kong hasn't reached its last status, "Ready for pickup", yet. Each purchase order also lists the exceptions Hong Kong reported on it (US-020): type, description, delay and time reported, in CET. An exception stays open until Hong Kong has the order ready for pickup; a purchase order with an open exception is highlighted. When they can't be loaded, those pages say so instead of showing the list.
+The purchase orders to Hong Kong on the Dashboard and the Hong Kong page come from the control-tower-service too (`GET /control-tower/purchase-orders`): Hong Kong reports every status change and its expected arrival (in CET) to the Control Tower. A purchase order is late when its expected arrival has passed and the warehouse hasn't marked it "Received" yet. When they can't be loaded, those pages say so instead of showing the list.
+
+Each purchase order also lists the exceptions Hong Kong reported on it (US-020): type, description, delay and time reported, in CET. An exception stays open until Hong Kong has the order ready for pickup; a purchase order with an open exception is highlighted.
 
 The stock, the inbound shipments, the PRINTZ production orders, the stock alert and the organisations' contact details are still the sample data from the prototype (`src/lib/sampleData.ts`): they belong to the other services.
 
@@ -43,7 +45,7 @@ The frontend calls the gateway at `http://localhost:3000`. To use another addres
 | `/organisations/printz` | PRINTZ |
 | `/organisations/dhl` | DHL shipments on all three routes (Hong Kong → Warehouse, Warehouse → PRINTZ, PRINTZ → Customer), filterable by route, with the order number, route, latest DHL status, expected delivery date and whether the shipment is international |
 
-Each organisation page shows that organisation's name and colours in the header, so it is always clear whose page you are on. Its Problems box lists the tasks of the orders that organisation has right now.
+Each organisation page shows that organisation's name and colours in the sidebar, so it is always clear whose page you are on. Its Problems box lists the tasks of the orders that organisation has right now.
 
 An order is late when its estimated delivery time has passed and it hasn't been delivered.
 
@@ -51,18 +53,18 @@ An order is late when its estimated delivery time has passed and it hasn't been 
 
 ```text
 src/
-  routes/                   one folder per page (+page.svelte); +layout.svelte is the header around every page,
+  routes/                   one folder per page (+page.svelte); +layout.svelte is the sidebar around every page,
                             +layout.ts loads the data from the backend
-  lib/components/           small reusable parts: Card, Pill, StatCard, FilterChips, AlertPopup, ...
+  lib/components/           small reusable parts: Card, Pill, StatCard, Icon, ShipmentTracker, FilterChips, AlertPopup, ...
   lib/api.ts                the requests to the control-tower- and webshop-service, through the API gateway
   lib/controlTower.svelte.ts the orders, tasks and status changes, shared by every page; resolving a task
                             deletes it in the backend and removes it on every page
   lib/purchaseOrders.ts     loads the purchase orders from the control-tower-service, works out which are late, sorts them
   lib/sampleData.ts         the sample data from the prototype, for what isn't connected yet
-  app.css                   the styles from the prototype
+  app.css                   the styles: a soft, card-based dashboard with a sidebar, one accent colour per organisation
   smoke.test.ts             the smoke tests
   purchaseOrders.test.ts    the purchase order tests (US-017), with purchaseOrders.fixtures.ts as API data
   supplierExceptions.test.ts the supplier exception tests (US-020)
 ```
 
-`AlertPopup.svelte` is the template for alerts: they always appear in the same place, top right under the header.
+`AlertPopup.svelte` is the template for alerts: they always appear in the same place, top right under the page title (at the top of the page on small screens).

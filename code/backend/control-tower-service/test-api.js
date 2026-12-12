@@ -284,9 +284,9 @@ async function main() {
 
   // The list shows each purchase order with its exceptions too, for the Control Tower page (US-020)
   const listWithExceptions = await get('/purchase-orders');
-  const listed = listWithExceptions.body.data.find((po) => po.id === purchaseOrder.body.data.id);
+  const listedOrder = listWithExceptions.body.data.find((po) => po.id === purchaseOrder.body.data.id);
   check('List purchase orders with their exceptions', listWithExceptions.status === 200
-    && listed?.exceptions.length === 1 && listed.exceptions[0].type === 'Incident' && listed.exceptions[0].reportedAt === changedAt, listWithExceptions);
+    && listedOrder?.exceptions.length === 1 && listedOrder.exceptions[0].type === 'Incident' && listedOrder.exceptions[0].reportedAt === changedAt, listWithExceptions);
 
   const wrongExceptionType = await post(`/purchase-orders/${purchaseOrder.body.data.id}/exceptions`, { ...exception, type: 'Flood' });
   check('Unknown exception type returns 400', wrongExceptionType.status === 400, wrongExceptionType);

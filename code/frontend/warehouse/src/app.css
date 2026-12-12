@@ -73,7 +73,10 @@ button { font: inherit; cursor: pointer; }
 .chip.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
 /* Status dropdown on the orders page */
 .status-select { padding: 4px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); font-size: 13px; }
-
+/* Confirm reception on the purchase orders page */
+.confirm-button { padding: 4px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); font-size: 13px; }
+.confirm-button:disabled { opacity: 0.6; cursor: default; }
+.done { color: var(--muted); font-size: 13px; }
 /* Tables */
 table { width: 100%; border-collapse: collapse; font-size: 14px; }
 th {

@@ -26,11 +26,16 @@ model Order {
   id                Int         @id @default(autoincrement())
   customerId        Int         @map("customer_id")
   customer          Customer    @relation(fields: [customerId], references: [id])
+  // The customer's type (B2C or B2B) when the order was placed (US-007), so a later change of the account keeps it
+  customerType      String      @map("customer_type")
   paymentMethod     String      @map("payment_method")
   priceCents        Int         @map("price_cents")
   statusId          Int         @map("status_id")
   status            OrderStatus @relation(fields: [statusId], references: [id])
   estimatedDelivery DateTime?   @map("estimated_delivery_time")
+  // Where the order is delivered, as filled in at checkout. PRINTZ asks for it when it books DHL.
+  // Empty for orders created before the address was stored.
+  deliveryAddress   String?     @map("delivery_address")
   orderParts        OrderPart[]
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -44,6 +49,8 @@ model OrderStatus {
   id          Int     @id @default(autoincrement())
   label       String
   description String
+  // Days this status adds to the expected delivery; sent to the Control Tower as delayDays
+  delay       Int     @default(0)
   orders      Order[]
 
   @@map("order_statuses")

@@ -44,6 +44,12 @@ const tests = [
     fn: () => request('GET', '/statuses'),
     check: (res) => Array.isArray(res.data?.data) && res.data.data.length > 0,
   },
+  {
+    name: 'There are exactly the four production statuses', expect: 200,
+    fn: () => request('GET', '/statuses'),
+    check: (res) => JSON.stringify(res.data?.data?.map((status) => status.label))
+      === JSON.stringify(['Received', 'In Production', 'Delayed', 'Ready for Pickup']),
+  },
 
   // Orders
   {
@@ -93,6 +99,19 @@ const tests = [
     fn: async () => request('POST', `/orders/${await firstOrderId()}/status`, { body: { statusId: 2 } }),
     check: (res) => res.data?.data?.statusId === 2 && res.data.data.status?.id === 2,
   },
+  {
+    name: 'Changing to the status the order already has returns 409', expect: 409,
+    fn: async () => request('POST', `/orders/${await firstOrderId()}/status`, { body: { statusId: 2 } }),
+  },
+  {
+    name: 'The status change is stored with a CET timestamp', expect: 200,
+    fn: async () => request('GET', `/orders/${await firstOrderId()}/status-changes`),
+    check: (res) => {
+      const last = res.data?.data?.at(-1);
+      return last?.newStatus === 'In Production' && /T\d{2}:\d{2}:\d{2}\+0[12]:00$/.test(last.changedAt);
+    },
+  },
+  { name: 'History of unknown order returns 404', expect: 404, fn: () => request('GET', '/orders/99999/status-changes') },
   {
     name: 'Change to unknown status returns 404', expect: 404,
     fn: async () => request('POST', `/orders/${await firstOrderId()}/status`, { body: { statusId: 99999 } }),
