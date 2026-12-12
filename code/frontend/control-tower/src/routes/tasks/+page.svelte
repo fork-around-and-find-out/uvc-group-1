@@ -61,6 +61,9 @@
 					<td>
 						{#if task.partner}
 							<a href="/organisations/{task.partner}">{task.ownerName}</a>
+						{:else if task.ownerName === 'Warehouse'}
+							<!-- The warehouse has no organisation page, its stock is on the Stock page -->
+							<a href="/stock">{task.ownerName}</a>
 						{:else}
 							{task.ownerName}
 						{/if}

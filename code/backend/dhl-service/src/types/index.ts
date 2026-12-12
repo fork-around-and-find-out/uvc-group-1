@@ -8,6 +8,7 @@ export interface Order {
   widthMillimeters: number;
   depthMillimeters: number;
   fragile: boolean;
+  deliveryAddress: string | null;
 }
 
 export interface Status {

@@ -28,6 +28,8 @@ export const createOrderInputSchema = z.object({
   depthMillimeters: z.number().int("Depth must be a whole number of millimeters").min(1, "Setting the depth is mandatory"),
   // Optional, so callers that don't know about it (e.g. the warehouse) keep working; not fragile by default
   fragile: z.boolean({ invalid_type_error: "Fragile must be true or false" }).optional(),
+  // Only orders to the customer have one; the other routes end at a service, not an address
+  deliveryAddress: z.string({ invalid_type_error: "Delivery address must be text" }).trim().min(1, "Delivery address cannot be empty").optional(),
 });
 
 // Body of POST /orders/:id/status

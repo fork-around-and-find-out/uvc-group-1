@@ -54,7 +54,9 @@ beforeEach(async () => {
   await prisma.stock.createMany({
     data: [
       { sku: 'WITH-THRESHOLD', quantity: 25, threshold: 10 },
-      { sku: 'NO-THRESHOLD', quantity: 12, threshold: null },
+      // No threshold given, so it gets the default of 0
+      { sku: 'NO-THRESHOLD', quantity: 12 },
+      { sku: 'FRAGILE', quantity: 10, fragile: true },
     ],
   });
 
@@ -72,12 +74,37 @@ describe('creating a warehouse order', () => {
   const stockOf = async (sku: string) => (await prisma.stock.findUniqueOrThrow({ where: { sku } })).quantity;
 
   describe('when the stock covers the order', () => {
-    it('does not reorder it and does not send it to DHL yet', async () => {
-      // 25 in stock covers 20 ordered, even though only 5 are left, below the threshold of 10
-      await orderService.create(singlePart(100001, 'WITH-THRESHOLD', 20));
+    it('does not reorder it while the stock stays at or above the threshold, and does not send it to DHL yet', async () => {
+      // 25 in stock, 15 ordered: 10 left, exactly the threshold
+      await orderService.create(singlePart(100001, 'WITH-THRESHOLD', 15));
 
       expect(purchaseOrders()).toHaveLength(0);
       expect(dhlOrders()).toHaveLength(0);
+    });
+
+    it('reorders up to the threshold when the order leaves the stock below it', async () => {
+      // 25 in stock covers 20 ordered, but only 5 are left, below the threshold of 10
+      await orderService.create(singlePart(100001, 'WITH-THRESHOLD', 20));
+
+      expect(purchaseOrders()).toHaveLength(1);
+      expect(purchaseOrders()[0]).toMatchObject({ method: 'POST', body: { sku: 'WITH-THRESHOLD', quantity: 5 } });
+      expect(dhlOrders()).toHaveLength(0);
+    });
+
+    it('does not reorder again when the stock was already below the threshold', async () => {
+      await orderService.create(singlePart(100001, 'WITH-THRESHOLD', 20));
+      await orderService.create(singlePart(100002, 'WITH-THRESHOLD', 2));
+
+      expect(purchaseOrders()).toHaveLength(1);
+      expect(await stockOf('WITH-THRESHOLD')).toBe(3);
+    });
+
+    it('still takes the order when the Control Tower cannot be reached for the reorder', async () => {
+      jest.spyOn(console, 'error').mockImplementation(() => {});
+      mockServices(() => Promise.reject(new TypeError('fetch failed')));
+
+      await expect(orderService.create(singlePart(100001, 'WITH-THRESHOLD', 20))).resolves.toMatchObject({ id: 100001 });
+      expect(await stockOf('WITH-THRESHOLD')).toBe(5);
     });
 
     it('subtracts the ordered quantity from the stock', async () => {
@@ -97,7 +124,11 @@ describe('creating a warehouse order', () => {
       await orderService.create(singlePart(100010, 'WITH-THRESHOLD', 20));
       await orderService.create(singlePart(100011, 'WITH-THRESHOLD', 20));
 
-      expect(purchaseOrders().map((c) => c.body)).toEqual([{ sku: 'WITH-THRESHOLD', quantity: 20 }]);
+      // The first leaves 5, below the threshold of 10; the second is 15 short of the 5 left
+      expect(purchaseOrders().map((c) => c.body)).toEqual([
+        { sku: 'WITH-THRESHOLD', quantity: 5 },
+        { sku: 'WITH-THRESHOLD', quantity: 20 },
+      ]);
       expect(await stockOf('WITH-THRESHOLD')).toBe(5);
     });
   });
@@ -276,11 +307,25 @@ describe('changing the status of a warehouse order', () => {
     expect(dhlOrders()).toHaveLength(1);
     const dhl = dhlOrders()[0];
     expect(dhl.method).toBe('POST');
-    expect(dhl.body).toMatchObject({ gfuOrderId: 200001, route: 'warehouse - PRINTZ' });
+    expect(dhl.body).toMatchObject({ gfuOrderId: 200001, route: 'warehouse - PRINTZ', fragile: false });
     for (const field of ['weightGrams', 'heightMillimeters', 'widthMillimeters', 'depthMillimeters']) {
       expect(Number.isInteger(dhl.body?.[field])).toBe(true);
       expect(dhl.body?.[field]).toBeGreaterThan(0);
     }
+  });
+
+  it('sends the order to DHL as fragile when one of its products is fragile', async () => {
+    await prisma.order.create({
+      data: {
+        id: 200002,
+        statusId: 1,
+        parts: { create: [{ id: 200002, sku: 'NO-THRESHOLD', quantity: 1 }, { id: 200003, sku: 'FRAGILE', quantity: 1 }] },
+      },
+    });
+
+    await orderService.changeStatus(200002, 6);
+
+    expect(dhlOrders()[0].body).toMatchObject({ gfuOrderId: 200002, fragile: true });
   });
 
   it('does not send the order to DHL again when it is already ready for pickup', async () => {

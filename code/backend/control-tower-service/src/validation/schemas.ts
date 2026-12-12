@@ -126,6 +126,14 @@ export const purchaseOrderExceptionInputSchema = z.object({
 });
 
 
+// Body of PATCH /stock/:sku: the re-order threshold the CEO sets for a product
+export const stockThresholdInputSchema = z.object({
+  threshold: z
+    .number({ required_error: 'Threshold is mandatory', invalid_type_error: 'Threshold must be a whole number' })
+    .int('Threshold must be a whole number')
+    .min(0, 'Threshold cannot be negative'),
+});
+
 // export
 export type CreateControlTowerStaffInput = z.infer<typeof createControlTowerStaffInputSchema>;
 export type UpdateControlTowerStaffInput = z.infer<typeof updateControlTowerStaffInputSchema>;
@@ -141,3 +149,4 @@ export type PaginationQuery = z.infer<typeof paginationQuerySchema>;
 export type CreatePurchaseOrderInput = z.infer<typeof createPurchaseOrderInputSchema>;
 export type PurchaseOrderStatusInput = z.infer<typeof purchaseOrderStatusInputSchema>;
 export type PurchaseOrderExceptionInput = z.infer<typeof purchaseOrderExceptionInputSchema>;
+export type StockThresholdInput = z.infer<typeof stockThresholdInputSchema>;
