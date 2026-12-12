@@ -68,13 +68,19 @@ describe('Purchase orders with an open exception are highlighted', () => {
 		expect(rowClasses(rowOf(renderHongKong(), 'PO-100001'))).not.toContain('exception');
 	});
 
-	it('treats an exception as resolved once Hong Kong has the order ready for pickup', () => {
-		const row = rowOf(renderHongKong(), 'PO-100003');
+	it.each([
+		['Hong Kong has the order ready for pickup', 'Ready for pickup'],
+		['the warehouse has received the order', 'Received']
+	])('treats an exception as resolved once %s', (_, status) => {
+		const po = { ...byId(100003), status, exceptions: [shortage] };
+		const html = renderHongKong({ purchaseOrders: [po], error: null });
+		const row = rowOf(html, 'PO-100003');
 		expect(row).toContain('Blank mugs ran out');
 		expect(row).toContain('resolved');
 		expect(rowClasses(row)).not.toContain('exception');
-		expect(openExceptions(byId(100003))).toEqual([]);
-		expect(hasOpenException(byId(100003))).toBe(false);
+		expect(html).toContain('0 with an open exception');
+		expect(openExceptions(po)).toEqual([]);
+		expect(hasOpenException(po)).toBe(false);
 	});
 
 	it('keeps a late purchase order with an open exception marked late too', () => {
