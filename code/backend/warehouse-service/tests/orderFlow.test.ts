@@ -234,6 +234,36 @@ describe('creating a warehouse order', () => {
     });
   });
 
+  describe('telling the Control Tower that the warehouse has the order', () => {
+    it('sends Received, after the processed of the webshop, with Warehouse as the author', async () => {
+      await orderService.create(singlePart(100040, 'WITH-THRESHOLD', 5));
+
+      expect(statusChanges()).toHaveLength(1);
+      expect(statusChanges()[0]).toMatchObject({
+        method: 'POST',
+        body: { orderId: 100040, author: 'Warehouse', lastStatus: 'processed', newStatus: 'Received', delayDays: 0 },
+      });
+    });
+
+    it('sends it for an order that waits for stock too, also when the reorder fails', async () => {
+      mockServices((url) => (url.endsWith('/purchase-orders') ? json(500, { error: {} }) : json(201, { data: { id: 1 } })));
+
+      await expect(orderService.create(singlePart(100041, 'WITH-THRESHOLD', 26))).rejects.toMatchObject({ status: 502 });
+      expect(statusChanges().map((c) => c.body?.newStatus)).toEqual(['Received']);
+    });
+
+    it('still takes the order, and reorders its stock, when the Control Tower does not accept it', async () => {
+      mockServices((url) =>
+        url.endsWith('/status-changes') ? json(404, { error: { message: 'Order not found' } }) : json(201, { data: { id: 1 } }),
+      );
+
+      const order = await orderService.create(singlePart(100042, 'WITH-THRESHOLD', 26));
+
+      expect(order.status.label).toBe('Received');
+      expect(purchaseOrders()).toHaveLength(1);
+    });
+  });
+
   describe('when the order cannot be created', () => {
     it('rejects a GFU order id that already exists with a 409 and sends nothing', async () => {
       await orderService.create(singlePart(100008, 'WITH-THRESHOLD', 1));

@@ -7,10 +7,10 @@
 	import SalesTrends from '#lib/components/SalesTrends.svelte';
 	import ShipmentTracker from '#lib/components/ShipmentTracker.svelte';
 	import StatCard from '#lib/components/StatCard.svelte';
-	import { controlTower, formatDay, formatDayAndTime, loadControlTower, type TaskView } from '#lib/controlTower.svelte.ts';
-	import { latePurchaseOrders, poNumber, statusOf } from '#lib/purchaseOrders.ts';
-	// The stock belongs to the warehouse, which isn't connected yet: stock watch and the alert are still sample data
-	import { alerts, inbound, stock, stockStatus, type StockItem } from '#lib/sampleData.ts';
+	import type { ApiStockItem } from '#lib/api.ts';
+	import { controlTower, formatDay, formatDayAndTime, type TaskView } from '#lib/controlTower.svelte.ts';
+	import { latePurchaseOrders, poNumber, RECEIVED, statusOf } from '#lib/purchaseOrders.ts';
+	import { lowStock, stockLevelStatus, stockShare } from '#lib/stock.ts';
 	import type { PageProps } from './$types';
 
 	// Purchase orders to Hong Kong, from the control-tower-service: the late ones are shown here (US-017).
@@ -20,7 +20,7 @@
 
 	let orders = $derived(controlTower.orders);
 	let tasks = $derived(controlTower.tasks);
-	let openOrders = $derived(orders.filter((order) => order.status !== 'Delivered'));
+	let openOrders = $derived(orders.filter((order) => !order.delivered));
 	let lateCount = $derived(orders.filter((order) => order.daysLate > 0).length);
 	let deliveredCount = $derived(orders.length - openOrders.length);
 
@@ -43,26 +43,39 @@
 			: openOrders.filter((order) => order.status === selected)
 	);
 
-	$effect(() => {
-		const timer = setInterval(() => loadControlTower(), 5000);
-		return () => clearInterval(timer);
-	});
-
-	const watchedSkus = ['02 L W', '03 M P', '06 M W'];
-	const stockWatch = stock.filter((item) => watchedSkus.includes(item.sku));
+	// The warehouse's products that need restocking; the card shows the emptiest ones, the Stock page has them all
+	let lowItems = $derived(lowStock(controlTower.stock));
+	let stockWatch = $derived(lowItems.slice(0, 4));
 	const stockTone = { OK: 'ok', 'Low stock': 'warning', 'Out of stock': 'danger' };
 
-	// The bar shows the available stock against the threshold; a sliver stays visible when it is empty
-	const stockFill = (item: StockItem) => Math.max(Math.min(item.available / item.reorderAt, 1) * 100, 2);
+	// The warehouse only knows SKUs; the sales trends have the name of every product in the webshop
+	const productName = (sku: string) => data.salesTrends.trends?.products.find((product) => product.sku === sku)?.title;
 
-	// What the line under the bar says, with the purchase order that is on its way, if there is one
-	function stockNote(item: StockItem) {
-		const status = stockStatus(item);
-		if (status === 'OK') return 'Healthy';
-		const po = inbound.find((order) => order.sku === item.sku);
-		const onItsWay = po ? ` · ${po.poId} at Hong Kong` : '';
-		return status === 'Out of stock' ? `Out of stock${onItsWay}` : `Below threshold · reorder now${onItsWay}`;
+	// The bar shows the stock against the threshold; a sliver stays visible when it is empty
+	const stockFill = (item: ApiStockItem) => Math.max(stockShare(item) * 100, 2);
+
+	// What the line under the bar says, with the purchase order that restocks it, if there is one
+	function stockNote(item: ApiStockItem) {
+		const note = stockLevelStatus(item) === 'Out of stock' ? 'Out of stock' : 'Below threshold';
+		const po = data.purchaseOrders.find((order) => order.sku === item.sku && order.status !== RECEIVED);
+		return po ? `${note} · ${poNumber(po)} ordered` : note;
 	}
+
+	// One alert for all of them. Its id has their SKUs, so a closed alert comes back when another product runs low
+	let alerts = $derived.by(() => {
+		if (lowItems.length === 0) return [];
+		const skus = lowItems.map((item) => item.sku);
+		const products = skus.length === 1 ? '1 product is' : `${skus.length} products are`;
+		return [
+			{
+				id: `low-stock-${[...skus].sort().join()}`,
+				title: 'Stock running low',
+				message: `${products} out of stock or below the re-order threshold: ${skus.join(', ')}.`,
+				tone: lowItems.some((item) => item.quantity === 0) ? 'danger' : 'warning',
+				link: { href: '/stock', label: 'View stock →' }
+			}
+		];
+	});
 
 	// Tasks of late orders and of business customers come first in the list, so they are the urgent ones
 	const urgency = (task: TaskView) => (task.orderLate || task.customer?.type === 'B2B' ? 'High' : 'Medium');
@@ -112,21 +125,30 @@
 	<Card title="Stock watch" link={{ href: '/stock', label: 'View stock →' }}>
 		<div class="stock-watch">
 			{#each stockWatch as item (item.sku)}
-				{@const tone = stockTone[stockStatus(item)]}
+				{@const tone = stockTone[stockLevelStatus(item)]}
+				{@const name = productName(item.sku)}
 				<div class="stock-item">
 					<div class="stock-line">
-						<span>{item.product} <span class="muted">{item.sku}</span></span>
-						<span class="stock-count {tone}">{item.available.toLocaleString('en-GB')} / {item.reorderAt}</span>
+						<span>{#if name}{name} <span class="muted">{item.sku}</span>{:else}{item.sku}{/if}</span>
+						<span class="stock-count {tone}">
+							{item.quantity.toLocaleString('en-GB')} / {item.threshold.toLocaleString('en-GB')}
+						</span>
 					</div>
 					<div
 						class="meter"
 						role="img"
-						aria-label="{item.product}: {item.available} available, threshold {item.reorderAt}"
+						aria-label="{name ?? item.sku}: {item.quantity} in stock, threshold {item.threshold}"
 					>
 						<span class={tone} style:width="{stockFill(item)}%"></span>
 					</div>
 					<span class="stock-note {tone}">{stockNote(item)}</span>
 				</div>
+			{:else}
+				<p class="sub">
+					{controlTower.stockFailed
+						? 'The stock could not be loaded.'
+						: 'No product is out of stock or below its re-order threshold.'}
+				</p>
 			{/each}
 		</div>
 	</Card>
@@ -195,7 +217,7 @@
 					<span class="update-time">{formatDayAndTime(update.changedAt)}</span>
 					<div>
 						<div class="update-title">Order #{update.orderId} moved to {update.newStatus.toLowerCase()}</div>
-						<span class="sub">{update.authorName} · was {update.lastStatus.toLowerCase()}</span>
+						<span class="sub">{update.authorName}{update.lastStatus ? ` · was ${update.lastStatus.toLowerCase()}` : ''}</span>
 					</div>
 				</div>
 			{:else}

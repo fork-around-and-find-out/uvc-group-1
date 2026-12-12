@@ -100,6 +100,7 @@ erDiagram
 PRINTZ has exactly four statuses, in this order: `Received` (pending: waiting to be produced), `In Production`, `Delayed` (adds 2 days) and `Ready for Pickup`, the last one. DHL sets an order it delivers to `Received` by that label, so keep it.
 
 - `POST /orders/:id/status` with `{ "statusId": 2 }` changes the status. Only one of the four can be chosen: an unknown id gives 404, the status the order already has gives 409.
+- One exception: a new order is already `Received` while its products are still at the warehouse. When DHL delivers them and sets `Received`, that is stored and sent to the Control Tower as the order's first change, so the Control Tower shows that PRINTZ has the order. After that first change, `Received` on a `Received` order gives 409 too.
 - Every change is stored with its time. `GET /orders/:id/status-changes` gives the history, oldest first, with `changedAt` in CET (Europe/Amsterdam, so CEST in summer), e.g. `2026-12-10T15:03:00+01:00`.
 - Every change is sent to the Control Tower (`POST /status-changes`) as `{ "orderId": <gfuOrderId>, "author": "PRINTZ", "lastStatus", "newStatus" }`, plus `delayDays` when the new status has a delay.
 - When the last PRINTZ order of a GFU order reaches `Ready for Pickup`, DHL is booked (`POST /orders`, route `PRINTZ - customer`) to bring it to the customer.

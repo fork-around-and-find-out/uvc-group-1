@@ -102,11 +102,29 @@ export interface ApiDhlShipment {
 	route: string;
 	// The latest DHL status, e.g. { label: "shipped" }
 	orderStatus: { id: number; label: string };
+	// When DHL expects to be at the end of this route; null until DHL is on its way
+	expectedDeliveryDate: string | null;
 }
 
 // All shipments of the dhl-service: GET /dhl/orders → dhl-service GET /orders
 export async function getDhlShipments(fetchFn: typeof fetch = fetch): Promise<ApiDhlShipment[]> {
 	return readData(await fetchFn(`${API_URL}/dhl/orders`));
+}
+
+// A production order of the printz-service, as its API sends it. PRINTZ prints every product of the webshop order
+// under it, but only keeps one SKU itself; the other products and the quantities are in the webshop order.
+export interface ApiPrintzOrder {
+	id: number;
+	// The order id in the webshop, the same as the Control Tower order id
+	gfuOrderId: number;
+	sku: string;
+	// The latest PRINTZ status, e.g. { label: "In Production" }
+	status: { id: number; label: string };
+}
+
+// All production orders of the printz-service: GET /printz/orders → printz-service GET /orders
+export async function getPrintzOrders(fetchFn: typeof fetch = fetch): Promise<ApiPrintzOrder[]> {
+	return readData(await fetchFn(`${API_URL}/printz/orders`));
 }
 
 // The stock of one product, as the control-tower-service passes it on from the warehouse

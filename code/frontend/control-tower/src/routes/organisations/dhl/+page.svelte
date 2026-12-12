@@ -31,7 +31,7 @@
 	<Card
 		title="Shipments · {route === 'all' ? 'All routes' : route}"
 		meta="{visible.length} records"
-		footer="Expected delivery dates in CET, from the Control Tower order."
+		footer="Expected delivery dates in CET: at the customer from the Control Tower order, at the end of the other routes from DHL."
 	>
 		<table>
 			<thead>

@@ -262,7 +262,7 @@ describe('Webshop pages', () => {
 		const html = render(OrderPage, { props: { data: { order: orderAt('processed') } } }).body;
 		expect(html).toContain('My order · #12');
 		expect(html).toContain('Processed');
-		expect(html).toContain('Warehouse is processing order for shipment');
+		expect(html).toContain('Order is being prepared and is not on its way to the customer yet');
 		expect(html).toContain('“Best mum” in pink');
 		expect(html).toContain('"Best Boss" mug');
 		expect(html).toContain('€56.95');

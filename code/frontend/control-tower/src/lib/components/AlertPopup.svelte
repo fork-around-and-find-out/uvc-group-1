@@ -1,7 +1,16 @@
 <script lang="ts">
 	// Template for alert popups. Alerts always appear in the same place (top right, under the header),
-	// so staff know where to look. A closed alert stays hidden until the page is reloaded.
-	let { alerts }: { alerts: { id: string; title: string; message: string; tone: string }[] } = $props();
+	// so staff know where to look. A closed alert stays hidden until the page is opened again or its id changes.
+	interface Alert {
+		id: string;
+		title: string;
+		message: string;
+		tone: string;
+		// Where to go to do something about it
+		link: { href: string; label: string };
+	}
+
+	let { alerts }: { alerts: Alert[] } = $props();
 
 	let closed: string[] = $state([]);
 	let visible = $derived(alerts.filter((alert) => !closed.includes(alert.id)));
@@ -15,7 +24,7 @@
 				<div>
 					<h3>{alert.title}</h3>
 					<p>{alert.message}</p>
-					<a href="/tasks">View task →</a>
+					<a href={alert.link.href}>{alert.link.label}</a>
 				</div>
 				<button
 					type="button"

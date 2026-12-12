@@ -2,7 +2,7 @@
 // with the orders, tasks and status changes the control-tower-service sends.
 import { createRawSnippet, type Component } from 'svelte';
 import { render } from 'svelte/server';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // The pages read the current URL from SvelteKit's `page`; in the tests we set it ourselves
 const page = vi.hoisted(() => ({ url: new URL('http://localhost/') }));
@@ -12,13 +12,14 @@ import {
 	API_URL,
 	setStockThreshold,
 	type ApiDhlShipment,
+	type ApiPrintzOrder,
 	type ApiStockItem,
 	type ControlTowerData,
 	type WebshopData
 } from '#lib/api.ts';
-import { parseThreshold, stockLevelStatus } from '#lib/stock.ts';
+import { lowStock, parseThreshold, stockLevelStatus } from '#lib/stock.ts';
 import { load as loadStock, type StockPageData } from './routes/stock/+page.ts';
-import { controlTower, loadControlTower, resolveTask, showData } from '#lib/controlTower.svelte.ts';
+import { controlTower, keepRefreshing, loadControlTower, REFRESH_MS, resolveTask, showData } from '#lib/controlTower.svelte.ts';
 import { formatParcel } from '#lib/sampleData.ts';
 import { loaded } from './purchaseOrders.fixtures.ts';
 import { loaded as salesTrends } from './salesTrends.fixtures.ts';
@@ -98,15 +99,41 @@ const controlTowerAnswers = {
 
 // What the dhl-service sends: a shipment on each route; order 99 is not in the Control Tower
 const dhlShipments: ApiDhlShipment[] = [
-	{ id: 1, gfuOrderId: 2, route: 'PRINTZ - customer', orderStatus: { id: 3, label: 'shipped' } },
-	{ id: 2, gfuOrderId: 3, route: 'Hong Kong - warehouse', orderStatus: { id: 2, label: 'processing' } },
-	{ id: 3, gfuOrderId: 99, route: 'warehouse - PRINTZ', orderStatus: { id: 1, label: 'received' } }
+	{ id: 1, gfuOrderId: 2, route: 'PRINTZ - customer', orderStatus: { id: 3, label: 'shipped' }, expectedDeliveryDate: '2026-12-11T09:00:00.000Z' },
+	{ id: 2, gfuOrderId: 3, route: 'Hong Kong - warehouse', orderStatus: { id: 2, label: 'processing' }, expectedDeliveryDate: '2026-12-23T09:00:00.000Z' },
+	// Not collected yet, so DHL has no date
+	{ id: 3, gfuOrderId: 99, route: 'warehouse - PRINTZ', orderStatus: { id: 1, label: 'received' }, expectedDeliveryDate: null }
 ];
 
+// What the printz-service sends: one production order per webshop order; order 99 is not in the Control Tower
+const printzOrders: ApiPrintzOrder[] = [
+	{ id: 1, gfuOrderId: 1, sku: '02-L-W-00', status: { id: 3, label: 'Delayed' } },
+	{ id: 2, gfuOrderId: 3, sku: '01-S-P-00', status: { id: 2, label: 'In Production' } },
+	{ id: 7, gfuOrderId: 99, sku: '03-M-B-00', status: { id: 1, label: 'Received' } }
+];
+
+// What the control-tower-service passes on from the warehouse: one product out of stock, one low, one with enough
+const warehouseStock: ApiStockItem[] = [
+	{ sku: '02-L-W-00', quantity: 40000, threshold: 10000 },
+	{ sku: '03-M-B-01', quantity: 62, threshold: 3340 },
+	{ sku: '06-M-W-00', quantity: 0, threshold: 7140 }
+];
+
+const showBackendData = (stock: ApiStockItem[] | null = warehouseStock) =>
+	showData(
+		structuredClone(backendData),
+		structuredClone(webshopData),
+		structuredClone(dhlShipments),
+		structuredClone(printzOrders),
+		structuredClone(stock),
+		NOW
+	);
+
 // Every test starts with the data from the backend, so a resolved task comes back
-beforeEach(() =>
-	showData(structuredClone(backendData), structuredClone(webshopData), structuredClone(dhlShipments), NOW)
-);
+beforeEach(() => {
+	showBackendData();
+	controlTower.taskError = null;
+});
 
 // Any page component, whatever props it takes
 type Page = Component<never>;
@@ -125,12 +152,12 @@ const pageContent = createRawSnippet(() => ({ render: () => '<p>page content</p>
 
 // URL, page, and some text that must be on it
 const pages: [string, Page, string[]][] = [
-	['/', Dashboard, ['Dashboard', 'Late purchase orders', 'Sales trends', 'Orders by status', 'Stock watch', 'Stock running low', 'Order #2 moved to in transit']],
+	['/', Dashboard, ['Dashboard', 'Late purchase orders', 'Sales trends', 'Orders by status', 'Stock watch', 'Stock running low', '03-M-B-01', 'Order #2 moved to in transit']],
 	['/orders', Orders, ['All orders', '#1', 'Lukas', '02-L-W-00', '20000 × Mug · Large · White', 'Warehouse']],
 	['/tasks', Tasks, ['Tasks &amp; exceptions', 'Open tasks (B2B first)', 'Pick items from aisle 4', 'Lukas · B2B']],
 	['/stock/inbound', Inbound, ['Purchase orders on the way', 'PO-101', 'HKN-58209']],
 	['/organisations/hong-kong', HongKong, ['Purchase orders', 'PO-100002', 'Problems', 'Hong Kong operations']],
-	['/organisations/printz', Printz, ['Production orders', 'PRZ-001847', 'Printer fault']],
+	['/organisations/printz', Printz, ['Production orders', 'PRINTZ order 2', 'In production', 'Delayed']],
 	['/organisations/dhl', Dhl, ['Shipments', 'Hong Kong → Warehouse', 'Expected delivery', 'International']]
 ];
 
@@ -203,20 +230,84 @@ describe('Control Tower pages', () => {
 
 	it('lists the DHL shipments on all three routes with their order, status, delivery date and international flag', () => {
 		expect(controlTower.shipments).toEqual([
-			{ id: 2, orderId: 3, route: 'Hong Kong → Warehouse', status: 'Processing', expectedDelivery: '2026-12-19T12:00:00.000Z', international: true },
+			{ id: 2, orderId: 3, route: 'Hong Kong → Warehouse', status: 'Processing', expectedDelivery: '2026-12-23T09:00:00.000Z', international: true },
 			{ id: 3, orderId: 99, route: 'Warehouse → PRINTZ', status: 'Received', expectedDelivery: null, international: false },
 			{ id: 1, orderId: 2, route: 'PRINTZ → Customer', status: 'Shipped', expectedDelivery: '2026-12-07T12:00:00.000Z', international: false }
 		]);
 		const html = renderAt('/organisations/dhl', Dhl);
-		for (const text of ['#3', '#99', '#2', 'Warehouse → PRINTZ', 'PRINTZ → Customer', 'Shipped', '19 Dec 2026', 'Not known', 'Yes', 'No']) {
+		for (const text of ['#3', '#99', '#2', 'Warehouse → PRINTZ', 'PRINTZ → Customer', 'Shipped', '23 Dec 2026', 'Not known', 'Yes', 'No']) {
 			expect(html).toContain(text);
 		}
+	});
+
+	it("shows DHL's own date on the way to PRINTZ, and the date of the order only on the way to the customer", () => {
+		// Both for order 2, which the Control Tower expects at the customer on 7 Dec
+		const toPrintz = { ...dhlShipments[0], id: 4, route: 'warehouse - PRINTZ', expectedDeliveryDate: '2026-12-05T09:00:00.000Z' };
+		// An order the Control Tower doesn't have: then DHL's date is the only one
+		const unknown = { ...dhlShipments[0], id: 5, gfuOrderId: 99 };
+		showData(backendData, webshopData, [toPrintz, dhlShipments[0], unknown], printzOrders, warehouseStock, NOW);
+		expect(controlTower.shipments.map(({ id, expectedDelivery }) => [id, expectedDelivery])).toEqual([
+			[4, '2026-12-05T09:00:00.000Z'],
+			[1, '2026-12-07T12:00:00.000Z'],
+			[5, '2026-12-11T09:00:00.000Z']
+		]);
+	});
+
+	it('lists the production orders of PRINTZ with the products of their webshop order', () => {
+		expect(controlTower.productionOrders[1]).toEqual({
+			id: 2,
+			orderId: 3,
+			sku: '01-S-P-00',
+			items: [{ sku: '01-S-P-00', product: 'Teddy bear · Small · Pink', quantity: 5 }],
+			status: 'In production',
+			expectedDelivery: '2026-12-19T12:00:00.000Z'
+		});
+		const html = renderAt('/organisations/printz', Printz);
+		for (const text of ['#1', '20000 × Mug · Large · White', '#3', '5 × Teddy bear · Small · Pink', '19 Dec 2026']) {
+			expect(html).toContain(text);
+		}
+		// Order 99 is in neither the webshop nor the Control Tower: only what PRINTZ knows
+		for (const text of ['#99', '03-M-B-00', 'Not known']) expect(html).toContain(text);
+		// Nothing from the prototype's sample data any more
+		expect(html).not.toContain('PRZ-');
 	});
 
 	it('counts open, late and delivered orders on the Dashboard', () => {
 		const html = renderAt('/', Dashboard);
 		expect(html).toContain('4 open orders');
 		expect(html).toContain('View all 4 →');
+	});
+
+	it('counts an order as delivered once the customer confirmed it arrived, not when the warehouse or PRINTZ received it', () => {
+		// All three are 'received' and past their delivery time; only the Webshop (3) says it for the customer
+		const received = (id: number, currentOwner: number, status: string) =>
+			({ id, customer: 2, currentOwner, status, estimatedDeliveryTime: '2026-12-08T12:00:00.000Z' });
+		const orders = [received(11, 3, 'received'), received(12, 2, 'Received'), received(13, 5, 'Received')];
+		showData({ ...backendData, orders }, webshopData, dhlShipments, printzOrders, warehouseStock, NOW);
+
+		expect(controlTower.orders.map(({ id, delivered, daysLate }) => [id, delivered, daysLate])).toEqual([
+			[11, true, 0],
+			[12, false, 1],
+			[13, false, 1]
+		]);
+		expect(renderAt('/', Dashboard)).toContain('2 open orders');
+	});
+
+	it('only says what the status was when that tells something', () => {
+		const change = (id: number, author: number, lastStatus: string, newStatus: string) =>
+			({ id, orderId: 2, author, lastStatus, newStatus, changedAt: `2026-12-09T0${id}:00:00.000Z` });
+		const statusChanges = [
+			change(1, 4, 'NONE', 'picked up'),
+			change(2, 4, 'picked up', 'in transit'),
+			change(3, 5, 'Received', 'Received')
+		];
+		showData({ ...backendData, statusChanges }, webshopData, dhlShipments, printzOrders, warehouseStock, NOW);
+
+		expect(controlTower.updates.map((update) => update.lastStatus)).toEqual([null, 'Picked up', null]);
+		const html = renderAt('/', Dashboard);
+		expect(html).toContain('DHL · was picked up');
+		expect(html).not.toContain('was none');
+		expect(html).not.toContain('was received');
 	});
 });
 
@@ -227,7 +318,9 @@ describe('Backend', () => {
 			'/control-tower/tasks': { data: backendData.tasks.slice(0, 1) },
 			'/webshop/customers': { data: webshopData.customers },
 			'/webshop/orders': { data: webshopData.orders },
-			'/dhl/orders': { data: dhlShipments }
+			'/dhl/orders': { data: dhlShipments },
+			'/printz/orders': { data: printzOrders },
+			'/control-tower/stock': { data: warehouseStock }
 		});
 		await loadControlTower(fetchFn);
 		expect(fetchFn).toHaveBeenCalledWith(`${API_URL}/control-tower/orders`);
@@ -235,6 +328,10 @@ describe('Backend', () => {
 		expect(fetchFn).toHaveBeenCalledWith(`${API_URL}/dhl/orders`);
 		expect(controlTower.shipments).toHaveLength(3);
 		expect(controlTower.shipmentsFailed).toBe(false);
+		expect(controlTower.productionOrders).toHaveLength(3);
+		expect(controlTower.productionOrdersFailed).toBe(false);
+		expect(controlTower.stock).toEqual(warehouseStock);
+		expect(controlTower.stockFailed).toBe(false);
 		expect(controlTower.status).toBe('ready');
 		expect(controlTower.error).toBeNull();
 		expect(controlTower.orders).toHaveLength(5);
@@ -262,6 +359,17 @@ describe('Backend', () => {
 		expect(renderAt('/organisations/dhl', Dhl)).toContain('DHL could not be reached');
 	});
 
+	it('still shows the other pages, and says so, when PRINTZ or the warehouse can not be reached', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		await loadControlTower(fakeGateway({ ...controlTowerAnswers, '/printz/orders': { status: 502 }, '/control-tower/stock': { status: 502 } }));
+		expect(controlTower.status).toBe('ready');
+		expect(controlTower.orders).toHaveLength(5);
+		expect(renderAt('/organisations/printz', Printz)).toContain('PRINTZ could not be reached');
+		const dashboard = renderAt('/', Dashboard);
+		expect(dashboard).toContain('The stock could not be loaded.');
+		expect(dashboard).not.toContain('Stock running low');
+	});
+
 	it('still opens the pages, empty, and says so when the backend can not be reached', async () => {
 		vi.spyOn(console, 'error').mockImplementation(() => {});
 		await loadControlTower(vi.fn(async () => Promise.reject(new TypeError('Failed to fetch'))));
@@ -270,6 +378,7 @@ describe('Backend', () => {
 		page.url = new URL('http://localhost/orders');
 		expect(render(Layout, { props: { children: pageContent } }).body).toContain('could not be reached');
 		expect(renderAt('/orders', Orders)).toContain('No orders match this filter.');
+		expect(renderAt('/', Dashboard)).toContain('The stock could not be loaded.');
 	});
 
 	it('deletes a resolved task in the backend and removes it from every page', async () => {
@@ -288,7 +397,115 @@ describe('Backend', () => {
 		vi.spyOn(console, 'error').mockImplementation(() => {});
 		await resolveTask(4, fakeGateway({ '/control-tower/tasks/4': { status: 500 } }));
 		expect(controlTower.tasks).toHaveLength(4);
-		expect(controlTower.error).toContain('could not be resolved');
+		expect(controlTower.taskError).toContain('could not be resolved');
+		page.url = new URL('http://localhost/tasks');
+		expect(render(Layout, { props: { children: pageContent } }).body).toContain('could not be resolved');
+	});
+});
+
+describe('Keeping every page up to date', () => {
+	beforeEach(() => {
+		vi.useFakeTimers();
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+	});
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	// How often the orders were asked for
+	const requestsFor = (fetchFn: ReturnType<typeof fakeGateway>) =>
+		fetchFn.mock.calls.filter(([url]) => String(url).endsWith('/control-tower/orders')).length;
+
+	it('shows a new status on the Orders page after 5 seconds, without a reload, until it is stopped', async () => {
+		expect(renderAt('/orders', Orders)).not.toContain('Ready for pickup');
+		const orders = backendData.orders.map((order) => (order.id === 5 ? { ...order, status: 'Ready for Pickup' } : order));
+		const fetchFn = fakeGateway({ ...controlTowerAnswers, '/control-tower/orders': { data: orders } });
+
+		const stop = keepRefreshing(fetchFn);
+		expect(requestsFor(fetchFn)).toBe(0);
+		await vi.advanceTimersByTimeAsync(REFRESH_MS);
+		expect(requestsFor(fetchFn)).toBe(1);
+		expect(renderAt('/orders', Orders)).toContain('Ready for pickup');
+		await vi.advanceTimersByTimeAsync(REFRESH_MS);
+		expect(requestsFor(fetchFn)).toBe(2);
+
+		stop();
+		await vi.advanceTimersByTimeAsync(3 * REFRESH_MS);
+		expect(requestsFor(fetchFn)).toBe(2);
+	});
+
+	it('does not start the next refresh while a slow one is still running', async () => {
+		const gateway = fakeGateway(controlTowerAnswers);
+		const fetchFn = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+			await new Promise((done) => setTimeout(done, 2.5 * REFRESH_MS));
+			return gateway(url, init);
+		});
+
+		const stop = keepRefreshing(fetchFn);
+		await vi.advanceTimersByTimeAsync(3 * REFRESH_MS);
+		expect(requestsFor(fetchFn)).toBe(1);
+		await vi.advanceTimersByTimeAsync(REFRESH_MS);
+		expect(requestsFor(fetchFn)).toBe(2);
+		stop();
+	});
+
+	it('does not bring back a task that was resolved while a refresh was running', async () => {
+		const gateway = fakeGateway({ ...controlTowerAnswers, '/control-tower/tasks/4': { data: backendData.tasks[3] } });
+		// The refresh asked for the tasks before task 4 was resolved, but gets its answer after
+		const slowRefresh = loadControlTower(async (url, init) => {
+			const answer = await gateway(url as string, init);
+			await new Promise((done) => setTimeout(done, 100));
+			return answer;
+		});
+		await resolveTask(4, gateway);
+		await vi.advanceTimersByTimeAsync(1000);
+		await slowRefresh;
+
+		expect(controlTower.tasks.map((task) => task.id)).not.toContain(4);
+	});
+
+	it('keeps the message about a task that could not be resolved', async () => {
+		await resolveTask(4, fakeGateway({ '/control-tower/tasks/4': { status: 500 } }));
+		await loadControlTower(fakeGateway(controlTowerAnswers));
+		expect(controlTower.taskError).toContain('could not be resolved');
+	});
+});
+
+describe('Stock watch on the Dashboard', () => {
+	it('picks the products below their threshold, the emptiest first', () => {
+		const stock: ApiStockItem[] = [
+			...warehouseStock,
+			{ sku: '01-S-P-01', quantity: 10, threshold: 8000 },
+			// Out of stock, although its threshold was never set
+			{ sku: '03-M-W-00', quantity: 0, threshold: 0 }
+		];
+		expect(lowStock(stock).map((item) => item.sku)).toEqual(['06-M-W-00', '03-M-W-00', '01-S-P-01', '03-M-B-01']);
+	});
+
+	it('shows them with the stock and threshold of the warehouse, their name and the purchase order that restocks them', () => {
+		const html = renderAt('/', Dashboard);
+		expect(html).toMatch(/Give Me Chocolate.*<span class="muted">03-M-B-01<\/span>/);
+		expect(html).toMatch(/62 \/ 3,340/);
+		expect(html).toMatch(/0 \/ 7,140/);
+		expect(html).toContain('Out of stock · PO-100002 ordered');
+		// PO-100003 for 03-M-B-01 has been received already
+		expect(html).not.toContain('PO-100003');
+		// Enough in stock, so not watched
+		expect(html).not.toContain('40,000 / 10,000');
+	});
+
+	it('shows one alert for all of them, with a link to the stock', () => {
+		const html = renderAt('/', Dashboard);
+		expect(html.match(/<h3>Stock running low<\/h3>/g)).toHaveLength(1);
+		expect(html).toContain('2 products are out of stock or below the re-order threshold: 06-M-W-00, 03-M-B-01.');
+		expect(html).toContain('View stock →');
+	});
+
+	it('shows no alert when every product has enough stock', () => {
+		showBackendData(warehouseStock.slice(0, 1));
+		const html = renderAt('/', Dashboard);
+		expect(html).not.toContain('Stock running low');
+		expect(html).toContain('No product is out of stock or below its re-order threshold.');
 	});
 });
 
