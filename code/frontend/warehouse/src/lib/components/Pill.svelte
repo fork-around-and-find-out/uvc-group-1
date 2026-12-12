@@ -11,6 +11,13 @@
 		// Purchase order statuses
 		Confirmed: 'info',
 		Preparing: 'info',
+		'Picked up': 'info',
+		Processing: 'info',
+		'In transit': 'info',
+		'Staff shortage': 'warning',
+		'Road accident': 'warning',
+		'Stuck in customs': 'warning',
+		Delivered: 'ok',
 		'Not sent': 'warning',
 		OK: 'ok',
 		'Low stock': 'warning',

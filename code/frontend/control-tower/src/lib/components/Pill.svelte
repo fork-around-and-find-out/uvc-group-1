@@ -26,12 +26,17 @@
 		B2B: 'info',
 		// Order statuses from the control-tower-service
 		Late: 'danger',
-		// Purchase order statuses Hong Kong reports
+		// Purchase order statuses Hong Kong and the warehouse report
 		Confirmed: 'info',
 		Preparing: 'info',
 		'Ready for pickup': 'ok',
 		Received: 'ok',
 		'Not sent': 'warning',
+		// DHL's, for purchase orders and shipments ('Processing', 'In transit' and 'Delivered' are above)
+		'Picked up': 'info',
+		'Staff shortage': 'warning',
+		'Road accident': 'warning',
+		'Stuck in customs': 'warning',
 		// Exception types Hong Kong reports ('Out of stock' is above)
 		'Unable to fulfil': 'danger',
 		Incident: 'danger',

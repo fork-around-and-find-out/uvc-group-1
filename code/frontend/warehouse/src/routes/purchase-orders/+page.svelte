@@ -60,6 +60,7 @@
 				<th>SKU</th>
 				<th>Product</th>
 				<th class="number">Quantity</th>
+				<th>For order</th>
 				<th>Status</th>
 				<th>Expected arrival</th>
 				<th>Reception</th>
@@ -68,15 +69,18 @@
 		<tbody>
 			{#each data.purchaseOrders as po (po.id)}
 				<tr>
-					<td>PO-{po.id}</td>
-					<td>{po.sku}</td>
+					<td class="nowrap">PO-{po.id}</td>
+					<td class="nowrap">{po.sku}</td>
 					<td>{po.product ?? '–'}</td>
 					<td class="number">{po.quantity}</td>
+					<td>{po.orderId ?? 'Stock'}</td>
 					<td><Pill text={statusOf(po)} /></td>
 					<td>{formatArrival(po.expectedArrival)}</td>
 					<td>
 						{#if po.status === 'Received'}
 							<span class="done">Received</span>
+						{:else if po.status !== 'Delivered'}
+							<span class="done">Not here yet</span>
 						{:else}
 							<button class="confirm-button" disabled={confirming !== null} onclick={() => confirm(po)}>
 								Confirm reception
@@ -91,6 +95,6 @@
 		<div class="empty">No purchase orders yet.</div>
 	{/if}
 	<div class="card-foot">
-		Confirming adds the full quantity to the stock; orders that were waiting for it move to Picking
+		A reception can be confirmed once DHL delivered it. Confirming adds the full quantity to the stock; orders that were waiting for it move to Picking
 	</div>
 </div>

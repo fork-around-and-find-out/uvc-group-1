@@ -8,6 +8,8 @@ const CONTROL_TOWER_SERVICE_URL = process.env.CONTROL_TOWER_SERVICE_URL || 'http
 const WAREHOUSE_ORGANIZATION = 'Warehouse';
 // The status a purchase order gets once the warehouse has it
 const RECEIVED_STATUS = 'Received';
+// The status DHL gives it once it brought it to the warehouse
+const DELIVERED_STATUS = 'Delivered';
 
 interface PurchaseOrder {
   id: number;
@@ -24,6 +26,9 @@ export class PurchaseOrderService {
     const purchaseOrder = await this.getPurchaseOrder(id);
     if (purchaseOrder.status === RECEIVED_STATUS) {
       throw new HttpError(409, 'This purchase order was already received');
+    }
+    if (purchaseOrder.status !== DELIVERED_STATUS) {
+      throw new HttpError(409, 'This purchase order is not here yet: DHL has to deliver it first');
     }
     // Throws a 404 error if the warehouse doesn't stock the SKU
     await stockService.getBySku(purchaseOrder.sku);
@@ -46,6 +51,13 @@ export class PurchaseOrderService {
       data: { quantity: { increment: purchaseOrder.quantity } },
     });
     const startedOrders = await orderService.continueWaitingOrders(purchaseOrder.sku);
+    // The stock can still be below its re-order threshold, e.g. because the waiting orders took it.
+    // The reception is done, so a Control Tower that cannot be reached is only logged
+    try {
+      await stockService.reorderIfLow(purchaseOrder.sku);
+    } catch (error) {
+      console.error(`Purchase order ${id} was received, but ${purchaseOrder.sku} could not be reordered:`, error);
+    }
 
     return {
       purchaseOrderId: id,

@@ -22,7 +22,7 @@ The service listens on port `4002` by default. Routes live in `src/routes/`, the
 database logic in `src/services/`, and both are registered in `src/server.ts`.
 
 Run `npm run build` for a production build. With the service running and the database
-seeded, `npm run test:api` checks every route. `npm test` checks the expected arrival calculation.
+seeded, `npm run test:api` checks every route. `npm test` checks the expected arrival calculation and the booking at DHL.
 
 ## API
 
@@ -35,7 +35,7 @@ List routes accept `?limit=` (at most 100) and `?offset=`.
 | GET | `/health` | Service health check |
 | GET | `/orders` | All orders with their status |
 | GET | `/orders/:id` | One order with its status |
-| POST | `/orders` | Create an order: `{ "gfuOrderId": 100004, "sku": "02-L-W-00", "quantity": 3, "statusId": 1, "requestedDate": "2026-12-10T12:00:00Z" }` (the SKU must exist in stock) |
+| POST | `/orders` | Create an order: `{ "gfuOrderId": 100005, "sku": "02-L-W-00", "quantity": 3, "statusId": 1, "requestedDate": "2026-12-10T12:00:00Z" }` (the SKU must exist in stock) |
 | POST | `/orders/:id/status` | Change an order's status: `{ "statusId": 3 }`. A delay is reported with it: `{ "statusId": 2, "delayDays": 3 }`. The days are added to the delay already reported and the expected arrival is calculated again |
 | POST | `/orders/:id/exceptions` | Report an exception: `{ "type": "Incident", "description": "Fire in the factory", "delayDays": 5 }`. The type must be `Out of stock`, `Unable to fulfil` or `Incident`; the delay is added to the order like a reported delay |
 | GET | `/statuses` | All order statuses: Confirmed, Preparing and Ready for pickup |
@@ -49,4 +49,6 @@ Every order has an `expectedArrival` in CET: the requested date + 14 days shippi
 
 Every time an order is created or its status changes, Hong Kong sends the status and the expected arrival with the time in CET to the Control Tower (`CONTROL_TOWER_SERVICE_URL`, default `http://localhost:4000`). Every exception is sent there too, with its CET time and the new expected arrival.
 
-Every status update to the Control Tower has `author: "Hong Kong"` (its name in the Control Tower seed) and the `delayDays` reported with that status change (0 when there is none). When an order moves to `Ready for pickup`, the last status, and only then, Hong Kong creates a normal DHL order (route `Hong Kong - warehouse`, `DHL_SERVICE_URL`, default `http://localhost:4004`) so DHL can pick it up.
+Every status update to the Control Tower has `author: "Hong Kong"` (its name in the Control Tower seed) and the `delayDays` reported with that status change (0 when there is none). When an order moves to `Ready for pickup`, the last status, and only then, Hong Kong creates a normal DHL order (route `Hong Kong - warehouse`, `DHL_SERVICE_URL`, default `http://localhost:4004`) so DHL can pick it up. It weighs 250 g per product, on a standard pallet. Hong Kong books it after the status was sent, so DHL's own status comes last in the Control Tower, and not again when DHL already has a shipment for the order.
+
+The seed replaces all orders with the four purchase orders of the Control Tower seed, with ids `1`–`4`.

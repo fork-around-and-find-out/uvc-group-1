@@ -71,9 +71,9 @@ model PurchaseOrder {
   requestedDate DateTime @default(now()) @map("requested_date")
   // false while Hong Kong hasn't received it, so it can be resent
   sent          Boolean  @default(false)
-  // The latest status Hong Kong reported; null until Hong Kong has it
+  // The latest status Hong Kong, DHL or the warehouse reported; null until Hong Kong has it
   status        String?
-  // As Hong Kong calculated it, in CET, e.g. "2026-12-25T13:00:00+01:00"
+  // As Hong Kong calculated it, plus the delays DHL reported, in CET, e.g. "2026-12-25T13:00:00+01:00"
   expectedArrival String?   @map("expected_arrival")
   statusChanges PurchaseOrderStatusChange[]
   exceptions    PurchaseOrderException[]
@@ -99,7 +99,7 @@ model PurchaseOrderStatusChange {
   purchaseOrderId Int           @map("purchase_order_id")
   purchaseOrder   PurchaseOrder @relation(fields: [purchaseOrderId], references: [id])
   status          String
-  // As Hong Kong sent it, in CET, e.g. "2026-12-10T13:20:00+01:00"
+  // In CET, e.g. "2026-12-10T13:20:00+01:00"
   changedAt       String        @map("changed_at")
   // The organization that changed the status, as named in the seed
   author          String        @default("Hong Kong")

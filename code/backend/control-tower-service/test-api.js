@@ -10,7 +10,7 @@
  *
  * The checks leave the seeded data unchanged: PATCH requests send back the values a
  * record already has, and POST requests only send invalid bodies, which are rejected.
- * The one exception is a new purchase order with its status change and exception, which aren't part of the seed.
+ * The one exception are new purchase orders with their status changes and exception, which aren't part of the seed.
  */
 
 import 'dotenv/config';
@@ -238,7 +238,7 @@ async function main() {
   const purchaseOrders = await get('/purchase-orders');
   check('List purchase orders', purchaseOrders.status === 200 && Array.isArray(purchaseOrders.body.data), purchaseOrders);
 
-  // Adds purchase orders (there are none in the seed); each is sent when Hong Kong is running, otherwise it stays "not sent"
+  // Adds purchase orders; each is sent when Hong Kong is running, otherwise it stays "not sent"
   const purchaseOrder = await post('/purchase-orders', { sku: '02-L-W-01', quantity: 100 });
   check('Create purchase order', purchaseOrder.status === 201 && purchaseOrder.body.data.id
     && purchaseOrder.body.data.requestedDate && typeof purchaseOrder.body.data.sent === 'boolean', purchaseOrder);
@@ -246,10 +246,25 @@ async function main() {
   check('Purchase order without an order id has none', purchaseOrder.body.data.orderId === null, purchaseOrder);
 
   // The warehouse adds the id of the customer order that waits for the stock
-  const forOrder = await post('/purchase-orders', { sku: '02-L-W-01', quantity: 100, orderId: 4 });
-  check('Create purchase order for a customer order', forOrder.status === 201 && forOrder.body.data.orderId === 4, forOrder);
+  const forOrder = await post('/purchase-orders', { sku: '02-L-W-01', quantity: 100, orderId, shortfall: 60 });
+  check('Create purchase order for a customer order', forOrder.status === 201 && forOrder.body.data.orderId === orderId, forOrder);
   const listed = await get('/purchase-orders');
-  check('The list has the order id', listed.body.data?.find(({ id }) => id === forOrder.body.data.id)?.orderId === 4, listed);
+  check('The list has the order id', listed.body.data?.find(({ id }) => id === forOrder.body.data.id)?.orderId === orderId, listed);
+
+  // That order gets a task with what is short, until the warehouse can pick it (US-026)
+  const restockTasks = async () => {
+    const tasks = await get('/tasks');
+    return tasks.body.data.filter((task) => task.description.includes(`PO-${forOrder.body.data.id} (`));
+  };
+  const restockTask = (await restockTasks())[0];
+  check('The order that waits for stock gets a task', restockTask?.orderId === orderId && restockTask.action === 'RESTOCK'
+    && restockTask.description.includes('60 × 02-L-W-01'), restockTask);
+
+  const forUnknownOrder = await post('/purchase-orders', { sku: '02-L-W-01', quantity: 100, orderId: 999999 });
+  check('A purchase order for an unknown order is still created', forUnknownOrder.status === 201, forUnknownOrder);
+
+  const wrongShortfall = await post('/purchase-orders', { sku: '02-L-W-01', quantity: 100, orderId, shortfall: 0 });
+  check('Purchase order with an invalid shortfall returns 400', wrongShortfall.status === 400, wrongShortfall);
 
   const wrongOrderId = await post('/purchase-orders', { sku: '02-L-W-01', quantity: 100, orderId: 0 });
   check('Purchase order with an invalid order id returns 400', wrongOrderId.status === 400, wrongOrderId);
@@ -304,6 +319,40 @@ async function main() {
 
   const unknownException = await post('/purchase-orders/999999/exceptions', exception);
   check('Exception on an unknown purchase order returns 404', unknownException.status === 404, unknownException);
+
+  // DHL brings the other purchase order to the warehouse. It sends no expected arrival, so its delay is added to the one
+  // the purchase order has, and its time is in UTC
+  const statusPath = `/purchase-orders/${forOrder.body.data.id}/status`;
+  await post(statusPath, { ...purchaseOrderUpdate, status: 'Ready for pickup' });
+  const dhlUpdate = { author: 'DHL', status: 'In transit', delayDays: 0, changedAt: '2026-12-11T09:00:00.000Z' };
+  const inTransit = await post(statusPath, dhlUpdate);
+  check('DHL changes the status of a purchase order', inTransit.status === 200 && inTransit.body.data.status === 'In transit'
+    && inTransit.body.data.expectedArrival === expectedArrival, inTransit);
+  check('Its time is saved in CET', inTransit.body.data.statusChanges.at(-1).changedAt === '2026-12-11T10:00:00+01:00', inTransit);
+
+  const inCustoms = await post(statusPath, { ...dhlUpdate, status: 'Stuck in customs', delayDays: 2 });
+  check('A delay of DHL moves the expected arrival', inCustoms.status === 200
+    && inCustoms.body.data.expectedArrival === '2026-12-27T13:00:00+01:00', inCustoms);
+
+  const backInHongKong = await post(statusPath, purchaseOrderUpdate);
+  check('Hong Kong can not change a purchase order DHL has', backInHongKong.status === 409, backInHongKong);
+  const lateException = await post(`/purchase-orders/${forOrder.body.data.id}/exceptions`, exception);
+  check('Hong Kong can not report an exception on a purchase order DHL has', lateException.status === 409, lateException);
+
+  await post(statusPath, { ...dhlUpdate, status: 'Delivered' });
+  const received = await post(statusPath, { ...dhlUpdate, author: 'Warehouse', status: 'Received' });
+  check('The warehouse receives a purchase order', received.status === 200 && received.body.data.status === 'Received', received);
+
+  // The stock can go to an order that has waited longer, so the task stays until the warehouse picks this order
+  check('The order keeps its task', (await restockTasks()).length === 1, await restockTasks());
+  await post('/status-changes', { orderId, author: 'Warehouse', lastStatus: order.body.data.status, newStatus: 'Picking' });
+  check('The task is gone once the order is picked', (await restockTasks()).length === 0, await restockTasks());
+  // Puts the status of the order back, so the seeded data stays the same
+  const restoredStatus = await post('/status-changes', { orderId, author: orgName, lastStatus: 'Picking', newStatus: order.body.data.status });
+  check('Restore the status', restoredStatus.status === 201, restoredStatus);
+
+  const afterReception = await post(statusPath, { ...dhlUpdate, status: 'In transit' });
+  check('A received purchase order can not change anymore', afterReception.status === 409, afterReception);
 
   console.log('Control tower service API checks passed.');
 }

@@ -30,8 +30,9 @@ The frontend calls the gateway at `http://localhost:3000`. To use another addres
 
 | URL | Page |
 | --- | --- |
-| `/` | Orders: order number, SKU, product, quantity and status (with the delay of statuses that take longer), with a filter per status and a dropdown to change an order's status |
+| `/` | Orders: order number, SKU, product, quantity and status (with the delay of statuses that take longer), with a filter per status and a dropdown to change an order's status. A product that isn't in stock shows "Waiting for stock"; until it is, the order can only be Received or Delayed |
 | `/stock` | Stock: the quantity in stock and reorder point per SKU, with a "Below reorder point" filter. Orders from the webshop are subtracted from the stock when they are created, so there is no separate "reserved" stock. |
+| `/purchase-orders` | Purchase orders from Hong Kong, from the Control Tower (`GET /control-tower/purchase-orders`): SKU, product, quantity, the order that waits for it (or "Stock"), status and expected arrival. Once DHL delivered one, Confirm reception adds it to the stock (`POST /warehouse/purchase-orders/:id/receive`) |
 
 ## Where things are
 

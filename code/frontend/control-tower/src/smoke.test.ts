@@ -111,13 +111,16 @@ beforeEach(() =>
 // Any page component, whatever props it takes
 type Page = Component<never>;
 
-// The dashboard and the Hong Kong page get their purchase orders from their load function, the dashboard also its sales trends
-const pagesWithData = new Set<Page>([Dashboard, HongKong]);
+// These pages get their purchase orders from their load function, the dashboard also its sales trends
+const pagesWithData = new Set<Page>([Dashboard, HongKong, Inbound, Dhl]);
+// On the route from Hong Kong a shipment's number is a purchase order's: this is the one DHL's shipment 2 brings, for customer order 3
+const shipped = { ...loaded.purchaseOrders[0], id: 3, orderId: 3, expectedArrival: null };
 
 // Opens a page at the given URL and returns its HTML
 function renderAt(path: string, pageComponent: Page) {
 	page.url = new URL(path, 'http://localhost');
-	const props = pagesWithData.has(pageComponent) ? { data: { ...loaded, salesTrends }, params: {} } : {};
+	const purchaseOrders = pageComponent === Dhl ? [shipped] : loaded.purchaseOrders;
+	const props = pagesWithData.has(pageComponent) ? { data: { ...loaded, purchaseOrders, salesTrends, parcels: {} }, params: {} } : {};
 	return render(pageComponent as Component<Record<string, unknown>>, { props }).body;
 }
 
@@ -128,7 +131,7 @@ const pages: [string, Page, string[]][] = [
 	['/', Dashboard, ['Dashboard', 'Late purchase orders', 'Sales trends', 'Orders by status', 'Stock watch', 'Stock running low', 'Order #2 moved to in transit']],
 	['/orders', Orders, ['All orders', '#1', 'Lukas', '02-L-W-00', '20000 × Mug · Large · White', 'Warehouse']],
 	['/tasks', Tasks, ['Tasks &amp; exceptions', 'Open tasks (B2B first)', 'Pick items from aisle 4', 'Lukas · B2B']],
-	['/stock/inbound', Inbound, ['Purchase orders on the way', 'PO-101', 'HKN-58209']],
+	['/stock/inbound', Inbound, ['Purchase orders on the way', 'PO-100001', '#114']],
 	['/organisations/hong-kong', HongKong, ['Purchase orders', 'PO-100002', 'Problems', 'Hong Kong operations']],
 	['/organisations/printz', Printz, ['Production orders', 'PRZ-001847', 'Printer fault']],
 	['/organisations/dhl', Dhl, ['Shipments', 'Hong Kong → Warehouse', 'Expected delivery', 'International']]

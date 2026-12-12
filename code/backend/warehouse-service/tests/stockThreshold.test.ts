@@ -5,7 +5,7 @@ import { HttpError } from '../src/middleware/errorHandling.js';
 import { stockThresholdInputSchema } from '../src/validation/schemas.js';
 import { CONTROL_TOWER_SERVICE_URL } from './testEnv.js';
 
-// Fakes the Control Tower; every purchase order the warehouse asks for is recorded here
+// Fakes the Control Tower; every purchase order the warehouse makes is recorded here, and is in the list it gives back
 let purchaseOrders: Record<string, unknown>[];
 let controlTowerAnswer: () => Promise<Response>;
 
@@ -16,10 +16,10 @@ beforeEach(async () => {
   await prisma.stock.create({ data: { sku: '02-L-W-00', quantity: 400 } });
 
   purchaseOrders = [];
-  controlTowerAnswer = async () => new Response(JSON.stringify({ data: { id: 1 } }), { status: 201 });
+  controlTowerAnswer = async () => new Response(JSON.stringify({ data: purchaseOrders }), { status: 200 });
   jest.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-    if (String(input) === `${CONTROL_TOWER_SERVICE_URL}/purchase-orders`) {
-      purchaseOrders.push(JSON.parse(String(init?.body)));
+    if (String(input) === `${CONTROL_TOWER_SERVICE_URL}/purchase-orders` && init?.method === 'POST') {
+      purchaseOrders.push(JSON.parse(String(init.body)));
     }
     return controlTowerAnswer();
   });
@@ -81,11 +81,21 @@ describe('a threshold that puts the stock below it', () => {
     expect(purchaseOrders).toHaveLength(0);
   });
 
-  it('does not reorder again when the stock was already below the old threshold', async () => {
+  it('reorders only what is not on its way yet when it is raised again', async () => {
     await stockService.setThreshold('02-L-W-00', { threshold: 450 });
     await stockService.setThreshold('02-L-W-00', { threshold: 500 });
 
-    expect(purchaseOrders).toHaveLength(1);
+    expect(purchaseOrders).toEqual([
+      { sku: '02-L-W-00', quantity: 50 },
+      { sku: '02-L-W-00', quantity: 50 },
+    ]);
+  });
+
+  it('does not reorder again when it is saved twice', async () => {
+    await stockService.setThreshold('02-L-W-00', { threshold: 450 });
+    await stockService.setThreshold('02-L-W-00', { threshold: 450 });
+
+    expect(purchaseOrders).toEqual([{ sku: '02-L-W-00', quantity: 50 }]);
   });
 
   it('reorders a product that is out of stock once it gets a threshold', async () => {

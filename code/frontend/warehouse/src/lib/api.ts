@@ -19,6 +19,8 @@ export interface WarehouseOrderPart {
 	id: number;
 	sku: string;
 	quantity: number;
+	// false while the stock doesn't cover it: it waits for the purchase order to arrive
+	inStock: boolean;
 }
 
 export interface WarehouseOrder {
@@ -67,11 +69,13 @@ export interface PurchaseOrder {
 	id: number;
 	sku: string;
 	quantity: number;
+	// The customer order that waits for it; null when it only refills the stock
+	orderId: number | null;
 	// false while Hong Kong hasn't received the order yet
 	sent: boolean;
-	// The latest status: Hong Kong's, then 'Received' once the warehouse confirmed it; null until Hong Kong has it
+	// The latest status: Hong Kong's, then DHL's, then 'Received' once the warehouse confirmed it; null until Hong Kong has it
 	status: string | null;
-	// As Hong Kong calculated it, in CET; null until Hong Kong has it
+	// As Hong Kong calculated it, plus DHL's delays, in CET; null until Hong Kong has it
 	expectedArrival: string | null;
 }
 

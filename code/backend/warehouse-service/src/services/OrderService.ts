@@ -12,6 +12,8 @@ const RECEIVED_STATUS_LABEL = 'Received';
 const READY_FOR_PICKUP_LABEL = 'Ready for pickup';
 // The first step after Received: an order that was waiting for stock starts here once the stock arrived
 const PICKING_STATUS_LABEL = 'Picking';
+// Next to Received the only status an order can have while it waits for stock
+const DELAYED_STATUS_LABEL = 'Delayed';
 const DHL_ROUTE = 'warehouse - PRINTZ';
 
 // DHL needs a weight and dimensions; the warehouse does not track them, so they are made up
@@ -84,12 +86,11 @@ export class OrderService {
 
     // Take each part out of stock only if the stock covers it; checking and subtracting
     // in one update stops two orders at the same time from both taking the same stock
-    // A part the stock doesn't cover is reordered in full and waits for the purchase order. A part that takes the stock
-    // from at or above its re-order threshold to below it is reordered up to the threshold; stock that was already
-    // below it is not reordered again. Only a part the stock doesn't cover gives the purchase order this order's id:
-    // the customer waits for that one, not for the one that refills the stock.
+    // A part the stock doesn't cover is reordered in full and waits for the purchase order, which gets this order's id.
+    // After that every product below its re-order threshold is reordered up to the threshold; that purchase order has
+    // no order id, as no customer waits for it.
     const partsWithoutStock = [];
-    const reorders: { sku: string; quantity: number; orderId?: number }[] = [];
+    const reorders: { sku: string; quantity: number; orderId: number; shortfall: number }[] = [];
     for (const part of input.parts) {
       const taken = await prisma.stock.updateMany({
         where: { sku: part.sku, quantity: { gte: part.quantity } },
@@ -97,14 +98,8 @@ export class OrderService {
       });
       if (taken.count === 0) {
         partsWithoutStock.push(part);
-        reorders.push({ sku: part.sku, quantity: part.quantity, orderId: order.id });
-        continue;
-      }
-
-      const { quantity, threshold } = await stockService.getBySku(part.sku);
-      const wasBelow = quantity + part.quantity < threshold;
-      if (quantity < threshold && !wasBelow) {
-        reorders.push({ sku: part.sku, quantity: threshold - quantity });
+        const { quantity } = await stockService.getBySku(part.sku);
+        reorders.push({ sku: part.sku, quantity: part.quantity, orderId: order.id, shortfall: part.quantity - quantity });
       }
     }
 
@@ -119,7 +114,11 @@ export class OrderService {
     // The order is saved first, so if the Control Tower cannot be reached the request fails but the order stays
     try {
       for (const reorder of reorders) {
-        await this.reorderStock(reorder.sku, reorder.quantity, reorder.orderId);
+        await this.reorderStock(reorder);
+      }
+      // Each product once, also when the order has it in two parts
+      for (const sku of new Set(input.parts.map((part) => part.sku))) {
+        await stockService.reorderIfLow(sku);
       }
     } catch {
       throw new HttpError(502, `Order ${order.id} was saved, but its stock could not be reordered through the Control Tower`);
@@ -179,9 +178,9 @@ export class OrderService {
   }
 
   // Not enough stock: the Control Tower starts the Reorder stock flow and sends the purchase order to Hong Kong.
-  // orderId is the customer order that waits for it; left out when it only refills the stock
-  async reorderStock(sku: string, quantity: number, orderId?: number) {
-    await this.postJson(`${CONTROL_TOWER_SERVICE_URL}/purchase-orders`, { sku, quantity, orderId });
+  // orderId is the customer order that waits for it, and shortfall how many that order is short (US-026)
+  async reorderStock(reorder: { sku: string; quantity: number; orderId: number; shortfall: number }) {
+    await this.postJson(`${CONTROL_TOWER_SERVICE_URL}/purchase-orders`, reorder);
   }
 
   async postJson(url: string, body: unknown) {
@@ -209,7 +208,13 @@ export class OrderService {
   // When the order reaches Ready for pickup, it is passed on to DHL
   async changeStatus(id: number, statusId: number) {
     const order = await this.getById(id);
-    await this.checkStatusExists(statusId);
+    const newStatus = await this.getStatusById(statusId);
+
+    // An order can't be picked or shipped before all its products are in stock
+    const waitsForStock = order.parts.some((part) => !part.inStock);
+    if (waitsForStock && ![RECEIVED_STATUS_LABEL, DELAYED_STATUS_LABEL].includes(newStatus.label)) {
+      throw new HttpError(409, `This order waits for stock, so it can't go to ${newStatus.label} yet`);
+    }
 
     const updated = await prisma.order.update({
       where: { id: id },
@@ -245,7 +250,7 @@ export class OrderService {
   }
 
   // Throws a 404 error if the status does not exist
-  async checkStatusExists(statusId: number) {
+  async getStatusById(statusId: number) {
     const status = await prisma.orderStatus.findUnique({
       where: { id: statusId },
     });
@@ -253,6 +258,8 @@ export class OrderService {
     if (!status) {
       throw new HttpError(404, 'Status not found');
     }
+
+    return status;
   }
 
   // The Control Tower adds the delay to the order's expected delivery date

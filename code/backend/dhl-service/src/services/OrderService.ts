@@ -86,7 +86,7 @@ export class OrderService {
   // The order id there is the GFU order id.
   private async notifyControlTower(gfuOrderId: number, lastStatus: string, newStatus: Status, route: string) {
     // A purchase order isn't a Control Tower order, so its id would update the wrong order there
-    if (route === PURCHASE_ORDER_ROUTE) return;
+    if (route === PURCHASE_ORDER_ROUTE) return this.reportPurchaseOrder(gfuOrderId, newStatus);
     try {
       await this.requestJson('POST', `${CONTROL_TOWER_SERVICE_URL}/status-changes`, {
         orderId: gfuOrderId,
@@ -97,6 +97,22 @@ export class OrderService {
       });
     } catch (error) {
       console.error(`Status change of order ${gfuOrderId} was saved, but not sent to the Control Tower:`, error);
+    }
+  }
+
+  // On the route from Hong Kong the status goes to the purchase order in the Control Tower,
+  // which adds any delay to its expected arrival at the warehouse
+  private async reportPurchaseOrder(purchaseOrderId: number, { label, delayDays }: Status) {
+    try {
+      await this.requestJson('POST', `${CONTROL_TOWER_SERVICE_URL}/purchase-orders/${purchaseOrderId}/status`, {
+        author: DHL_ORGANIZATION,
+        // 'in transit' → 'In transit': the statuses of a purchase order start with a capital letter
+        status: label.charAt(0).toUpperCase() + label.slice(1),
+        delayDays,
+        changedAt: new Date().toISOString(),
+      });
+    } catch (error) {
+      console.error(`Status change of purchase order ${purchaseOrderId} was saved, but not sent to the Control Tower:`, error);
     }
   }
 

@@ -27,12 +27,11 @@ async function main() {
     });
   }
 
-  // Processing (2) and Shipped (3) are not part of the chain anymore; their orders go back to Received
-  await prisma.order.updateMany({ where: { statusId: { in: [2, 3] } }, data: { statusId: 1 } });
+  // Orders from before a restart go, with their parts: the webshop and the Control Tower start again without them,
+  // and one that still waits for stock would take the stock of a new order
+  await prisma.order.deleteMany();
+  // Processing (2) and Shipped (3) are not part of the chain anymore
   await prisma.orderStatus.deleteMany({ where: { id: { in: [2, 3] } } });
-
-  // The earlier sample orders 100001-100003 had made-up SKUs that no product has; remove them from databases seeded before
-  await prisma.order.deleteMany({ where: { id: { in: [100001, 100002, 100003] } } });
 
   // The webshop's three seeded orders (an order has the same GFU id in every service), each with its order part
   const orders = [
@@ -41,21 +40,11 @@ async function main() {
     { id: 3, statusId: 4, parts: [{ id: 3, sku: '01-S-P-00', quantity: 5 }] },
   ];
   for (const { parts, ...order } of orders) {
-    await prisma.order.upsert({
-      where: { id: order.id },
-      update: { statusId: order.statusId },
-      create: order,
-    });
-    for (const part of parts) {
-      await prisma.orderPart.upsert({
-        where: { id: part.id },
-        update: { orderId: order.id, sku: part.sku, quantity: part.quantity },
-        create: { ...part, orderId: order.id },
-      });
-    }
+    await prisma.order.create({ data: { ...order, parts: { create: parts } } });
   }
 
   // Every product the webshop sells. Four are below their reorder threshold: two are low on stock, two are out of stock.
+  // The Control Tower and Hong Kong seeds have a purchase order on its way for each of the four.
   // The ceramic mugs (02) are fragile; the teddy bears, shirts and cushions are not.
   const stockItems = [
     { sku: '01-S-P-00', quantity: 25000, threshold: 10000 },

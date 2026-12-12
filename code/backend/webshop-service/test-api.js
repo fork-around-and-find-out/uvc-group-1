@@ -647,6 +647,16 @@ const tests = [
     check: (res, ctx) => dataOf(res)?.find(({ id }) => id === ctx.unpaidOrder.id)?.estimatedDelivery === ctx.restockDelayTo,
   },
   {
+    name: "DHL is held up by customs on the way from Hong Kong (+1 day): shown as DHL's delay, next to Hong Kong's", expect: 200, fakes: true,
+    fn: (ctx) => {
+      const purchaseOrder = fakes.purchaseOrders.find(({ id, orderId }) => id !== 100 && orderId === ctx.unpaidOrder.id);
+      purchaseOrder.statusChanges.push({ status: 'In transit', author: 'DHL', delayDays: 0 }, { status: 'Stuck in customs', author: 'DHL', delayDays: 1 });
+      return request('GET', `/orders/${ctx.unpaidOrder.id}`);
+    },
+    check: (res, ctx) => dataOf(res)?.estimatedDelivery === new Date(Date.parse(ctx.restockDelayTo) + DAY_MS).toISOString()
+      && JSON.stringify(dataOf(res).tracking.delays.slice(-2)) === JSON.stringify([{ organization: 'Hong Kong', days: 3 }, { organization: 'DHL', days: 1 }]),
+  },
+  {
     name: 'Move an order back to the webshop once it went to the warehouse', expect: 409,
     fn: (ctx) => asStaff('POST', `/orders/${ctx.unpaidOrder.id}/status`, { body: { statusId: SEED.status.placed } }),
     check: isError('CONFLICT'),

@@ -86,7 +86,7 @@ services:
       HONG_KONG_SERVICE_URL: http://hong-kong-service:4002
       # Stock levels and re-order thresholds are read from and saved in the warehouse
       WAREHOUSE_SERVICE_URL: http://warehouse-service:4003
-      # Replaces all staff, organizations, orders, tasks and status changes with the sample data on every start; set to "false" to keep your data
+      # Replaces all staff, organizations, orders, tasks, status changes and purchase orders with the sample data on every start; set to "false" to keep your data
       SEED_DATABASE: "true"
     volumes:
       - control-tower-data:/data
@@ -103,7 +103,7 @@ services:
       CONTROL_TOWER_SERVICE_URL: http://control-tower-service:4000
       # On Ready for pickup Hong Kong creates a normal DHL order
       DHL_SERVICE_URL: http://dhl-service:4004
-      # Creates/resets the sample statuses, orders and stock on every start; other rows are kept
+      # Replaces all orders with the sample data and resets the stock on every start; set to "false" to keep your data
       SEED_DATABASE: "true"
     volumes:
       - hong-kong-data:/data
@@ -121,7 +121,7 @@ services:
       CONTROL_TOWER_SERVICE_URL: http://control-tower-service:4000
       # DHL is booked to bring an order to PRINTZ once it is ready for pickup
       DHL_SERVICE_URL: http://dhl-service:4004
-      # Creates/resets the sample statuses, orders and stock on every start; other rows are kept
+      # Replaces all orders with the sample data and resets the stock on every start; set to "false" to keep your data
       SEED_DATABASE: "true"
     volumes:
       - warehouse-data:/data

@@ -4,13 +4,14 @@
 // - The Control Tower: the expected delivery, with every delay the other services reported to it (DHL, PRINTZ,
 //   the warehouse). The webshop's own delays (payment delayed, PATCH /orders/:id) reach the Control Tower too.
 // - For the customer's own pages (My orders, an order's page) also the Control Tower's latest status and the
-//   reported delays (US-042), including Hong Kong's on the purchase orders that restock the order's products.
+//   reported delays (US-042), including those on the purchase orders that restock the order's products.
 import { prisma } from '../lib/prisma.js';
 import { ORDER_STATUS, hasLabel } from './OrderStatusService.js';
 import {
   type ControlTowerDate,
   type ControlTowerHistory,
   type ReportedDelay,
+  HONG_KONG_ORGANIZATION,
   orderTrackingService,
 } from './OrderTrackingService.js';
 import { type FollowedOrder, shipmentService } from './ShipmentService.js';
@@ -18,14 +19,12 @@ import { type FollowedOrder, shipmentService } from './ShipmentService.js';
 // Until it is delivered, an order's expected delivery can still move
 const ON_ITS_WAY = [ORDER_STATUS.placed, ORDER_STATUS.paymentDelayed, ORDER_STATUS.processed, ORDER_STATUS.inTransit];
 
-// Hong Kong's name in the Control Tower. Its updates are on purchase orders, not on customer orders, so they only
-// show as a delay of the orders they restock, never as a status (US-042).
-export const HONG_KONG_ORGANIZATION = 'Hong Kong';
-
 // The Control Tower's clock can be a little behind the webshop's
 const CLOCK_DIFFERENCE_MS = 2_000;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+const totalDays = (delays: ReportedDelay[]) => delays.reduce((sum, { days }) => sum + days, 0);
 
 export interface SyncedOrder extends FollowedOrder {
   customerId: number;
@@ -40,7 +39,7 @@ export interface TrackedOrder extends SyncedOrder {
 export interface OrderTracking {
   // The latest status change, by the webshop, the warehouse, DHL or PRINTZ; null when the Control Tower has none
   latest: { status: string; organization: string; changedAt: Date } | null;
-  // Every delay reported on the order, and Hong Kong's on its restocking
+  // Every delay reported on the order, and Hong Kong's and DHL's on its restocking
   delays: ReportedDelay[];
 }
 
@@ -56,22 +55,22 @@ export class OrderSyncService {
   }
 
   // The same, plus each order's tracking from the Control Tower: its latest status, with when, and the reported
-  // delays. A delay Hong Kong reported on a purchase order for one of the order's products moves the order's expected
-  // delivery as well. tracking is null when the Control Tower can't be reached.
+  // delays. A delay Hong Kong or DHL reported on a purchase order for one of the order's products moves the order's
+  // expected delivery as well. tracking is null when the Control Tower can't be reached.
   async withTracking<T extends TrackedOrder>(orders: T[]): Promise<(T & { tracking: OrderTracking | null })[]> {
     const [followed, dates, history] = await Promise.all([
       shipmentService.follow(orders),
       orderTrackingService.getExpectedDeliveries(this.onItsWay(orders)),
       orderTrackingService.getHistory(),
     ]);
-    const restockDelays = history ? await this.restockDelays(followed, history) : new Map<number, number>();
+    const restockDelays = history ? await this.restockDelays(followed, history) : new Map<number, ReportedDelay[]>();
 
     return Promise.all(followed.map(async (order) => {
-      const hongKongDays = restockDelays.get(order.id) ?? 0;
+      const restock = restockDelays.get(order.id) ?? [];
       const date = dates.get(order.id);
-      const delayed = date && { ...date, estimatedDelivery: new Date(date.estimatedDelivery.getTime() + hongKongDays * DAY_MS) };
+      const delayed = date && { ...date, estimatedDelivery: new Date(date.estimatedDelivery.getTime() + totalDays(restock) * DAY_MS) };
       const synced = await this.followExpectedDelivery(order, delayed);
-      return { ...synced, tracking: history ? this.trackingOf(order.id, history, hongKongDays) : null };
+      return { ...synced, tracking: history ? this.trackingOf(order.id, history, restock) : null };
     }));
   }
 
@@ -99,23 +98,22 @@ export class OrderSyncService {
   // The latest status leaves out Hong Kong, whose status changes are about its purchase orders (the Control Tower's
   // seed has one on a customer order). The Control Tower's delays from Hong Kong are left out for the same reason:
   // Hong Kong's delay is the one on the order's purchase orders.
-  private trackingOf(orderId: number, history: ControlTowerHistory, hongKongDays: number): OrderTracking {
+  private trackingOf(orderId: number, history: ControlTowerHistory, restock: ReportedDelay[]): OrderTracking {
     const changes = (history.statusChanges.get(orderId) ?? []).filter(({ organization }) => organization !== HONG_KONG_ORGANIZATION);
     const last = changes.at(-1);
     const delays = (history.delays.get(orderId) ?? []).filter(({ organization }) => organization !== HONG_KONG_ORGANIZATION);
-    if (hongKongDays > 0) delays.push({ organization: HONG_KONG_ORGANIZATION, days: hongKongDays });
     return {
       latest: last ? { status: last.newStatus, organization: last.organization, changedAt: last.changedAt } : null,
-      delays,
+      delays: [...delays, ...restock],
     };
   }
 
-  // The days Hong Kong delayed the restocking of each of these orders. The warehouse puts the order's id on the purchase
+  // The delays in the restocking of each of these orders, by Hong Kong and by DHL. The warehouse puts the order's id on the purchase
   // orders for the products it had too few of (US-003), not on the ones that only refill its stock.
   // The Control Tower keeps its purchase orders when the webshop is seeded again, so one from before the order was
   // placed is for an older order with the same id.
   // An order waits for its slowest restock, so it gets the longest delay of its purchase orders.
-  private async restockDelays(orders: TrackedOrder[], history: ControlTowerHistory): Promise<Map<number, number>> {
+  private async restockDelays(orders: TrackedOrder[], history: ControlTowerHistory): Promise<Map<number, ReportedDelay[]>> {
     const placedAt = new Map(orders.map(({ id, createdAt }) => [id, createdAt.getTime()]));
     const links = history.purchaseOrders.flatMap(({ id, orderId, requestedDate }) => {
       const placed = orderId === null ? undefined : placedAt.get(orderId);
@@ -123,10 +121,13 @@ export class OrderSyncService {
       return [{ orderId, purchaseOrderId: id }];
     });
 
-    const days = new Map<number, number>();
-    const delays = await Promise.all(links.map(({ purchaseOrderId }) => orderTrackingService.getPurchaseOrderDelay(purchaseOrderId)));
-    links.forEach(({ orderId }, index) => days.set(orderId, Math.max(days.get(orderId) ?? 0, delays[index] ?? 0)));
-    return days;
+    const longest = new Map<number, ReportedDelay[]>();
+    const delays = await Promise.all(links.map(({ purchaseOrderId }) => orderTrackingService.getPurchaseOrderDelays(purchaseOrderId)));
+    links.forEach(({ orderId }, index) => {
+      const reported = delays[index] ?? [];
+      if (totalDays(reported) > totalDays(longest.get(orderId) ?? [])) longest.set(orderId, reported);
+    });
+    return longest;
   }
 }
 

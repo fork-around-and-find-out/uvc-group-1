@@ -27,7 +27,9 @@ export async function load({ fetch }): Promise<OrdersData> {
 				quantity: part.quantity,
 				statusId: row.status.id,
 				status: row.status.label,
-				delayDays: row.status.delay
+				delayDays: row.status.delay,
+				inStock: part.inStock,
+				waitsForStock: row.parts.some((other) => !other.inStock)
 			}))
 		);
 		return {

@@ -11,6 +11,8 @@ When the hong-kong-service is down the page says so. When only the webshop is do
 
 Every order shows its expected arrival in CET and any delay Hong Kong reported ("+5 days delay"). Each order has a status dropdown (Confirmed, Preparing, Ready for pickup) and a Report delay button; both save straight to the hong-kong-service (`POST /hong-kong/orders/:id/status`; a delay is sent as `delayDays` with the status change), which works out the new expected arrival. The Report exception button opens a form to report an exception (Out of stock, Unable to fulfil or Incident) with a description and the expected delay in days (`POST /hong-kong/orders/:id/exceptions`); the delay is added to the order and the exception goes on to the Control Tower.
 
+Once DHL has an order, the page shows where it is under its status ("DHL: In transit", "Received by GIFTS-4-U"), from the Control Tower (`GET /control-tower/purchase-orders`). Hong Kong is done with it then, so its status, Report delay and Report exception are off. When the Control Tower can't be reached, only that line is missing.
+
 Stock is not shown: as Mike said, we only model what is connected to GIFTS-4-U.
 
 ## Run it
@@ -28,7 +30,7 @@ npm run build    # production build into build/
 
 | URL | Page |
 | --- | --- |
-| `/` | Purchase orders from GIFTS-4-U: Hong Kong and GIFTS-4-U order number, SKU and product, quantity, status (with any delay) and expected arrival, with a filter per status; change the status or report a delay per order |
+| `/` | Purchase orders from GIFTS-4-U: Hong Kong and GIFTS-4-U order number, SKU and product, quantity, status (with any delay, and DHL's status once DHL has it) and expected arrival, with a filter per status; change the status or report a delay per order |
 
 The two order numbers get different prefixes so they are never mixed up: `HKN-1` is Hong Kong's own number, `PO-100001` is the GIFTS-4-U purchase order.
 

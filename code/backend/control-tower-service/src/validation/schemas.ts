@@ -93,22 +93,30 @@ export const createPurchaseOrderInputSchema = z.object({
   quantity: z.number().int().min(1, "Quantity must be at least 1"),
   // The customer order that waits for this stock; left out when it only refills the stock
   orderId: z.number().int().min(1, "Order id must be at least 1").optional(),
+  // How many the warehouse is short for that order, shown in its task (US-026)
+  shortfall: z.number().int().min(1, "Shortfall must be at least 1").optional(),
 });
 
-// The statuses Hong Kong reports, then Received once the warehouse has the purchase order
-const PURCHASE_ORDER_STATUSES = ['Confirmed', 'Preparing', 'Ready for pickup', 'Received'];
+// The first three come from Hong Kong, the next seven from DHL, which brings the purchase order to the warehouse,
+// and Received from the warehouse once it has it
+const PURCHASE_ORDER_STATUSES = [
+  'Confirmed', 'Preparing', 'Ready for pickup',
+  'Picked up', 'Processing', 'In transit', 'Staff shortage', 'Road accident', 'Stuck in customs', 'Delivered',
+  'Received',
+];
 
 export const purchaseOrderStatusInputSchema = z.object({
   author: z.string().trim().min(1, "Author organization name is mandatory"),
   status: z.string().refine((value) => PURCHASE_ORDER_STATUSES.includes(value), {
-    message: "Status must be Confirmed, Preparing, Ready for pickup or Received"
+    message: `Status must be one of: ${PURCHASE_ORDER_STATUSES.join(', ')}`
   }),
   changedAt: z.string().refine((val) => !isNaN(Date.parse(val)), {
     message: "Invalid date format for changed at"
   }),
   delayDays: z.number().int().min(0, "Delay cannot be negative"),
-  // Hong Kong's expected arrival; null for orders Hong Kong had before it started calculating it
-  expectedArrival: z.string().nullable(),
+  // Hong Kong's expected arrival, with its delays in it; null for orders Hong Kong had before it started calculating it.
+  // DHL leaves it out: then the delay is added to the expected arrival the purchase order has
+  expectedArrival: z.string().nullable().optional(),
 });
 
 const EXCEPTION_TYPES = ['Out of stock', 'Unable to fulfil', 'Incident'];

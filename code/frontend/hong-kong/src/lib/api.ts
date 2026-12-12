@@ -33,6 +33,14 @@ export interface ApiProduct {
 	title: string;
 }
 
+// The fields we use from GET /control-tower/purchase-orders: the latest status of each order we got from GIFTS-4-U,
+// also after we are done with it
+export interface ApiPurchaseOrder {
+	// Our gfuOrderId
+	id: number;
+	status: string | null;
+}
+
 async function readData<T>(response: Response): Promise<T> {
 	if (!response.ok) {
 		throw new Error(`${response.url} answered ${response.status}`);
@@ -46,6 +54,8 @@ const getList = async <T>(path: string, fetchFn: Fetch) => readData<T[]>(await f
 export const getOrders = (fetchFn: Fetch) => getList<ApiOrder>('/hong-kong/orders', fetchFn);
 export const getStatuses = (fetchFn: Fetch) => getList<ApiStatus>('/hong-kong/statuses', fetchFn);
 export const getProducts = (fetchFn: Fetch) => getList<ApiProduct>('/webshop/products', fetchFn);
+
+export const getPurchaseOrders = (fetchFn: Fetch) => getList<ApiPurchaseOrder>('/control-tower/purchase-orders', fetchFn);
 
 // Sends a JSON body with POST and throws when the service says no
 async function post(path: string, body: object) {
