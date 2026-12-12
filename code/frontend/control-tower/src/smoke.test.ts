@@ -99,9 +99,10 @@ const controlTowerAnswers = {
 
 // What the dhl-service sends: a shipment on each route; order 99 is not in the Control Tower
 const dhlShipments: ApiDhlShipment[] = [
-	{ id: 1, gfuOrderId: 2, route: 'PRINTZ - customer', orderStatus: { id: 3, label: 'shipped' } },
-	{ id: 2, gfuOrderId: 3, route: 'Hong Kong - warehouse', orderStatus: { id: 2, label: 'processing' } },
-	{ id: 3, gfuOrderId: 99, route: 'warehouse - PRINTZ', orderStatus: { id: 1, label: 'received' } }
+	{ id: 1, gfuOrderId: 2, route: 'PRINTZ - customer', orderStatus: { id: 3, label: 'shipped' }, expectedDeliveryDate: '2026-12-11T09:00:00.000Z' },
+	{ id: 2, gfuOrderId: 3, route: 'Hong Kong - warehouse', orderStatus: { id: 2, label: 'processing' }, expectedDeliveryDate: '2026-12-23T09:00:00.000Z' },
+	// Not collected yet, so DHL has no date
+	{ id: 3, gfuOrderId: 99, route: 'warehouse - PRINTZ', orderStatus: { id: 1, label: 'received' }, expectedDeliveryDate: null }
 ];
 
 // What the printz-service sends: one production order per webshop order; order 99 is not in the Control Tower
@@ -229,14 +230,27 @@ describe('Control Tower pages', () => {
 
 	it('lists the DHL shipments on all three routes with their order, status, delivery date and international flag', () => {
 		expect(controlTower.shipments).toEqual([
-			{ id: 2, orderId: 3, route: 'Hong Kong → Warehouse', status: 'Processing', expectedDelivery: '2026-12-19T12:00:00.000Z', international: true },
+			{ id: 2, orderId: 3, route: 'Hong Kong → Warehouse', status: 'Processing', expectedDelivery: '2026-12-23T09:00:00.000Z', international: true },
 			{ id: 3, orderId: 99, route: 'Warehouse → PRINTZ', status: 'Received', expectedDelivery: null, international: false },
 			{ id: 1, orderId: 2, route: 'PRINTZ → Customer', status: 'Shipped', expectedDelivery: '2026-12-07T12:00:00.000Z', international: false }
 		]);
 		const html = renderAt('/organisations/dhl', Dhl);
-		for (const text of ['#3', '#99', '#2', 'Warehouse → PRINTZ', 'PRINTZ → Customer', 'Shipped', '19 Dec 2026', 'Not known', 'Yes', 'No']) {
+		for (const text of ['#3', '#99', '#2', 'Warehouse → PRINTZ', 'PRINTZ → Customer', 'Shipped', '23 Dec 2026', 'Not known', 'Yes', 'No']) {
 			expect(html).toContain(text);
 		}
+	});
+
+	it("shows DHL's own date on the way to PRINTZ, and the date of the order only on the way to the customer", () => {
+		// Both for order 2, which the Control Tower expects at the customer on 7 Dec
+		const toPrintz = { ...dhlShipments[0], id: 4, route: 'warehouse - PRINTZ', expectedDeliveryDate: '2026-12-05T09:00:00.000Z' };
+		// An order the Control Tower doesn't have: then DHL's date is the only one
+		const unknown = { ...dhlShipments[0], id: 5, gfuOrderId: 99 };
+		showData(backendData, webshopData, [toPrintz, dhlShipments[0], unknown], printzOrders, warehouseStock, NOW);
+		expect(controlTower.shipments.map(({ id, expectedDelivery }) => [id, expectedDelivery])).toEqual([
+			[4, '2026-12-05T09:00:00.000Z'],
+			[1, '2026-12-07T12:00:00.000Z'],
+			[5, '2026-12-11T09:00:00.000Z']
+		]);
 	});
 
 	it('lists the production orders of PRINTZ with the products of their webshop order', () => {
@@ -262,6 +276,38 @@ describe('Control Tower pages', () => {
 		const html = renderAt('/', Dashboard);
 		expect(html).toContain('4 open orders');
 		expect(html).toContain('View all 4 →');
+	});
+
+	it('counts an order as delivered once the customer confirmed it arrived, not when the warehouse or PRINTZ received it', () => {
+		// All three are 'received' and past their delivery time; only the Webshop (3) says it for the customer
+		const received = (id: number, currentOwner: number, status: string) =>
+			({ id, customer: 2, currentOwner, status, estimatedDeliveryTime: '2026-12-08T12:00:00.000Z' });
+		const orders = [received(11, 3, 'received'), received(12, 2, 'Received'), received(13, 5, 'Received')];
+		showData({ ...backendData, orders }, webshopData, dhlShipments, printzOrders, warehouseStock, NOW);
+
+		expect(controlTower.orders.map(({ id, delivered, daysLate }) => [id, delivered, daysLate])).toEqual([
+			[11, true, 0],
+			[12, false, 1],
+			[13, false, 1]
+		]);
+		expect(renderAt('/', Dashboard)).toContain('2 open orders');
+	});
+
+	it('only says what the status was when that tells something', () => {
+		const change = (id: number, author: number, lastStatus: string, newStatus: string) =>
+			({ id, orderId: 2, author, lastStatus, newStatus, changedAt: `2026-12-09T0${id}:00:00.000Z` });
+		const statusChanges = [
+			change(1, 4, 'NONE', 'picked up'),
+			change(2, 4, 'picked up', 'in transit'),
+			change(3, 5, 'Received', 'Received')
+		];
+		showData({ ...backendData, statusChanges }, webshopData, dhlShipments, printzOrders, warehouseStock, NOW);
+
+		expect(controlTower.updates.map((update) => update.lastStatus)).toEqual([null, 'Picked up', null]);
+		const html = renderAt('/', Dashboard);
+		expect(html).toContain('DHL · was picked up');
+		expect(html).not.toContain('was none');
+		expect(html).not.toContain('was received');
 	});
 });
 

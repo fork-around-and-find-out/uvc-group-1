@@ -32,6 +32,9 @@ app.use('/orders', ordersRouter);
 app.use('/order-statuses', orderStatusesRouter);
 app.use('/order-parts', orderPartsRouter);
 app.use('/order-part-texts', orderPartTextsRouter);
+// The files of the sample orders' images: /images/02lw00.jpg is public/images/02lw00.jpg. Anything else, such as
+// /images/1, goes on to the router
+app.use('/images', express.static('public/images', { redirect: false }));
 app.use('/images', imagesRouter);
 app.use('/order-defects', orderDefectsRouter);
 app.use('/order-reports', orderReportsRouter);

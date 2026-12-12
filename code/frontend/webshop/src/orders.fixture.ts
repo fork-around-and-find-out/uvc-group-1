@@ -9,8 +9,8 @@ const status = (id: number, label: string, description: string, delay = 0): Orde
 export const statuses: OrderStatus[] = [
 	status(7, 'placed', 'The customer placed the order; the webshop is waiting for the payment'),
 	status(8, 'payment delayed', 'The payment hasn’t arrived yet, so the order waits at the webshop', 2),
-	status(3, 'processed', 'Order has not yet been shipped. Warehouse is processing order for shipment'),
-	status(2, 'in transit', 'Order has been shipped from warehouse and is in transit'),
+	status(3, 'processed', 'Order is being prepared and is not on its way to the customer yet'),
+	status(2, 'in transit', 'Order has been shipped and is on its way to the customer'),
 	status(1, 'delivered', 'Order has been delivered succesfully'),
 	status(4, 'received', 'Customer confirmed that the order arrived complete and undamaged'),
 	status(5, 'issue reported', 'Customer reported a problem with the order'),

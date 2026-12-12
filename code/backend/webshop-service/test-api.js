@@ -118,7 +118,7 @@ const newFakes = () => ({
     { id: 2, gfuOrderId: 2, sku: '03-M-B-00', status: { label: 'Ready for Pickup' } },
     { id: 3, gfuOrderId: 3, sku: '01-S-P-00', status: { label: 'Delayed' } },
   ],
-  // DHL's shipments, set by the tests: { id, gfuOrderId, route, orderStatus: { label } }
+  // DHL's shipments, set by the tests: { id, gfuOrderId, route, orderStatus: { label }, pickupDate }
   dhl: [],
 });
 
@@ -505,6 +505,21 @@ const tests = [
     fn: (ctx) => request('GET', `/images/${ctx.image.id}`),
     check: (res, ctx) => dataOf(res)?.orderPartId === ctx.part.id,
   },
+  // The files of the sample orders' images (public/images), which PRINTZ links to; order 1 is the seed's
+  {
+    name: "Open the image of a sample order", expect: 200,
+    fn: async () => {
+      const path = dataOf(await request('GET', '/orders/1')).orderParts[0].image.path;
+      const res = await fetch(`${BASE}/${path}`);
+      return { status: res.status, data: res.headers.get('content-type') };
+    },
+    check: (res) => res.data === 'image/jpeg',
+  },
+  {
+    name: 'An image file that does not exist', expect: 400,
+    fn: () => request('GET', '/images/does-not-exist.jpg'),
+    check: isError('VALIDATION_ERROR'),
+  },
   {
     name: 'Update an image', expect: 200,
     fn: (ctx) => request('PATCH', `/images/${ctx.image.id}`, { body: { path: 'images/test-run-2.jpg' } }),
@@ -767,15 +782,31 @@ const tests = [
   {
     name: "DHL delivering the products to PRINTZ doesn't move the order", expect: 200, fakes: true,
     fn: (ctx) => {
-      fakes.dhl.push({ id: 1, gfuOrderId: ctx.paidOrder.id, route: 'warehouse - PRINTZ', orderStatus: { label: 'Delivered' } });
+      fakes.dhl.push({ id: 1, gfuOrderId: ctx.paidOrder.id, route: 'warehouse - PRINTZ', orderStatus: { label: 'Delivered' }, pickupDate: new Date().toISOString() });
       return request('GET', `/orders/${ctx.paidOrder.id}`);
     },
     check: statusIs('processed'),
   },
   {
-    name: 'DHL picks it up for the customer: in transit', expect: 200, fakes: true,
+    name: 'PRINTZ booked DHL, but the parcel is still there: not in transit yet', expect: 200, fakes: true,
     fn: (ctx) => {
-      fakes.dhl.push({ id: 2, gfuOrderId: ctx.paidOrder.id, route: 'PRINTZ - customer', orderStatus: { label: 'Picked up' } });
+      fakes.dhl.push({ id: 2, gfuOrderId: ctx.paidOrder.id, route: 'PRINTZ - customer', orderStatus: { label: 'Picked up' }, pickupDate: null });
+      return request('GET', `/orders/${ctx.paidOrder.id}`);
+    },
+    check: statusIs('processed'),
+  },
+  {
+    name: 'DHL has no staff to collect it: not in transit yet', expect: 200, fakes: true,
+    fn: (ctx) => {
+      fakes.dhl.find((shipment) => shipment.id === 2).orderStatus.label = 'Staff shortage';
+      return request('GET', `/orders/${ctx.paidOrder.id}`);
+    },
+    check: statusIs('processed'),
+  },
+  {
+    name: 'DHL left with it for the customer, and has an accident on the way: in transit', expect: 200, fakes: true,
+    fn: (ctx) => {
+      Object.assign(fakes.dhl.find((shipment) => shipment.id === 2), { orderStatus: { label: 'Road accident' }, pickupDate: new Date().toISOString() });
       return request('GET', `/orders/${ctx.paidOrder.id}`);
     },
     check: statusIs('in transit'),

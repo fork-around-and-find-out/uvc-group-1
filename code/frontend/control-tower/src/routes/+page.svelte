@@ -20,7 +20,7 @@
 
 	let orders = $derived(controlTower.orders);
 	let tasks = $derived(controlTower.tasks);
-	let openOrders = $derived(orders.filter((order) => order.status !== 'Delivered'));
+	let openOrders = $derived(orders.filter((order) => !order.delivered));
 	let lateCount = $derived(orders.filter((order) => order.daysLate > 0).length);
 	let deliveredCount = $derived(orders.length - openOrders.length);
 
@@ -217,7 +217,7 @@
 					<span class="update-time">{formatDayAndTime(update.changedAt)}</span>
 					<div>
 						<div class="update-title">Order #{update.orderId} moved to {update.newStatus.toLowerCase()}</div>
-						<span class="sub">{update.authorName} · was {update.lastStatus.toLowerCase()}</span>
+						<span class="sub">{update.authorName}{update.lastStatus ? ` · was ${update.lastStatus.toLowerCase()}` : ''}</span>
 					</div>
 				</div>
 			{:else}

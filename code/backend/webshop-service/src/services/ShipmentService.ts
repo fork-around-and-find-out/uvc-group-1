@@ -17,6 +17,8 @@ export interface Shipment {
   gfuOrderId: number;
   route: string;
   orderStatus: { label: string };
+  // When DHL collected it; null while it is only booked
+  pickupDate: string | null;
 }
 
 // What an order needs for its status to be brought up to date
@@ -30,13 +32,15 @@ export interface FollowedOrder {
 // The orders DHL can move on: they went to the warehouse and haven't been delivered yet
 const FOLLOWED = [ORDER_STATUS.processed, ORDER_STATUS.inTransit];
 
-// What DHL's shipment to the customer means for the order: 'delivered' once DHL delivered it, 'in transit' while
-// DHL has it (picked up, processing, in transit, or held up by one of its delays). A cancelled shipment moves nothing.
+// What DHL's shipment to the customer means for the order: 'delivered' once DHL delivered it, 'in transit' once DHL
+// left with it, also while one of its delays holds it up. Before that nothing changes: PRINTZ books DHL as soon as the
+// order is ready, and DHL starts every booking at 'picked up', while the parcel is still at PRINTZ. DHL sets the pickup
+// date when it leaves. A cancelled shipment moves nothing either.
 export function statusFromShipment(shipment: Shipment): OrderStatusLabel | null {
   const label = shipment.orderStatus.label.trim().toLowerCase();
   if (label === 'delivered') return ORDER_STATUS.delivered;
   if (label === 'cancelled') return null;
-  return ORDER_STATUS.inTransit;
+  return label === 'in transit' || shipment.pickupDate ? ORDER_STATUS.inTransit : null;
 }
 
 let dhlDown = false;

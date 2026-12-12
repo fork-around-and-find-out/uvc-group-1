@@ -102,6 +102,8 @@ export interface ApiDhlShipment {
 	route: string;
 	// The latest DHL status, e.g. { label: "shipped" }
 	orderStatus: { id: number; label: string };
+	// When DHL expects to be at the end of this route; null until DHL is on its way
+	expectedDeliveryDate: string | null;
 }
 
 // All shipments of the dhl-service: GET /dhl/orders → dhl-service GET /orders

@@ -38,6 +38,8 @@ export interface OrderView {
 	// "In transit" for IN_TRANSIT
 	status: string;
 	estimatedDelivery: string;
+	// The customer has it: DHL delivered it, or the customer confirmed that it arrived
+	delivered: boolean;
 	// Whole days past the estimated delivery time; 0 when the order is on time or delivered
 	daysLate: number;
 }
@@ -61,7 +63,8 @@ export interface UpdateView {
 	id: number;
 	orderId: number;
 	authorName: string;
-	lastStatus: string;
+	// null when there is nothing to tell: it had no status yet, or the next organisation gave it the same one
+	lastStatus: string | null;
 	newStatus: string;
 	changedAt: string;
 }
@@ -74,7 +77,8 @@ export interface ShipmentView {
 	route: string;
 	// The latest DHL status: "Shipped" for "shipped"
 	status: string;
-	// The estimated delivery time of the Control Tower order; null when the Control Tower doesn't have the order
+	// To the customer: the estimated delivery time of the Control Tower order, as on the Orders page. On the other
+	// routes: when DHL expects to arrive there; null until DHL is on its way
 	expectedDelivery: string | null;
 	// Only the route from Hong Kong crosses a border; the other routes stay in the Netherlands
 	international: boolean;
@@ -160,8 +164,17 @@ export function partnerFor(name: string): PartnerId | undefined {
 	return undefined;
 }
 
+// Whether the customer has the order. The customer confirming that it arrived is the webshop's 'received'; the warehouse
+// and PRINTZ have a 'Received' too, but that is for an order that just came in there.
+function isDelivered(status: string, ownerName: string) {
+	const label = status.toLowerCase();
+	return label === 'delivered' || (label === 'received' && ownerName === 'Webshop');
+}
+
+// DHL's last route, the only one that ends at the customer
+const CUSTOMER_ROUTE = 'PRINTZ → Customer';
 // The routes in the order goods travel them
-const ROUTE_ORDER = ['Hong Kong → Warehouse', 'Warehouse → PRINTZ', 'PRINTZ → Customer'];
+const ROUTE_ORDER = ['Hong Kong → Warehouse', 'Warehouse → PRINTZ', CUSTOMER_ROUTE];
 
 // "Hong Kong - warehouse" → "Hong Kong → Warehouse"
 export function formatRoute(route: string) {
@@ -198,7 +211,7 @@ export function showData(
 		.map((order) => {
 			const ownerName = nameOf(order.currentOwner);
 			const overdueMs = now.getTime() - new Date(order.estimatedDeliveryTime).getTime();
-			const delivered = order.status.toUpperCase() === 'DELIVERED';
+			const delivered = isDelivered(order.status, ownerName);
 			return {
 				id: order.id,
 				customerId: order.customer,
@@ -212,6 +225,7 @@ export function showData(
 				partner: partnerFor(ownerName),
 				status: formatStatus(order.status),
 				estimatedDelivery: order.estimatedDeliveryTime,
+				delivered,
 				daysLate: delivered || overdueMs <= 0 ? 0 : Math.ceil(overdueMs / DAY_MS)
 			};
 		})
@@ -246,21 +260,26 @@ export function showData(
 			id: change.id,
 			orderId: change.orderId,
 			authorName: nameOf(change.author),
-			lastStatus: formatStatus(change.lastStatus),
+			// 'NONE' is what the services send for an order's first status
+			lastStatus: ['NONE', change.newStatus].includes(change.lastStatus) ? null : formatStatus(change.lastStatus),
 			newStatus: formatStatus(change.newStatus),
 			changedAt: change.changedAt
 		}))
 		.sort((a, b) => b.changedAt.localeCompare(a.changedAt));
 
 	const shipments: ShipmentView[] = (dhl ?? [])
-		.map((shipment) => ({
-			id: shipment.id,
-			orderId: shipment.gfuOrderId,
-			route: formatRoute(shipment.route),
-			status: formatStatus(shipment.orderStatus.label),
-			expectedDelivery: orderById.get(shipment.gfuOrderId)?.estimatedDelivery ?? null,
-			international: shipment.route.toLowerCase().startsWith('hong kong')
-		}))
+		.map((shipment) => {
+			const route = formatRoute(shipment.route);
+			const order = route === CUSTOMER_ROUTE ? orderById.get(shipment.gfuOrderId) : undefined;
+			return {
+				id: shipment.id,
+				orderId: shipment.gfuOrderId,
+				route,
+				status: formatStatus(shipment.orderStatus.label),
+				expectedDelivery: order?.estimatedDelivery ?? shipment.expectedDeliveryDate,
+				international: shipment.route.toLowerCase().startsWith('hong kong')
+			};
+		})
 		.sort((a, b) => routeRank(a.route) - routeRank(b.route) || a.orderId - b.orderId || a.id - b.id);
 
 	const productionOrders: ProductionOrderView[] = (printz ?? []).map((order) => ({
