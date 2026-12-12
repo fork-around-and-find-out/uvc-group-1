@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Icon from './Icon.svelte';
 	import { controlTower, formatDayAndTime } from '#lib/controlTower.svelte.ts';
 
 	let { title, subtitle }: { title: string; subtitle: string } = $props();
@@ -10,7 +11,12 @@
 <div class="page-head">
 	<div>
 		<h1>{title}</h1>
-		<p>{subtitle}</p>
+		<p>{subtitle}{#if asOf}<span class="as-of">{` · ${asOf}`}</span>{/if}</p>
 	</div>
-	<span class="as-of">{asOf}</span>
+
+	<!-- A normal form: searching opens /orders?q=... -->
+	<form class="search" role="search" action="/orders">
+		<Icon name="search" size={16} />
+		<input type="search" name="q" placeholder="Search orders, SKUs, customers" aria-label="Search orders" />
+	</form>
 </div>

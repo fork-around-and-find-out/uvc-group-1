@@ -41,7 +41,7 @@ The frontend calls the gateway at `http://localhost:3000`. To use another addres
 | `/organisations/printz` | PRINTZ |
 | `/organisations/dhl` | DHL shipments on all three routes (Hong Kong → Warehouse, Warehouse → PRINTZ, PRINTZ → Customer), filterable by route, with the order number, route, latest DHL status, expected delivery date and whether the shipment is international |
 
-Each organisation page shows that organisation's name and colours in the header, so it is always clear whose page you are on. Its Problems box lists the tasks of the orders that organisation has right now.
+Each organisation page shows that organisation's name and colours in the sidebar, so it is always clear whose page you are on. Its Problems box lists the tasks of the orders that organisation has right now.
 
 An order is late when its estimated delivery time has passed and it hasn't been delivered.
 
@@ -49,15 +49,15 @@ An order is late when its estimated delivery time has passed and it hasn't been 
 
 ```text
 src/
-  routes/                   one folder per page (+page.svelte); +layout.svelte is the header around every page,
+  routes/                   one folder per page (+page.svelte); +layout.svelte is the sidebar around every page,
                             +layout.ts loads the data from the backend
-  lib/components/           small reusable parts: Card, Pill, StatCard, FilterChips, AlertPopup, ...
+  lib/components/           small reusable parts: Card, Pill, StatCard, Icon, ShipmentTracker, FilterChips, AlertPopup, ...
   lib/api.ts                the requests to the control-tower- and webshop-service, through the API gateway
   lib/controlTower.svelte.ts the orders, tasks and status changes, shared by every page; resolving a task
                             deletes it in the backend and removes it on every page
   lib/sampleData.ts         the sample data from the prototype, for what isn't connected yet
-  app.css                   the styles from the prototype
+  app.css                   the styles: a soft, card-based dashboard with a sidebar, one accent colour per organisation
   smoke.test.ts             the smoke tests
 ```
 
-`AlertPopup.svelte` is the template for alerts: they always appear in the same place, top right under the header.
+`AlertPopup.svelte` is the template for alerts: they always appear in the same place, top right under the page title (at the top of the page on small screens).
