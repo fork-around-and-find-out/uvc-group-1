@@ -3,7 +3,7 @@
 	import { changeStatus } from '#lib/api.ts';
 	import FilterChips from '#lib/components/FilterChips.svelte';
 	import Pill from '#lib/components/Pill.svelte';
-	import { formatLoadedAt, ordersWithStatus, type Order } from '#lib/warehouse.ts';
+	import { canHaveStatus, formatLoadedAt, ordersWithStatus, type Order } from '#lib/warehouse.ts';
 	import type { OrdersData } from './+page.ts';
 
 	let { data }: { data: OrdersData } = $props();
@@ -78,6 +78,9 @@
 						{#if order.delayDays > 0}
 							<span class="delay">+{order.delayDays} {order.delayDays === 1 ? 'day' : 'days'} delay</span>
 						{/if}
+						{#if !order.inStock}
+							<span class="delay">Waiting for stock</span>
+						{/if}
 					</td>
 					<td>
 						<select
@@ -87,7 +90,7 @@
 							onchange={(event) => saveStatus(order, Number(event.currentTarget.value))}
 						>
 							{#each data.statuses as status (status.id)}
-								<option value={status.id}>{status.label}</option>
+								<option value={status.id} disabled={!canHaveStatus(order, status.label)}>{status.label}</option>
 							{/each}
 						</select>
 					</td>

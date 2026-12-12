@@ -17,7 +17,7 @@ import {
 	type WarehouseOrder,
 	type WarehouseStatus
 } from '#lib/api.ts';
-import { belowReorderPoint, ordersWithStatus, stockStatus } from '#lib/warehouse.ts';
+import { belowReorderPoint, canHaveStatus, ordersWithStatus, stockStatus } from '#lib/warehouse.ts';
 import Layout from './routes/+layout.svelte';
 import Orders from './routes/+page.svelte';
 import { load as loadOrders, type OrdersData } from './routes/+page.ts';
@@ -34,9 +34,9 @@ const statuses: WarehouseStatus[] = [
 	{ id: 6, label: 'Ready for pickup', description: 'Order is now waiting for DHL pickup', delay: 0 }
 ];
 const orders: WarehouseOrder[] = [
-	{ id: 1, parts: [{ id: 1, sku: '02-L-W-00', quantity: 20000 }], status: statuses[3] },
-	{ id: 2, parts: [{ id: 2, sku: '03-M-B-00', quantity: 1 }], status: statuses[1] },
-	{ id: 3, parts: [{ id: 3, sku: '01-S-P-00', quantity: 5 }], status: statuses[2] }
+	{ id: 1, parts: [{ id: 1, sku: '02-L-W-00', quantity: 20000, inStock: true }], status: statuses[3] },
+	{ id: 2, parts: [{ id: 2, sku: '03-M-B-00', quantity: 1, inStock: true }], status: statuses[1] },
+	{ id: 3, parts: [{ id: 3, sku: '01-S-P-00', quantity: 5, inStock: true }], status: statuses[2] }
 ];
 const stock: StockLevel[] = [
 	{ sku: '01-S-P-00', quantity: 25000, threshold: 10000 },
@@ -51,10 +51,10 @@ const products = [
 	{ sku: '02-L-W-01', title: '"Best Boss" mug' }
 ];
 
-// What the Control Tower sends: one on its way, one already received
+// What the Control Tower sends: one DHL delivered, one already received
 const purchaseOrders: PurchaseOrder[] = [
-	{ id: 1, sku: '02-L-W-01', quantity: 8216, sent: true, status: 'Received', expectedArrival: '2026-12-08T13:00:00+01:00' },
-	{ id: 2, sku: '03-M-B-01', quantity: 3340, sent: true, status: 'Ready for pickup', expectedArrival: '2026-12-20T13:00:00+01:00' }
+	{ id: 1, sku: '02-L-W-01', quantity: 8216, orderId: null, sent: true, status: 'Received', expectedArrival: '2026-12-08T13:00:00+01:00' },
+	{ id: 2, sku: '03-M-B-01', quantity: 3340, orderId: 114, sent: true, status: 'Delivered', expectedArrival: '2026-12-20T13:00:00+01:00' }
 ];
 
 type Answers = Record<string, { status?: number; data?: unknown }>;
@@ -161,8 +161,8 @@ describe('Order parts', () => {
 		const twoParts: WarehouseOrder = {
 			id: 4,
 			parts: [
-				{ id: 4, sku: '02-L-W-00', quantity: 2 },
-				{ id: 5, sku: '03-M-B-00', quantity: 3 }
+				{ id: 4, sku: '02-L-W-00', quantity: 2, inStock: true },
+				{ id: 5, sku: '03-M-B-00', quantity: 3, inStock: true }
 			],
 			status: statuses[0]
 		};
@@ -174,6 +174,40 @@ describe('Order parts', () => {
 		const html = renderOrders(data);
 		expect(html).toContain('Mug · Large · White');
 		expect(html).toContain('Shirt · Medium · Black');
+	});
+});
+
+describe('An order that waits for stock', () => {
+	// 20 mugs in stock, and shirts that still have to come from Hong Kong
+	const waiting: WarehouseOrder = {
+		id: 114,
+		parts: [
+			{ id: 120, sku: '02-L-W-00', quantity: 2, inStock: true },
+			{ id: 121, sku: '03-M-B-00', quantity: 200, inStock: false }
+		],
+		status: statuses[0]
+	};
+	const load = () =>
+		loadWith(loadOrders, { ...everything, '/warehouse/orders': { data: [waiting] }, '/warehouse/statuses': { data: [...statuses, { id: 7, label: 'Delayed', description: '', delay: 2 }] } });
+
+	it('says so at the product it waits for', async () => {
+		const html = renderOrders(await load());
+		expect(html.match(/Waiting for stock/g)).toHaveLength(1);
+		expect(html.indexOf('Waiting for stock')).toBeGreaterThan(html.indexOf('Shirt · Medium · Black'));
+		// The orders of the seed have everything in stock
+		expect(renderOrders(await loadWith(loadOrders, everything))).not.toContain('Waiting for stock');
+	});
+
+	it('can only be delayed, not picked, packed or shipped', async () => {
+		const { orders: rows } = await load();
+		for (const row of rows) {
+			expect(['Received', 'Picking', 'Packed', 'Ready for pickup', 'Delayed'].filter((status) => canHaveStatus(row, status))).toEqual([
+				'Received',
+				'Delayed'
+			]);
+		}
+		const { orders: inStock } = await loadWith(loadOrders, everything);
+		expect(canHaveStatus(inStock[0], 'Picking')).toBe(true);
 	});
 });
 
@@ -235,6 +269,18 @@ describe('Purchase orders', () => {
 		expect(html).toContain('PO-2');
 		expect(html).toContain('20 Dec 2026');
 		expect(html.match(/Confirm reception/g)).toHaveLength(1);
+		// What each of them is for
+		expect(html).toContain('<td>114</td>');
+		expect(html).toContain('<td>Stock</td>');
+	});
+
+	it('has no confirm button before DHL delivered it', async () => {
+		for (const status of ['Confirmed', 'Ready for pickup', 'In transit', 'Stuck in customs']) {
+			const onItsWay = [{ ...purchaseOrders[1], status }];
+			const html = renderPurchaseOrders(await loadWith(loadPurchaseOrders, { ...everything, '/control-tower/purchase-orders': { data: onItsWay } }));
+			expect(html).not.toContain('Confirm reception');
+			expect(html).toContain('Not here yet');
+		}
 	});
 
 	it('says so when the Control Tower can not be reached', async () => {

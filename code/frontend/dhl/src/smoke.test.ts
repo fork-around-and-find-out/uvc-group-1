@@ -67,6 +67,13 @@ describe('DHL orders page', () => {
 		expect(html).toContain('Fragile · 2');
 	});
 
+	it('shows what comes from Hong Kong as a purchase order, and the other orders with their own number', async () => {
+		const html = renderOrders(await loadOrders());
+		expect(html).toContain('PO-100001');
+		expect(html).toContain('<td>100002</td>');
+		expect(html).toContain('<td>100003</td>');
+	});
+
 	it('renders the DHL header around the page', () => {
 		const children = createRawSnippet(() => ({ render: () => '<p>page content</p>' }));
 		const html = render(Layout, { props: { children } }).body;

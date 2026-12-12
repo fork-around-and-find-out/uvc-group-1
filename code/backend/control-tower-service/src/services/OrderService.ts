@@ -12,6 +12,8 @@ import type {
 } from '../validation/schemas.js';
 
 const taskService = new TaskService();
+// The warehouse starts an order at this status once all its products are in stock
+const PICKING_STATUS = 'Picking';
 
 export class OrderService {
   // --- Orders ---
@@ -91,6 +93,8 @@ export class OrderService {
         action: 'CONTACT',
       });
     }
+    // Not on the arrival of its purchase order: that stock goes to the order that has waited the longest
+    if (input.newStatus === PICKING_STATUS) await taskService.removeRestockTasks(input.orderId);
     return statusChange;
   }
 

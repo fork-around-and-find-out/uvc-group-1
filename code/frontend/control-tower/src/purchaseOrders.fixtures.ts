@@ -8,8 +8,9 @@ const po = (
 	quantity: number,
 	status: string,
 	expectedArrival: string,
-	exceptions: PurchaseOrderException[] = []
-): PurchaseOrder => ({ id, sku, quantity, sent: true, status, expectedArrival, exceptions });
+	exceptions: PurchaseOrderException[] = [],
+	orderId: number | null = null
+): PurchaseOrder => ({ id, sku, quantity, orderId, sent: true, status, expectedArrival, exceptions });
 
 // Exceptions Hong Kong reported (US-019)
 export const fire: PurchaseOrderException = {
@@ -31,8 +32,8 @@ export const shortage: PurchaseOrderException = {
 export const purchaseOrders: PurchaseOrder[] = [
 	// Being prepared, expected later
 	po(100001, '02-L-W-01', 200, 'Preparing', '2099-01-14T13:00:00+01:00'),
-	// Late: the expected arrival has passed and Hong Kong isn't done with it
-	po(100002, '06-M-W-00', 150, 'Confirmed', '2020-01-06T13:00:00+01:00'),
+	// Late: the expected arrival has passed and Hong Kong isn't done with it; customer order 114 waits for it
+	po(100002, '06-M-W-00', 150, 'Confirmed', '2020-01-06T13:00:00+01:00', [], 114),
 	// Not late: the expected arrival has passed, but the warehouse has received it, so its exception is resolved
 	po(100003, '03-M-B-01', 100, 'Received', '2020-01-03T13:00:00+01:00', [shortage]),
 	// Being prepared, expected soon, with an open exception

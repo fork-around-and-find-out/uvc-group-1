@@ -10,6 +10,10 @@ const prisma = new PrismaClient({ adapter });
 // Helper: a date N hours from now
 const hoursFromNow = (h: number) => new Date(Date.now() + h * 60 * 60 * 1000);
 
+// Helper: a date in CET, e.g. "2026-12-10T13:20:00+01:00" (the Docker image has no src/lib, so it is here too)
+const inCet = (date: Date) =>
+  date.toLocaleString('sv-SE', { timeZone: 'Europe/Amsterdam', timeZoneName: 'longOffset' }).replace(' ', 'T').replace(' GMT', '');
+
 async function main() {
   console.log('Starting database seed...');
 
@@ -19,6 +23,9 @@ async function main() {
   await prisma.order.deleteMany();
   await prisma.organization.deleteMany();
   await prisma.controlTowerStaff.deleteMany();
+  await prisma.purchaseOrderStatusChange.deleteMany();
+  await prisma.purchaseOrderException.deleteMany();
+  await prisma.purchaseOrder.deleteMany();
 
   // --- Control tower staff ---
   // NOTE: plain-text passwords are for dummy data only; hash them in real use.
@@ -105,12 +112,36 @@ async function main() {
     ],
   });
 
+  // --- Purchase orders to Hong Kong ---
+  // They refill the four products the warehouse seed has below their re-order threshold, so no order waits for them.
+  // The Hong Kong seed has the same ones; DHL's seed has the shipment of 100003.
+  const arrival = new Date();
+  // 14 days of shipping + 1 day turnaround, as Hong Kong calculates it
+  arrival.setUTCDate(arrival.getUTCDate() + 15);
+  const purchaseOrders = [
+    { id: 100001, sku: '02-L-W-01', quantity: 8216, status: 'Confirmed', author: 'Hong Kong' },
+    { id: 100002, sku: '06-M-W-00', quantity: 7140, status: 'Preparing', author: 'Hong Kong' },
+    { id: 100003, sku: '03-M-B-01', quantity: 3340, status: 'Picked up', author: 'DHL' },
+    { id: 100004, sku: '01-S-P-01', quantity: 8273, status: 'Confirmed', author: 'Hong Kong' },
+  ];
+  for (const { author, ...purchaseOrder } of purchaseOrders) {
+    await prisma.purchaseOrder.create({
+      data: {
+        ...purchaseOrder,
+        sent: true,
+        expectedArrival: inCet(arrival),
+        statusChanges: { create: { status: purchaseOrder.status, changedAt: inCet(new Date()), author } },
+      },
+    });
+  }
+
   const counts = {
     staff: await prisma.controlTowerStaff.count(),
     organizations: await prisma.organization.count(),
     orders: await prisma.order.count(),
     tasks: await prisma.task.count(),
     statusChanges: await prisma.statusChange.count(),
+    purchaseOrders: await prisma.purchaseOrder.count(),
   };
 
   console.log('Database seeded successfully.');

@@ -4,7 +4,7 @@ The DHL shipment portal, built with Svelte 5 and SvelteKit (NFR16), in DHL's own
 
 The orders come from the [dhl-service](../../backend/dhl-service), through the API gateway (`GET /dhl/orders`). The page only shows the orders DHL still has: received, being processed or shipped, not delivered or cancelled. When the dhl-service can't be reached, the page still opens, empty, and says so.
 
-- **International** is worked out from the route: only "Hong Kong - warehouse" crosses a border.
+- **International** is worked out from the route: only "Hong Kong - warehouse" crosses a border. What DHL brings from there is a purchase order of GIFTS-4-U, shown as `PO-100005`; the other routes have the customer's order number.
 - **Fragile** is the order's `fragile` field in the dhl-service.
 
 ## Run it

@@ -10,6 +10,8 @@
 		isLate,
 		isOpen,
 		poNumber,
+		purposeOf,
+		refreshPurchaseOrders,
 		sortByExpectedArrival,
 		statusOf,
 		type SortDirection
@@ -19,6 +21,7 @@
 	// What matters about Hong Kong is what it sends us: the purchase orders, with what Hong Kong reported on them.
 	// Stock levels are on the Stock page.
 	let { data }: PageProps = $props();
+	$effect(refreshPurchaseOrders);
 
 	// Earliest arrival first; the Expected arrival header switches the direction
 	let direction: SortDirection = $state('asc');
@@ -46,6 +49,7 @@
 						<th>Purchase order</th>
 						<th>SKU</th>
 						<th>Quantity</th>
+						<th>For order</th>
 						<th>Status</th>
 						<th aria-sort={direction === 'asc' ? 'ascending' : 'descending'}>
 							<button type="button" class="sort-button" onclick={toggleSort}>
@@ -65,6 +69,7 @@
 							<td>{poNumber(po)}</td>
 							<td>{po.sku}</td>
 							<td>{po.quantity}</td>
+							<td>{purposeOf(po)}</td>
 							<td>
 								<Pill text={statusOf(po)} />
 								{#if isLate(po)}
@@ -88,7 +93,7 @@
 							</td>
 						</tr>
 					{:else}
-						<tr><td colspan="6" class="empty">No purchase orders.</td></tr>
+						<tr><td colspan="7" class="empty">No purchase orders.</td></tr>
 					{/each}
 				</tbody>
 			</table>

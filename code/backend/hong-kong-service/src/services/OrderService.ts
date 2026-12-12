@@ -80,12 +80,13 @@ export class OrderService {
       include: { status: true },
     });
     // Not awaited, so Hong Kong answers straight away and the status and its delay are sent in the background
-    statusUpdateService.report(order.gfuOrderId, order.status.label, delayDays, order.expectedArrival);
+    const reported = statusUpdateService.report(order.gfuOrderId, order.status.label, delayDays, order.expectedArrival);
     // Only when the order moves into the last status, so choosing it twice doesn't create two DHL orders
     if (order.status.label === LAST_STATUS && existingOrder.status.label !== LAST_STATUS) {
       // Whether the shipment is fragile comes from its SKU
       const stock = await prisma.stock.findUnique({ where: { sku: order.sku }, select: { fragile: true } });
-      statusUpdateService.passToDhl(order.gfuOrderId, stock?.fragile ?? false);
+      // After the status is sent: DHL reports its own status to the Control Tower, which has to come last
+      reported.then(() => statusUpdateService.passToDhl(order.gfuOrderId, order.quantity, stock?.fragile ?? false));
     }
     return order;
   }

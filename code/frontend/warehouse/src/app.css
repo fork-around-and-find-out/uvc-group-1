@@ -94,6 +94,7 @@ td { padding: 14px 24px; border-top: 1px solid var(--border); }
 .empty { padding: 24px; color: var(--muted); text-align: center; }
 
 /* Status pills: colour + text, never colour alone */
+.nowrap { white-space: nowrap; }
 .pill { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 500; white-space: nowrap; }
 .pill.danger { color: var(--danger); background: var(--danger-soft); }
 .pill.warning { color: var(--warning); background: var(--warning-soft); }

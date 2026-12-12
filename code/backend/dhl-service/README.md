@@ -169,14 +169,14 @@ Every order is returned with its full status in `orderStatus` and an `expectedDe
 
 A delay is a status change: move the order to a status with a delay (`staff shortage`, `road accident` or `stuck in customs`) with `POST /orders/:id/status`. The first move to `in transit` sets `pickupDate` to now.
 
-Every new order and status change is also sent to the Control Tower (`POST /status-changes`) with the GFU order id, the old and new status, `DHL` as the `author` and the status's `delayDays` when it has one. When an order is `delivered`, the next service on its route sets its order to `Received`: the warehouse for `Hong Kong - warehouse`, PRINTZ for `warehouse - PRINTZ`. If another service can't be reached, the status still changes and an error is logged.
+Every new order and status change is also sent to the Control Tower (`POST /status-changes`) with the GFU order id, the old and new status, `DHL` as the `author` and the status's `delayDays` when it has one. On `Hong Kong - warehouse` the GFU order id is a purchase order, so the status goes to that purchase order instead (`POST /purchase-orders/:id/status`, e.g. `In transit`), where a delay moves its expected arrival. When an order on `warehouse - PRINTZ` is `delivered`, PRINTZ sets its order to `Received`; the warehouse confirms the reception of a purchase order itself. If another service can't be reached, the status still changes and an error is logged.
 
 | Method | Route | Description |
 | --- | --- | --- |
 | GET | `/orders` | All orders, *paged*. Filter with `?route=warehouse - PRINTZ` and/or `?gfuOrderId=3`, e.g. the blank items on their way to PRINTZ for a GFU order |
 | GET | `/orders/:id` | One order |
 | POST | `/orders` | Create an order; it starts at the initial status (the one with the lowest id): `{ "gfuOrderId": 42, "route": "warehouse - PRINTZ", "weightGrams": 1500, "heightMillimeters": 200, "widthMillimeters": 300, "depthMillimeters": 100, "fragile": true }`; `fragile` is optional and false by default |
-| POST | `/orders/:id/status` | Move an order to another status: `{ "statusId": 2 }`. Every change is sent to the Control Tower, except on `Hong Kong - warehouse`, where the gfuOrderId is a purchase order id. Once `delivered` on `warehouse - PRINTZ`, PRINTZ's orders are set to Received; on `Hong Kong - warehouse` the warehouse confirms the reception itself |
+| POST | `/orders/:id/status` | Move an order to another status: `{ "statusId": 2 }`. Every change is sent to the Control Tower: to the customer order, or on `Hong Kong - warehouse` to the purchase order. Once `delivered` on `warehouse - PRINTZ`, PRINTZ's orders are set to Received; on `Hong Kong - warehouse` the warehouse confirms the reception itself |
 | GET | `/statuses` | All statuses |
 
 ### Validation rules
@@ -316,10 +316,10 @@ In Docker, `SEED_DATABASE=true` additionally seeds the database on start (see [D
 The seed script creates:
 
 - **7 statuses**: `picked up`, `processing`, `in transit`, `staff shortage` (2 days delay), `road accident` (1 day), `stuck in customs` (1 day), `delivered`, with fixed ids 1–7
-- **3 orders**, the same as the Control Tower seed (GFU order ids `1`–`3`), so every status change shows up in the Control Tower:
+- **3 orders**, all of them in the Control Tower seed too, so every status change shows up in the Control Tower:
   - `1`: `warehouse - PRINTZ`, `picked up` (the Control Tower has it at the warehouse)
   - `2`: `PRINTZ - customer`, `in transit` (the Control Tower has it with DHL)
-  - `3`: `Hong Kong - warehouse`, `picked up` (the Control Tower has it in production in Hong Kong)
+  - `100003`: `Hong Kong - warehouse`, `picked up` (a purchase order: 3340 shirts that refill the warehouse's stock)
 
 ---
 
