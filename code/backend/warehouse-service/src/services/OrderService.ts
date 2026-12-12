@@ -114,8 +114,10 @@ export class OrderService {
     return order;
   }
 
-  // Ship the order from the warehouse to PRINTZ; DHL starts every new order at its own initial status
-  async sendToDhl(gfuOrderId: number) {
+  // Ship the order from the warehouse to PRINTZ; DHL starts every new order at its own initial status.
+  // The shipment is fragile when at least one of its products is
+  async sendToDhl(gfuOrderId: number, skus: string[]) {
+    const fragileProducts = await prisma.stock.count({ where: { sku: { in: skus }, fragile: true } });
     await this.postJson(`${DHL_SERVICE_URL}/orders`, {
       gfuOrderId: gfuOrderId,
       route: DHL_ROUTE,
@@ -123,6 +125,7 @@ export class OrderService {
       heightMillimeters: randomInt(50, 1000),
       widthMillimeters: randomInt(50, 1000),
       depthMillimeters: randomInt(50, 1000),
+      fragile: fragileProducts > 0,
     });
   }
 
@@ -166,7 +169,7 @@ export class OrderService {
 
     await this.sendStatusChange(updated.id, order.status.label, updated.status.label, updated.status.delay);
     if (updated.status.label === READY_FOR_PICKUP_LABEL && order.status.label !== READY_FOR_PICKUP_LABEL) {
-      await this.sendToDhl(updated.id);
+      await this.sendToDhl(updated.id, updated.parts.map((part) => part.sku));
     }
     return updated;
   }

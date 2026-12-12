@@ -41,7 +41,7 @@ describe('the re-order threshold of a product', () => {
   it('is saved for the product with that SKU, next to its stock level', async () => {
     const item = await stockService.setThreshold('02-L-W-00', { threshold: 150 });
 
-    expect(item).toEqual({ sku: '02-L-W-00', quantity: 400, threshold: 150 });
+    expect(item).toEqual({ sku: '02-L-W-00', quantity: 400, threshold: 150, fragile: false });
     expect(await stockService.getBySku('02-L-W-00')).toMatchObject({ threshold: 150 });
   });
 

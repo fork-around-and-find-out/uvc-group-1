@@ -97,6 +97,10 @@ export class OrderService {
           `${PRINTZ_SERVICE_URL}/orders?gfuOrderId=${order.gfuOrderId}`,
         );
         if (printzOrders.length === 0) throw new Error(`PRINTZ has no order for GFU order ${order.gfuOrderId}`);
+        // PRINTZ keeps the fragile tag and sends it back when it books DHL to bring the order to the customer
+        for (const printzOrder of printzOrders) {
+          await this.requestJson('PATCH', `${PRINTZ_SERVICE_URL}/orders/${printzOrder.id}`, { fragile: order.fragile });
+        }
         await this.setReceived(PRINTZ_SERVICE_URL, printzOrders.map((printzOrder) => printzOrder.id));
       }
     } catch (error) {
@@ -116,7 +120,7 @@ export class OrderService {
   }
 
   // Every service answers { meta, data } on success and { meta, error: { message } } on failure
-  private async requestJson<T = unknown>(method: 'GET' | 'POST', url: string, body?: unknown): Promise<T> {
+  private async requestJson<T = unknown>(method: 'GET' | 'POST' | 'PATCH', url: string, body?: unknown): Promise<T> {
     const response = await fetch(url, {
       method,
       headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
