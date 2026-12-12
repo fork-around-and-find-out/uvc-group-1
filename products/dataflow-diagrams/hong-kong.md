@@ -1,9 +1,9 @@
 # Level 0 DFD: Hong Kong Novelty Goods
 
-Hong Kong Novelty Goods supplies the pre-made products. Its system receives purchase orders, reports their progress and any supply problems, and books the shipment to the Netherlands.
+Hong Kong Novelty Goods supplies the pre-made products. Its system receives purchase orders, reports their progress and any supply problems (out of stock, unable to fulfil, incident), and books the shipment to the Netherlands.
 
 ```mermaid
-%%{init: {"flowchart": {"curve": "step", "nodeSpacing": 50, "rankSpacing": 90}}}%%
+%%{init: {"flowchart": {"curve": "step", "nodeSpacing": 60, "rankSpacing": 160}}}%%
 flowchart LR
     hk(("Hong Kong<br/>Novelty Goods"))
     hkstaff["Hong Kong Staff"]
@@ -11,7 +11,7 @@ flowchart LR
     dhl["DHL"]
 
     ct -->|"Purchase orders (SKU, quantity, date, urgent)<br/>Late shipment notifications"| hk
-    hk -->|"Purchase order status<br/>Expected arrival<br/>Supply exceptions (out of stock, unable to fulfil, incident)"| ct
+    hk -->|"Purchase order status<br/>Expected arrival<br/>Supply exceptions"| ct
     hk -->|"Inbound shipment bookings (international)"| dhl
     hkstaff -->|"Status updates<br/>Reported exceptions"| hk
     hk -->|"Open purchase orders"| hkstaff
