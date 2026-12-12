@@ -55,6 +55,7 @@ beforeEach(async () => {
     data: [
       { sku: 'WITH-THRESHOLD', quantity: 25, threshold: 10 },
       { sku: 'NO-THRESHOLD', quantity: 12, threshold: null },
+      { sku: 'FRAGILE', quantity: 10, threshold: null, fragile: true },
     ],
   });
 
@@ -276,11 +277,25 @@ describe('changing the status of a warehouse order', () => {
     expect(dhlOrders()).toHaveLength(1);
     const dhl = dhlOrders()[0];
     expect(dhl.method).toBe('POST');
-    expect(dhl.body).toMatchObject({ gfuOrderId: 200001, route: 'warehouse - PRINTZ' });
+    expect(dhl.body).toMatchObject({ gfuOrderId: 200001, route: 'warehouse - PRINTZ', fragile: false });
     for (const field of ['weightGrams', 'heightMillimeters', 'widthMillimeters', 'depthMillimeters']) {
       expect(Number.isInteger(dhl.body?.[field])).toBe(true);
       expect(dhl.body?.[field]).toBeGreaterThan(0);
     }
+  });
+
+  it('sends the order to DHL as fragile when one of its products is fragile', async () => {
+    await prisma.order.create({
+      data: {
+        id: 200002,
+        statusId: 1,
+        parts: { create: [{ id: 200002, sku: 'NO-THRESHOLD', quantity: 1 }, { id: 200003, sku: 'FRAGILE', quantity: 1 }] },
+      },
+    });
+
+    await orderService.changeStatus(200002, 6);
+
+    expect(dhlOrders()[0].body).toMatchObject({ gfuOrderId: 200002, fragile: true });
   });
 
   it('does not send the order to DHL again when it is already ready for pickup', async () => {
