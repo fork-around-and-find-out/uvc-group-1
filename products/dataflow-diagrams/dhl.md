@@ -14,7 +14,7 @@ flowchart LR
     warehouse -->|"Shipment details (route, SKUs, dimensions, fragile)"| dhl
     hk -->|"Inbound shipment bookings (international)"| dhl
     printz -->|"Pickup bookings (route, weight, dimensions)"| dhl
-    dhl -->|"Transit updates<br/>Delivery issues and estimated delay"| ct
+    dhl -->|"Delivered orders (marked as received)"| printz
     driver -->|"Shipment status updates"| dhl
     dhl -->|"Shipments to handle"| driver
 
