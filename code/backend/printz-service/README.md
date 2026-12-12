@@ -121,6 +121,8 @@ src/
 ├── middleware/
 │   ├── errorHandling.ts   # HttpError, asyncHandler, notFoundHandler, errorHandler
 │   └── requestLogger.ts   # Request logging middleware
+├── services/
+│   └── OrderService.ts    # Order and status database logic
 ├── validation/
 │   └── schemas.ts         # Zod schemas for ids, pagination, statuses and orders
 └── types/
@@ -165,6 +167,17 @@ GET /dhl/orders?route=warehouse - PRINTZ&gfuOrderId=1
 ```
 
 DHL calculates `expectedDeliveryDate`, and a delay is a DHL status with a delay, such as `staff shortage`; see the [DHL README](../dhl-service/README.md).
+
+### Confirming reception of blank items (US-040)
+
+Reception is a status change too. When the blank items arrive, the DHL shipment is moved to `delivered`:
+
+```http
+POST /dhl/orders/:id/status
+{ "statusId": 7 }
+```
+
+DHL sends that change to the Control Tower with DHL as the author, and sets the PRINTZ orders of that GFU order to `Received`.
 
 Every response uses the envelope from `src/lib/apiResponse.ts`:
 
