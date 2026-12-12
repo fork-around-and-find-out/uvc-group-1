@@ -1,13 +1,19 @@
 // The orders, tasks and status changes from the control-tower-service, shared by every page, with the customer
-// details and the products of each order from the webshop-service, and the shipments of the dhl-service.
-// The root layout (routes/+layout.ts) loads them once when the Control Tower opens; resolving a task
-// deletes it in the backend and removes it from the Dashboard, the Tasks page and the organisation pages at once.
+// details and the products of each order from the webshop-service, the shipments of the dhl-service, the production
+// orders of the printz-service and the stock of the warehouse.
+// The root layout loads them when the Control Tower opens (routes/+layout.ts) and again every 5 seconds
+// (routes/+layout.svelte); resolving a task deletes it in the backend and removes it from the Dashboard,
+// the Tasks page and the organisation pages at once.
 import {
 	deleteTask,
 	getControlTowerData,
 	getDhlShipments,
+	getPrintzOrders,
+	getStock,
 	getWebshopData,
 	type ApiDhlShipment,
+	type ApiPrintzOrder,
+	type ApiStockItem,
 	type ControlTowerData,
 	type WebshopData
 } from './api.ts';
@@ -74,12 +80,29 @@ export interface ShipmentView {
 	international: boolean;
 }
 
+export interface ProductionOrderView {
+	// PRINTZ's own number
+	id: number;
+	// The Control Tower (and webshop) order number
+	orderId: number;
+	// The one SKU PRINTZ keeps, shown when the webshop doesn't have the order
+	sku: string;
+	// What PRINTZ prints: every product of the webshop order; empty when the webshop doesn't have the order
+	items: OrderItem[];
+	// The latest PRINTZ status: "In production" for "In Production"
+	status: string;
+	// The estimated delivery time of the Control Tower order; null when the Control Tower doesn't have the order
+	expectedDelivery: string | null;
+}
+
 export const controlTower = $state({
 	status: 'loading' as 'loading' | 'ready' | 'failed',
 	// When the data was loaded, shown at the top of every page
 	loadedAt: null as Date | null,
 	// A problem to show above the page, e.g. the backend can't be reached
 	error: null as string | null,
+	// A task that could not be resolved. Apart from error, so the next refresh doesn't take the message away
+	taskError: null as string | null,
 	orders: [] as OrderView[],
 	// Tasks for business (B2B) customers first, then those of late orders
 	tasks: [] as TaskView[],
@@ -88,8 +111,18 @@ export const controlTower = $state({
 	// Hong Kong → Warehouse first, then Warehouse → PRINTZ, then PRINTZ → Customer
 	shipments: [] as ShipmentView[],
 	// The dhl-service couldn't be reached, so the DHL page has no shipments
-	shipmentsFailed: false
+	shipmentsFailed: false,
+	productionOrders: [] as ProductionOrderView[],
+	// The printz-service couldn't be reached, so the PRINTZ page has no production orders
+	productionOrdersFailed: false,
+	// Every product's stock level and re-order threshold
+	stock: [] as ApiStockItem[],
+	// The warehouse couldn't be reached, so the Dashboard has no stock to watch
+	stockFailed: false
 });
+
+// How often an open page gets the latest data
+export const REFRESH_MS = 5000;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -144,11 +177,14 @@ function routeRank(route: string) {
 }
 
 // Turns the rows of the control-tower-service into what the pages show, with the customers and products
-// from the webshop-service and the shipments of the dhl-service (null when that service couldn't be reached)
+// from the webshop-service, the shipments of the dhl-service, the production orders of the printz-service and the
+// stock of the warehouse (null when that service couldn't be reached)
 export function showData(
 	data: ControlTowerData,
 	webshop: WebshopData | null,
 	dhl: ApiDhlShipment[] | null,
+	printz: ApiPrintzOrder[] | null,
+	stock: ApiStockItem[] | null,
 	now = new Date()
 ) {
 	const customers = new Map(
@@ -227,6 +263,15 @@ export function showData(
 		}))
 		.sort((a, b) => routeRank(a.route) - routeRank(b.route) || a.orderId - b.orderId || a.id - b.id);
 
+	const productionOrders: ProductionOrderView[] = (printz ?? []).map((order) => ({
+		id: order.id,
+		orderId: order.gfuOrderId,
+		sku: order.sku,
+		items: orderById.get(order.gfuOrderId)?.items ?? [],
+		status: formatStatus(order.status.label),
+		expectedDelivery: orderById.get(order.gfuOrderId)?.estimatedDelivery ?? null
+	}));
+
 	Object.assign(controlTower, {
 		status: 'ready',
 		loadedAt: now,
@@ -235,15 +280,23 @@ export function showData(
 		tasks,
 		updates,
 		shipments,
-		shipmentsFailed: dhl === null
+		shipmentsFailed: dhl === null,
+		productionOrders,
+		productionOrdersFailed: printz === null,
+		stock: stock ?? [],
+		stockFailed: stock === null
 	});
 }
 
-// Loads everything from the control-tower-service, the webshop-service and the dhl-service at the same time.
-// When the control tower can't be reached the pages still open, empty, and say so;
+// How many tasks were resolved, so a refresh can tell that its list of tasks is out of date
+let resolvedTasks = 0;
+
+// Loads everything from the control-tower-service, the webshop-service, the dhl-service, the printz-service and
+// the warehouse at the same time. When the control tower can't be reached the pages still open, empty, and say so;
 // without the webshop they show the orders and tasks without customer details and products,
-// and without the dhl-service the DHL page shows no shipments and says so.
+// and without DHL, PRINTZ or the warehouse only the page or card with their data is empty and says so.
 export async function loadControlTower(fetchFn: typeof fetch = fetch) {
+	const resolvedBefore = resolvedTasks;
 	const webshopRequest = getWebshopData(fetchFn).catch((err) => {
 		console.error('Could not load the customers and products from the webshop:', err);
 		return null;
@@ -252,8 +305,20 @@ export async function loadControlTower(fetchFn: typeof fetch = fetch) {
 		console.error('Could not load the shipments from DHL:', err);
 		return null;
 	});
+	const printzRequest = getPrintzOrders(fetchFn).catch((err) => {
+		console.error('Could not load the production orders from PRINTZ:', err);
+		return null;
+	});
+	const stockRequest = getStock(fetchFn).catch((err) => {
+		console.error('Could not load the stock from the warehouse:', err);
+		return null;
+	});
 	try {
-		showData(await getControlTowerData(fetchFn), await webshopRequest, await dhlRequest);
+		const data = await getControlTowerData(fetchFn);
+		const [webshop, dhl, printz, stock] = await Promise.all([webshopRequest, dhlRequest, printzRequest, stockRequest]);
+		// A task was resolved while this was loading, so it may still be in this data: the next refresh has the right list
+		if (resolvedTasks !== resolvedBefore) return;
+		showData(data, webshop, dhl, printz, stock);
 	} catch (err) {
 		console.error('Could not load the Control Tower data:', err);
 		Object.assign(controlTower, {
@@ -264,9 +329,28 @@ export async function loadControlTower(fetchFn: typeof fetch = fetch) {
 			updates: [],
 			shipments: [],
 			shipmentsFailed: false,
+			productionOrders: [],
+			productionOrdersFailed: false,
+			stock: [],
+			// The stock comes through the control tower, so it is missing too
+			stockFailed: true,
 			error: 'The control tower backend could not be reached, so no orders or tasks are shown. Is the backend running?'
 		});
 	}
+}
+
+// Loads everything again every 5 seconds, so every page that is open shows the latest orders, tasks and shipments.
+// Returns the function that stops it.
+export function keepRefreshing(fetchFn: typeof fetch = fetch) {
+	let busy = false;
+	const timer = setInterval(async () => {
+		// The last one is still running, e.g. because a service is slow
+		if (busy) return;
+		busy = true;
+		await loadControlTower(fetchFn);
+		busy = false;
+	}, REFRESH_MS);
+	return () => clearInterval(timer);
 }
 
 // Deletes the task in the control-tower-service, then removes it from every page
@@ -275,10 +359,11 @@ export async function resolveTask(id: number, fetchFn: typeof fetch = fetch) {
 		await deleteTask(id, fetchFn);
 	} catch (err) {
 		console.error(`Could not resolve task ${id}:`, err);
-		controlTower.error = 'The task could not be resolved. Please try again.';
+		controlTower.taskError = 'The task could not be resolved. Please try again.';
 		return;
 	}
+	resolvedTasks++;
 	const index = controlTower.tasks.findIndex((task) => task.id === id);
 	if (index !== -1) controlTower.tasks.splice(index, 1);
-	controlTower.error = null;
+	controlTower.taskError = null;
 }

@@ -10,6 +10,8 @@ const REQUEST_TIMEOUT_MS = 5000;
 const RECEIVED_STATUS_LABEL = 'Received';
 // The last status of the chain: only then is the order passed on to DHL
 const READY_FOR_PICKUP_LABEL = 'Ready for pickup';
+// The webshop's last status: it has told the Control Tower about this one when it sends the order here
+const WEBSHOP_LAST_STATUS_LABEL = 'processed';
 // The first step after Received: an order that was waiting for stock starts here once the stock arrived
 const PICKING_STATUS_LABEL = 'Picking';
 const DHL_ROUTE = 'warehouse - PRINTZ';
@@ -114,6 +116,14 @@ export class OrderService {
         where: { id: { in: partsWithoutStock.map((part) => part.id) } },
         data: { inStock: false },
       });
+    }
+
+    // The Control Tower then shows that the warehouse has the order. Before the reorders, so it is also sent when one
+    // of those fails. The order is already saved, so a Control Tower that is down or doesn't know it is only logged
+    try {
+      await this.sendStatusChange(order.id, WEBSHOP_LAST_STATUS_LABEL, receivedStatus.label, receivedStatus.delay);
+    } catch (error) {
+      console.error(`Order ${order.id} was saved, but the Control Tower was not told that it is ${RECEIVED_STATUS_LABEL}:`, error);
     }
 
     // The order is saved first, so if the Control Tower cannot be reached the request fails but the order stays
@@ -261,6 +271,7 @@ export class OrderService {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ orderId, author: WAREHOUSE_ORGANIZATION, lastStatus, newStatus, delayDays }),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
     if (!res.ok) {
       throw new Error(`Control Tower rejected the status change of order ${orderId} (${res.status})`);

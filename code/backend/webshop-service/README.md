@@ -390,7 +390,7 @@ Reaching `processed` also creates the order's production order at PRINTZ, as `PO
 - One per webshop order, for every order (ready-made products too, as the warehouse ships every order to PRINTZ). The PRINTZ page lists all of the webshop order's products under it.
 - PRINTZ takes one SKU: the first personalised product's, or the first product's when nothing is personalised.
 - It is skipped when PRINTZ already has an order with that `gfuOrderId`. A PRINTZ that can't be reached or refuses it only gets it logged.
-- PRINTZ starts it at its first status, `Received`, while the products are still at the warehouse. When DHL later delivers them to PRINTZ and sets that status again, PRINTZ answers 409 and DHL logs it.
+- PRINTZ starts it at its first status, `Received`, while the products are still at the warehouse. When DHL later delivers them to PRINTZ it sets that status again, and PRINTZ then tells the Control Tower that it has the order.
 
 Customers then move orders on themselves:
 

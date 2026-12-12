@@ -101,6 +101,48 @@ describe('choosing a production status', () => {
   });
 });
 
+describe('DHL delivering the products of an order', () => {
+  it('accepts Received for a new order, which already has that status, and tells the Control Tower', async () => {
+    const order = await orderService.createOrder({ gfuOrderId: 7, sku: '02-L-W-00' });
+
+    const updated = await orderService.changeOrderStatus(order.id, RECEIVED);
+
+    expect(updated.status.label).toBe('Received');
+    // No delayDays: being delivered doesn't delay the order
+    expect(controlTowerCalls().map((c) => c.body)).toEqual([
+      { orderId: 7, author: 'PRINTZ', lastStatus: 'Received', newStatus: 'Received' },
+    ]);
+    expect((await orderService.getStatusChanges(order.id)).map((c) => [c.lastStatus, c.newStatus])).toEqual([
+      ['Received', 'Received'],
+    ]);
+  });
+
+  it('accepts it only once', async () => {
+    const order = await createOrder(7);
+    await orderService.changeOrderStatus(order.id, RECEIVED);
+
+    await expect(orderService.changeOrderStatus(order.id, RECEIVED)).rejects.toMatchObject({ status: 409 });
+    expect(controlTowerCalls()).toHaveLength(1);
+    expect(await prisma.printzStatusChange.count()).toBe(1);
+  });
+
+  it('rejects it for an order that was moved back to Received', async () => {
+    const order = await createOrder(7);
+    await orderService.changeOrderStatus(order.id, IN_PRODUCTION);
+    await orderService.changeOrderStatus(order.id, RECEIVED);
+
+    await expect(orderService.changeOrderStatus(order.id, RECEIVED)).rejects.toMatchObject({ status: 409 });
+    expect(await prisma.printzStatusChange.count()).toBe(2);
+  });
+
+  it('can go into production afterwards', async () => {
+    const order = await createOrder(7);
+    await orderService.changeOrderStatus(order.id, RECEIVED);
+
+    expect((await orderService.changeOrderStatus(order.id, IN_PRODUCTION)).status.label).toBe('In Production');
+  });
+});
+
 describe('the fragile tag from DHL', () => {
   it('starts as not fragile', async () => {
     const order = await orderService.createOrder({ gfuOrderId: 1, sku: '02-L-W-00' });

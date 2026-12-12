@@ -1,7 +1,7 @@
 // Sample data from the high-fidelity prototype (products/prototype), for what is not connected to a backend yet:
-// the stock, the inbound shipments, production orders, the stock alert and the organisation details.
-// The orders, tasks and status changes come from the control-tower-service, and the DHL shipments from the
-// dhl-service (src/lib/controlTower.svelte.ts).
+// the inbound shipments, the product names that go with them and the organisation details.
+// The orders, tasks and status changes come from the control-tower-service, the DHL shipments from the dhl-service,
+// the production orders from the printz-service and the stock from the warehouse (src/lib/controlTower.svelte.ts).
 
 export type PartnerId = 'hong-kong' | 'printz' | 'dhl';
 
@@ -70,6 +70,7 @@ export const partners: Record<PartnerId, Partner> = {
 	}
 };
 
+// Only for the product names of the inbound shipments: the real stock comes from the warehouse (src/lib/api.ts)
 export const stock: StockItem[] = [
 	{ sku: '02 L W', product: 'Mug · Large · White', available: 38, reserved: 200, reorderAt: 50 },
 	{ sku: '03 M W', product: 'T-shirt · Medium · White', available: 84, reserved: 120, reorderAt: 150 },
@@ -88,34 +89,10 @@ export const inbound = [
 	{ poId: 'PO-102', supplierRef: 'HKN-58210', sku: '03 M P', quantity: 150, status: 'Out of stock', expectedArrival: '2026-12-07', delayDays: 5, parcel: { heightMm: 500, widthMm: 400, depthMm: 400, weightGrams: 15000 } }
 ];
 
-export const productionOrders = [
-	{ id: 'PRZ-001850', orderId: 'ORD-1850', product: 'Personalised mugs', quantity: 48, dueDate: '2026-12-01', status: 'Scheduled' },
-	{ id: 'PRZ-001847', orderId: 'ORD-1847', product: 'Printed T-shirts', quantity: 120, dueDate: '2026-12-02', status: 'Printer fault' },
-	{ id: 'PRZ-001831', orderId: 'ORD-1831', product: 'Photo cushions', quantity: 80, dueDate: '2026-12-02', status: 'Awaiting stock' },
-	{ id: 'PRZ-001849', orderId: 'ORD-1849', product: 'Personalised mug', quantity: 1, dueDate: '2026-12-01', status: 'Scheduled' },
-	{ id: 'PRZ-001844', orderId: 'ORD-1844', product: 'Photo cushions', quantity: 24, dueDate: '2026-11-30', status: 'In production' },
-	{ id: 'PRZ-001841', orderId: 'ORD-1841', product: 'Personalised mugs', quantity: 36, dueDate: '2026-11-30', status: 'Ready' }
-];
-
 // 600, 400, 400 mm and 24000 g → "60 × 40 × 40 cm · 24 kg"
 export function formatParcel(parcel: Parcel) {
 	const cm = (mm: number) => mm / 10;
 	return `${cm(parcel.heightMm)} × ${cm(parcel.widthMm)} × ${cm(parcel.depthMm)} cm · ${parcel.weightGrams / 1000} kg`;
-}
-
-export const alerts = [
-	{
-		id: 'stock-02LW',
-		title: 'Stock running low',
-		message: 'Mugs (02 L W): 38 left, below the threshold of 50. Christmas rush: orders are up 40% this week.',
-		tone: 'danger'
-	}
-];
-
-export function stockStatus(item: StockItem) {
-	if (item.available === 0) return 'Out of stock';
-	if (item.available < item.reorderAt) return 'Low stock';
-	return 'OK';
 }
 
 // "2026-12-01" → "01 Dec 2026"
