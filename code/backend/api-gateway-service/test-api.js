@@ -18,6 +18,7 @@ const BASE = process.env.BASE_URL || `http://localhost:${process.env.PORT || 300
 const email = `gateway-${Date.now()}@example.com`;
 const password = 'supersecret1';
 let token;
+let staffToken;
 
 async function request(method, path, { body, token } = {}) {
   const res = await fetch(`${BASE}${path}`, {
@@ -51,6 +52,8 @@ const dhlOrder = {
   depthMillimeters: 100,
 };
 
+const changeStatus = (token) => request('POST', '/webshop/orders/999999/status', { token, body: { statusId: 3 } });
+
 const tests = [
   { name: 'Health check', expect: 200, fn: () => request('GET', '/health') },
   ...services.map(({ name, prefix }) => ({
@@ -76,6 +79,16 @@ const tests = [
   },
   { name: 'POST /auth/login with the same credentials', expect: 200, fn: () => request('POST', '/auth/login', { body: { email, password } }) },
   { name: 'GET /auth/me with token', expect: 200, fn: () => request('GET', '/auth/me', { token }) },
+  // Only the webshop's staff can change an order. Order 999999 doesn't exist, so a staff token gets a 404 and nothing changes.
+  { name: 'Changing an order without a token', expect: 401, fn: () => changeStatus() },
+  { name: 'Changing an order as a user who is not staff', expect: 403, fn: () => changeStatus(token) },
+  {
+    name: 'Log in as the seeded staff account', expect: 200,
+    fn: () => request('POST', '/auth/login', { body: { email: 'staff@example.com', password } }),
+    check: (res) => res.data?.user?.role === 'STAFF',
+    after: (res) => { staffToken = res.data?.token; },
+  },
+  { name: 'Changing an order as staff reaches the webshop-service', expect: 404, fn: () => changeStatus(staffToken) },
   { name: 'Unknown route', expect: 404, fn: () => request('GET', '/does-not-exist') },
 ];
 

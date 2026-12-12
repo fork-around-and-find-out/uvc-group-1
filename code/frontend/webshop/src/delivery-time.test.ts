@@ -8,7 +8,7 @@ vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 
 import { API_URL, STOCK_TIMEOUT_MS } from '#lib/api.ts';
 import { addToCart, cart, cartQuantityOf, changeQuantity, emptyCart } from '#lib/cart.svelte.ts';
-import { RESTOCK_DAYS, STANDARD_WORKING_DAYS, estimateDelivery, formatDeliveryDate } from '#lib/delivery.ts';
+import { RESTOCK_DAYS, STANDARD_WORKING_DAYS, estimateDelivery, formatDeliveryDate, orderDelivery, publicHolidays } from '#lib/delivery.ts';
 import { customizableProducts } from '#lib/customization.ts';
 import { MAX_QUANTITY } from '#lib/sampleData.ts';
 import { shortageOf } from '#lib/stock.ts';
@@ -43,13 +43,13 @@ describe('Estimating the delivery time', () => {
 	});
 
 	it('adds the Hong Kong restocking time when the stock does not cover the quantity', () => {
-		// 9 Dec + 15 days = Thursday 24 Dec, then 5 working days
-		expect(estimateDelivery(41, 40, WEDNESDAY)).toEqual({ date: new Date('2026-12-31'), includesRestock: true });
-		expect(estimateDelivery(1, 0, WEDNESDAY)).toEqual({ date: new Date('2026-12-31'), includesRestock: true });
+		// 9 Dec + 15 days = Thursday 24 Dec, then 5 working days, skipping Christmas and New Year's Day
+		expect(estimateDelivery(41, 40, WEDNESDAY)).toEqual({ date: new Date('2027-01-04'), includesRestock: true });
+		expect(estimateDelivery(1, 0, WEDNESDAY)).toEqual({ date: new Date('2027-01-04'), includesRestock: true });
 	});
 
 	it('adds the restocking time when the stock is unknown, so it never promises too early a date', () => {
-		expect(estimateDelivery(1, null, WEDNESDAY)).toEqual({ date: new Date('2026-12-31'), includesRestock: true });
+		expect(estimateDelivery(1, null, WEDNESDAY)).toEqual({ date: new Date('2027-01-04'), includesRestock: true });
 	});
 
 	it('only counts Monday to Friday as working days', () => {
@@ -60,8 +60,25 @@ describe('Estimating the delivery time', () => {
 	});
 
 	it('counts the restocking time in calendar days, as shipping goes on through the weekend', () => {
-		// Friday 11 Dec + 15 days = Saturday 26 Dec, then 5 working days: Friday 1 Jan
-		expect(dayOf(estimateDelivery(41, 40, new Date('2026-12-11T12:00:00+01:00')))).toBe('2027-01-01');
+		// Friday 11 Dec + 15 days = Saturday 26 Dec, then 5 working days: Monday 4 Jan, as New Year's Day is a holiday
+		expect(dayOf(estimateDelivery(41, 40, new Date('2026-12-11T12:00:00+01:00')))).toBe('2027-01-04');
+	});
+
+	it('skips the Dutch public holidays that fall on a weekday (US-040)', () => {
+		expect([...publicHolidays(2027)].sort()).toEqual([
+			'2027-01-01', // New Year's Day
+			'2027-03-29', // Easter Monday
+			'2027-04-27', // King's Day
+			'2027-05-05', // Liberation Day
+			'2027-05-06', // Ascension Day
+			'2027-05-17', // Whit Monday
+			'2027-12-25', // Christmas Day
+			'2027-12-26' // Boxing Day
+		]);
+		// King's Day moves to Saturday 26 April when 27 April is a Sunday
+		expect(publicHolidays(2025).has('2025-04-26')).toBe(true);
+		// Ordered on Monday 21 Dec 2026: Christmas (Friday) is skipped, so Tuesday 29 Dec instead of Monday 28 Dec
+		expect(dayOf(estimateDelivery(1, 40, new Date('2026-12-21T12:00:00+01:00')))).toBe('2026-12-29');
 	});
 
 	it('counts from the date in CET, also just after midnight and in summer time', () => {
@@ -96,6 +113,39 @@ describe('The quantity in the cart', () => {
 		expect(cartQuantityOf(mug.sku)).toBe(50);
 		expect(cartQuantityOf(teddyBear.sku)).toBe(1);
 		expect(cartQuantityOf('03-M-W-00')).toBe(0);
+	});
+});
+
+describe('The cart after a page reload', () => {
+	it('is kept in localStorage, leaving out anything that is not a valid item', async () => {
+		const saved = new Map<string, string>();
+		vi.stubGlobal('localStorage', {
+			getItem: (key: string) => saved.get(key) ?? null,
+			setItem: (key: string, value: string) => saved.set(key, value),
+			removeItem: (key: string) => saved.delete(key)
+		});
+		try {
+			// Importing the cart again is what a reload does
+			vi.resetModules();
+			const before = await import('#lib/cart.svelte.ts');
+			before.addToCart({ product: mug, quantity: 2, text: 'Best mum', textColour: 'Pink' });
+			before.changeQuantity(0, 3);
+			const items = JSON.parse(saved.get('gifts-4-u-cart')!);
+			saved.set('gifts-4-u-cart', JSON.stringify([...items, { product: null, quantity: 0 }]));
+
+			vi.resetModules();
+			const after = await import('#lib/cart.svelte.ts');
+			expect(after.cart).toEqual([{ product: mug, quantity: 3, text: 'Best mum', textColour: 'Pink' }]);
+
+			after.emptyCart();
+			expect(saved.has('gifts-4-u-cart')).toBe(false);
+			saved.set('gifts-4-u-cart', 'not json');
+			vi.resetModules();
+			expect((await import('#lib/cart.svelte.ts')).cart).toEqual([]);
+		} finally {
+			vi.unstubAllGlobals();
+			vi.resetModules();
+		}
 	});
 });
 
@@ -152,7 +202,7 @@ describe('The checkout page', () => {
 		// 2 of 40 mugs: in stock, 5 working days
 		expect(html).toContain('Estimated delivery: Wednesday, 16 December 2026');
 		// 6 teddy bears with 5 in stock: restocking first
-		expect(html).toContain('Estimated delivery: Thursday, 31 December 2026');
+		expect(html).toContain('Estimated delivery: Monday, 4 January 2027');
 		expect(html).toContain('We have 5 in stock, so this includes 15 days restocking from our supplier in Hong Kong');
 		expect(countOf('Estimated delivery:', html)).toBe(2);
 	});
@@ -160,7 +210,7 @@ describe('The checkout page', () => {
 	it('includes restocking when the stock is unknown, and says why', async () => {
 		addToCart({ product: mug, quantity: 1, text: '', textColour: 'Black' });
 		const html = renderCheckout(await openCheckout(fakeGateway({ '/warehouse/stock': unreachable })));
-		expect(html).toContain('Estimated delivery: Thursday, 31 December 2026');
+		expect(html).toContain('Estimated delivery: Monday, 4 January 2027');
 		expect(html).toContain('We couldn’t check our stock, so this includes 15 days restocking');
 	});
 
@@ -173,7 +223,7 @@ describe('The checkout page', () => {
 		changeQuantity(0, 41);
 		let html = renderCheckout(data);
 		expect(html).toMatch(/<input type="number" value="41"/);
-		expect(html).toContain('31 December 2026');
+		expect(html).toContain('4 January 2027');
 		expect(html).toContain('€738.00'); // 41 × €18.00
 
 		changeQuantity(0, 40);
@@ -196,8 +246,21 @@ describe('The checkout page', () => {
 		addToCart({ product: teddyBear, quantity: 1, text: '', textColour: 'Black' });
 		const stock: Record<string, number> = { '02-L-W-00': 40, '01-S-P-01': 5 };
 		const html = renderCheckout({ stockOf: (sku: string) => stock[sku] ?? 0 });
-		expect(countOf('31 December 2026', html)).toBe(2);
+		// The two mugs, and the whole order, which arrives with the mugs (US-006)
+		expect(countOf('4 January 2027', html)).toBe(3);
 		expect(countOf('16 December 2026', html)).toBe(1);
+		expect(html).toContain('Your order arrives: <strong>Monday, 4 January 2027</strong>');
+	});
+
+	it('shows when the whole order arrives: with its slowest product (US-006)', () => {
+		addToCart({ product: teddyBear, quantity: 1, text: '', textColour: 'Black' });
+		expect(renderCheckout({ stockOf: () => 5 })).toContain('Your order arrives: <strong>Wednesday, 16 December 2026</strong>');
+		// A personalised mug that has to be restocked makes the whole order later
+		addToCart({ product: mug, quantity: 2, text: 'Anna', textColour: 'Black' });
+		const html = renderCheckout({ stockOf: (sku: string) => (sku === mug.sku ? 0 : 5) });
+		expect(html).toContain('Your order arrives: <strong>Monday, 4 January 2027</strong>');
+		expect(html).toContain('Everything comes together');
+		expect(orderDelivery([])).toBeNull();
 	});
 });
 

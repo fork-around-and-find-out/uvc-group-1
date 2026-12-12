@@ -2,6 +2,7 @@ import bcrypt from 'bcryptjs';
 import { prisma } from '../lib/prisma.js';
 import { HttpError } from '../middleware/errorHandling.js';
 import type { CreateCustomerInput, LoginInput, PaginationQuery, UpdateCustomerInput } from '../validation/schemas.js';
+import { orderSyncService } from './OrderSyncService.js';
 
 // The password hash must never leave the server
 export const omitPassword = { passwordHash: true } as const;
@@ -25,16 +26,19 @@ export class CustomerService {
     return customer;
   }
 
-  // "My Orders" (FR20): newest first, each with its status, expected delivery date and products
+  // "My Orders" (FR20): newest first, each with its status, expected delivery date and products.
+  // In transit and delivered are brought up to date from DHL first, the expected delivery from the Control Tower,
+  // and each order gets its tracking from the Control Tower: the latest status, when, and the delays (US-008, US-042).
   async getOrders(id: number, { limit, offset }: PaginationQuery) {
     await this.getById(id);
-    return prisma.order.findMany({
+    const orders = await prisma.order.findMany({
       where: { customerId: id },
       include: { status: true, orderParts: { orderBy: { id: 'asc' }, include: { product: true } } },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: limit,
       skip: offset,
     });
+    return orderSyncService.withTracking(orders);
   }
 
   // FR22: a customer registers as a Consumer (B2C) or a Business (B2B); every order they place gets that type

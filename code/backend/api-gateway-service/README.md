@@ -106,7 +106,11 @@ See `src/routes/services.ts` / `src/routes/auth.ts` for the proxy definitions an
 
 `auth-service` issues and verifies JWTs (`POST /auth/register`, `POST /auth/login`, `GET /auth/me`) — the gateway just proxies `/auth` through to it without checking anything itself.
 
-There is currently no gateway-enforced auth on any route, so everything behind the gateway is public, including the webshop's customer data. When a route needs protection, the gateway should verify the token locally (holding the same `JWT_SECRET` as `auth-service`) rather than calling back to `auth-service` on every request — no network call, no hard runtime dependency on `auth-service` being up. Add an `authenticate` middleware for that in front of the proxies that need it.
+The gateway passes the `Authorization` header on, and the service that owns a route checks the token itself, locally (holding the same `JWT_SECRET` as `auth-service`) rather than calling back to `auth-service` on every request — no network call, no hard runtime dependency on `auth-service` being up. The webshop-service does this for the routes only its staff can use (`src/middleware/requireStaff.ts` there).
+
+Don't check it here by URL instead: the proxy tidies paths up after the gateway's own routes have looked at them (`/webshop//orders/1/status` and `/webshop/orders\1\status` both reach the webshop-service as `/orders/1/status`), so such a check can be walked around.
+
+Every other route is still public, including reading the webshop's orders and customers, which the Control Tower and PRINTZ frontends do without a token.
 
 ---
 

@@ -38,6 +38,11 @@ const tests = [
     fn: () => request('POST', '/auth/register', { body: { email, password } }),
     after: (res) => { token = res.data?.token; },
   },
+  {
+    name: "Registering can't choose a role: it is always USER", expect: 201,
+    fn: () => request('POST', '/auth/register', { body: { email: `role-${email}`, password, role: 'STAFF' } }),
+    check: (res) => res.data?.user?.role === 'USER',
+  },
   { name: 'Register duplicate email', expect: 409, fn: () => request('POST', '/auth/register', { body: { email, password } }) },
   { name: 'Register with short password', expect: 400, fn: () => request('POST', '/auth/register', { body: { email: `short-${email}`, password: 'short' } }) },
   { name: 'Login', expect: 200, fn: () => request('POST', '/auth/login', { body: { email, password } }) },
@@ -55,7 +60,7 @@ async function runTests() {
   for (const test of tests) {
     try {
       const result = await test.fn();
-      const ok = result.status === test.expect;
+      const ok = result.status === test.expect && (test.check?.(result) ?? true);
       if (!ok) failed++;
       console.log(`${ok ? 'OK  ' : 'FAIL'} ${test.name} (got ${result.status}, expected ${test.expect})`);
       if (!ok) console.log(`     ${JSON.stringify(result.data)}`);
