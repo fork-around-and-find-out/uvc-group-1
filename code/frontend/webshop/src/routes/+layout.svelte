@@ -33,7 +33,10 @@
 		{:else}
 			<a href="/login" class:active={path === '/login' || path === '/register'}>Log in</a>
 		{/if}
-		<a href="/staff" class:active={path.startsWith('/staff')}>Staff</a>
+		<!-- Only for the staff, who log in at /staff/login -->
+		{#if session.staff}
+			<a href="/staff" class:active={path.startsWith('/staff')}>Staff</a>
+		{/if}
 	</nav>
 </header>
 

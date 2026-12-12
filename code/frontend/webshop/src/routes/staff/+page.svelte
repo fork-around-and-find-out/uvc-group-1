@@ -1,8 +1,9 @@
 <script lang="ts">
-	import { invalidateAll } from '$app/navigation';
+	import { goto, invalidateAll } from '$app/navigation';
 	import Pill from '#lib/components/Pill.svelte';
-	import { changeOrderStatus, type Order } from '#lib/api.ts';
+	import { RefusedError, changeOrderStatus, type Order } from '#lib/api.ts';
 	import { formatDate, giftsText, paymentMethodText, statusText } from '#lib/orders.ts';
+	import { endStaffSession, session } from '#lib/session.svelte.ts';
 	import { changeMessage, statusChoices, whoMovesItOn } from '#lib/staffStatuses.ts';
 
 	let { data } = $props();
@@ -17,18 +18,25 @@
 	async function change(event: SubmitEvent, order: Order) {
 		event.preventDefault();
 		const statusId = chosen[order.id];
-		if (!statusId) return;
+		if (!statusId || !session.staff) return;
 		changing = order.id;
 		try {
-			const updated = await changeOrderStatus(order.id, statusId);
+			const updated = await changeOrderStatus(order.id, statusId, session.staff.token);
 			message = { orderId: order.id, ok: true, text: changeMessage(order, updated) };
 			delete chosen[order.id];
 			await invalidateAll();
 		} catch (err) {
 			message = { orderId: order.id, ok: false, text: err instanceof Error ? err.message : 'The status could not be changed' };
+			// The login expired while the page was open: loading again goes to the staff login
+			if (err instanceof RefusedError && err.status === 401) await invalidateAll();
 		} finally {
 			changing = null;
 		}
+	}
+
+	function logOut() {
+		endStaffSession();
+		goto('/staff/login');
 	}
 </script>
 
@@ -37,6 +45,12 @@
 	For the GIFTS-4-U staff: move orders on once their payment arrives. Every change is sent to the Control Tower. In transit and
 	Delivered come from DHL: each time this page opens, the webshop asks DHL.
 </p>
+{#if session.staff}
+	<p class="staff-user muted">
+		Logged in as {session.staff.email}
+		<button class="btn-outline" type="button" onclick={logOut}>Log out as staff</button>
+	</p>
+{/if}
 
 {#if message}
 	<p class="notice" class:ok={message.ok} role={message.ok ? 'status' : 'alert'}>{message.text}</p>

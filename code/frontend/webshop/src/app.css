@@ -107,11 +107,19 @@ h1 { margin: 0 0 8px; font-size: 28px; }
 .pill.ok { color: var(--ok); background: var(--ok-soft); }
 .pill.info { color: var(--accent); background: var(--accent-soft); }
 
-/* Order progress: Ordered → In production → Shipped → Delivered */
+/* A pill next to a few lines of text keeps its own height */
+.row .pill { align-self: center; }
+
+/* Order progress: Ordered → In production → Shipped → Delivered. Every step has a dot, blue once the order reached it.
+   The line to the next step stays grey until the order gets there, so the bar never runs ahead of the order. */
 .steps { display: grid; grid-template-columns: repeat(4, 1fr); }
-.step { border-top: 4px solid var(--border); padding-top: 12px; }
+.step { position: relative; border-top: 4px solid var(--border); padding-top: 12px; }
+.step::before { content: ''; position: absolute; top: -10px; left: 0; width: 16px; height: 16px; border-radius: 50%; background: var(--border); }
 .step.done { border-top-color: var(--accent); }
+.step.done::before { background: var(--accent); }
+.step.current { border-top-color: var(--border); }
 .step strong { display: block; }
+.step:not(.done) strong { color: var(--muted); font-weight: 500; }
 
 /* Yellow message when an order is late */
 .notice { border-left: 4px solid var(--warning); background: var(--warning-soft); border-radius: 8px; padding: 16px 24px; margin-bottom: 24px; }
@@ -135,6 +143,9 @@ h1 { margin: 0 0 8px; font-size: 28px; }
 .order-part { grid-template-columns: 1fr 1.6fr; margin-bottom: 16px; }
 .return-line .quantity { flex-direction: row; align-items: center; gap: 12px; }
 .return-line .quantity input { width: 90px; }
+/* Who is logged in on the staff page, and Log out */
+.staff-user { display: flex; align-items: center; gap: 16px; margin: 0 0 24px; }
+.staff-user .btn-outline { padding: 6px 16px; }
 /* The staff's status dropdown with its Change button */
 .status-form { display: flex; flex-direction: column; gap: 8px; width: 170px; }
 .status-form select { padding: 8px; }

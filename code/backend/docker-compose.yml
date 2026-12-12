@@ -69,7 +69,7 @@ services:
       PORT: 4001
       JWT_SECRET: ${JWT_SECRET:-dev-secret-change-in-production}
       JWT_EXPIRES_IN: 7d
-      # Creates/resets the demo users (student@ and admin@example.com, password supersecret1); other users are kept
+      # Creates/resets the demo users (student@, staff@ and admin@example.com, password supersecret1); other users are kept
       SEED_DATABASE: "true"
     volumes:
       - auth-data:/data
@@ -164,6 +164,8 @@ services:
     environment:
       DATABASE_URL: file:/data/database.sqlite
       PORT: 4008
+      # The staff's tokens are signed by the auth-service, so this is the same secret
+      JWT_SECRET: ${JWT_SECRET:-dev-secret-change-in-production}
       # Stock levels are read from the warehouse directly on the compose network, not through the gateway
       WAREHOUSE_SERVICE_URL: http://warehouse-service:4003
       PRINTZ_SERVICE_URL: http://printz-service:4005

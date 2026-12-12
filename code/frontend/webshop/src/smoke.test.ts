@@ -14,7 +14,9 @@ import {
 	changeOrderStatus,
 	confirmReceipt,
 	getOrder,
+	isStaffToken,
 	logIn,
+	logInAsStaff,
 	placeOrder,
 	register,
 	requestReturn,
@@ -23,9 +25,9 @@ import {
 import { addToCart, cart, cartAsOrderParts, cartTotalCents, emptyCart, removeFromCart } from '#lib/cart.svelte.ts';
 import { customizableProducts } from '#lib/customization.ts';
 import { MAX_QUANTITY, paymentMethods } from '#lib/sampleData.ts';
-import { endSession, nextPage, session, startSession } from '#lib/session.svelte.ts';
+import { endSession, endStaffSession, nextPage, session, startSession, startStaffSession } from '#lib/session.svelte.ts';
 import { changeMessage, statusChoices, whoMovesItOn } from '#lib/staffStatuses.ts';
-import { delayText, formatDateTime, latestUpdateText, serviceStatusText } from '#lib/orders.ts';
+import { delayText, formatDateTime, latestUpdateText, progressOf, serviceStatusText } from '#lib/orders.ts';
 import { bySku, catalog } from './catalog.fixture.ts';
 import Layout from './routes/+layout.svelte';
 import ErrorPage from './routes/+error.svelte';
@@ -48,6 +50,7 @@ import ReturnPage from './routes/orders/[id]/return/+page.svelte';
 import ReturnConfirmation from './routes/orders/[id]/return/confirmation/+page.svelte';
 import StaffPage from './routes/staff/+page.svelte';
 import { load as loadStaff } from './routes/staff/+page.ts';
+import StaffLoginPage from './routes/staff/login/+page.svelte';
 import { answerStatus, answerWith, fakeGateway, fakeStockTimeLimit, noAnswer, unreachable } from './gateway.fixture.ts';
 import { customer, orderAt, statusLabelled, statuses, tracking } from './orders.fixture.ts';
 
@@ -57,9 +60,12 @@ const mug = bySku('02-L-W-00');
 const bossMug = bySku('02-L-W-01');
 const mugs = customizableProducts(products).find((p) => p.id === 'mug')!;
 
+const staff = { email: 'staff@example.com', token: 'staff-token' };
+
 beforeEach(() => {
 	emptyCart();
 	endSession();
+	endStaffSession();
 });
 
 describe('Webshop pages', () => {
@@ -262,10 +268,23 @@ describe('Webshop pages', () => {
 		expect(html).toContain('"Best Boss" mug');
 		expect(html).toContain('€56.95');
 		expect(html).toContain('Paid by Bank transfer');
-		expect(html.match(/class="step done"/g)).toHaveLength(2); // Ordered, In production
+		// Ordered is done, and the order is now in production: Shipped isn't reached, nor is the line to it coloured
+		expect(html.match(/class="step done"/g)).toHaveLength(1);
+		expect(html.match(/class="step done current" aria-current="step"/g)).toHaveLength(1);
 		// Not shipped yet: nothing to confirm or return
 		expect(html).not.toContain('Confirm receipt');
 		expect(html).not.toContain('href="/orders/12/return"');
+	});
+
+	it('never shows the progress ahead of the order: the line stops at the step it is at', () => {
+		// D: done, with the line to the next step coloured; C: where the order is now, without it; -: not reached
+		const bar = (label: string) => progressOf(orderAt(label)).map(({ done, current }) => (current ? 'C' : done ? 'D' : '-')).join('');
+		expect(bar('placed')).toBe('C---');
+		expect(bar('payment delayed')).toBe('C---');
+		expect(bar('processed')).toBe('DC--');
+		expect(bar('in transit')).toBe('DDC-');
+		expect(bar('delivered')).toBe('DDDD');
+		expect(bar('return requested')).toBe('DDDD');
 	});
 
 	it('tells the customer when their payment is late, which delays the order', () => {
@@ -319,6 +338,17 @@ describe('Webshop pages', () => {
 		expect(html).toContain('Comes from DHL');
 		expect(html).toContain('Set by the customer');
 		expect(render(StaffPage, { props: { data: { orders: null, statuses: [] } } }).body).toContain('The orders could not be loaded');
+
+		startStaffSession(staff);
+		const loggedIn = render(StaffPage, { props: { data: { orders, statuses } } }).body;
+		expect(loggedIn).toContain('Logged in as staff@example.com');
+		expect(loggedIn).toContain('Log out as staff');
+	});
+
+	it('renders the staff login', () => {
+		const html = render(StaffLoginPage).body;
+		expect(html).toContain('Staff login');
+		expect(html).toContain('type="password"');
 	});
 
 	it('renders the error page', () => {
@@ -335,13 +365,17 @@ describe('Webshop pages', () => {
 		expect(html).toContain('Cart (3)');
 		expect(html).toContain('page content');
 		expect(html).toContain('href="/login"');
-		expect(html).toContain('href="/staff"');
+		expect(html).not.toContain('href="/staff"');
 
 		startSession(customer);
 		const loggedIn = render(Layout, { props: { children } }).body;
 		expect(loggedIn).toContain('Hi, Emma');
 		expect(loggedIn).toContain('Log out');
 		expect(loggedIn).not.toContain('href="/login"');
+		// A customer doesn't get the staff page in the menu, the staff do
+		expect(loggedIn).not.toContain('href="/staff"');
+		startStaffSession(staff);
+		expect(render(Layout, { props: { children } }).body).toContain('href="/staff"');
 	});
 });
 
@@ -551,6 +585,8 @@ const loadOrderWith = (id: string, fetch: typeof globalThis.fetch) =>
 	loadOrder({ params: { id }, fetch } as unknown as Parameters<typeof loadOrder>[0]);
 const loadMyOrdersWith = (fetch: typeof globalThis.fetch) => loadMyOrders({ fetch } as unknown as Parameters<typeof loadMyOrders>[0]);
 const loadStaffWith = (fetch: typeof globalThis.fetch) => loadStaff({ fetch } as unknown as Parameters<typeof loadStaff>[0]);
+// GET /auth/me as the auth-service answers it for an account with this role
+const authUser = (role: string) => () => Response.json({ user: { id: 1, email: 'someone@example.com', role } });
 // What a fake gateway was sent: the body of its only call
 const sentBody = (fetch: ReturnType<typeof fakeGateway>) => JSON.parse(String(fetch.mock.calls[0][1]?.body));
 
@@ -580,11 +616,53 @@ describe('Orders from the backend', () => {
 	});
 
 	it('gets every order, newest first, and every status for the staff page', async () => {
-		const fetch = fakeGateway({ '/webshop/orders': answerWith([orderAt('placed', 1), orderAt('placed', 2)]), '/webshop/order-statuses': answerWith(statuses) });
+		startStaffSession(staff);
+		const fetch = fakeGateway({ '/auth/me': authUser('STAFF'), '/webshop/orders': answerWith([orderAt('placed', 1), orderAt('placed', 2)]), '/webshop/order-statuses': answerWith(statuses) });
 		const data = await loadStaffWith(fetch);
 		expect(data.orders?.map((order) => order.id)).toEqual([2, 1]);
 		expect(data.statuses).toEqual(statuses);
-		expect(await loadStaffWith(fakeGateway({ '/webshop/orders': unreachable }))).toEqual({ orders: null, statuses: [] });
+		expect(await loadStaffWith(fakeGateway({ '/auth/me': authUser('STAFF'), '/webshop/orders': unreachable }))).toEqual({ orders: null, statuses: [] });
+		// An auth-service that can't be reached doesn't log the staff out
+		expect(await loadStaffWith(fakeGateway({ '/auth/me': answerStatus(502) }))).toEqual({ orders: null, statuses: [] });
+		expect(session.staff).toEqual(staff);
+	});
+
+	it('sends everyone who is not staff from the staff page to the staff login, without loading any order', async () => {
+		const toLogin = { status: 307, location: '/staff/login' };
+		const everything = { '/webshop/orders': answerWith([orderAt('placed')]), '/webshop/order-statuses': answerWith(statuses) };
+
+		// Nobody logged in, and a logged-in customer
+		const nobody = fakeGateway(everything);
+		await expect(loadStaffWith(nobody)).rejects.toMatchObject(toLogin);
+		startSession(customer);
+		await expect(loadStaffWith(nobody)).rejects.toMatchObject(toLogin);
+		expect(nobody).not.toHaveBeenCalled();
+		expect(session.customer).toEqual(customer);
+
+		// An expired or made-up token, a deleted account, and an account that isn't staff
+		for (const me of [answerStatus(401), answerStatus(404), authUser('USER')]) {
+			startStaffSession(staff);
+			const fetch = fakeGateway({ ...everything, '/auth/me': me });
+			await expect(loadStaffWith(fetch)).rejects.toMatchObject(toLogin);
+			expect(fetch).toHaveBeenCalledTimes(1);
+			expect(session.staff).toBeNull();
+		}
+	});
+
+	it('logs the staff in at the auth-service, and refuses an account that is not staff', async () => {
+		const fetch = fakeGateway({ '/auth/login': () => Response.json({ token: 'staff-token', user: { id: 2, email: staff.email, role: 'STAFF' } }) });
+		expect(await logInAsStaff(staff.email, 'supersecret1', fetch)).toEqual(staff);
+		expect(sentBody(fetch)).toEqual({ email: staff.email, password: 'supersecret1' });
+
+		const student = fakeGateway({ '/auth/login': () => Response.json({ token: 'user-token', user: { id: 1, email: 'student@example.com', role: 'USER' } }) });
+		await expect(logInAsStaff('student@example.com', 'supersecret1', student)).rejects.toThrow('This account is not a staff account');
+		// The auth-service's errors are a plain text
+		const refused = fakeGateway({ '/auth/login': () => Response.json({ error: 'Invalid credentials' }, { status: 401 }) });
+		await expect(logInAsStaff(staff.email, 'wrong', refused)).rejects.toThrow('Invalid credentials');
+
+		const me = fakeGateway({ '/auth/me': authUser('ADMIN') });
+		expect(await isStaffToken('admin-token', me)).toBe(true);
+		expect(me.mock.calls[0][1]?.headers).toEqual({ Authorization: 'Bearer admin-token' });
 	});
 
 	it('only offers the staff the moves the webshop-service accepts', () => {
@@ -644,14 +722,17 @@ describe('Orders from the backend', () => {
 
 	it('changes a status, confirms receipt and requests a return', async () => {
 		const status = fakeGateway({ '/webshop/orders/12/status': answerWith(orderAt('processed')) });
-		expect((await changeOrderStatus(12, statusLabelled('processed').id, status)).status.label).toBe('processed');
+		expect((await changeOrderStatus(12, statusLabelled('processed').id, staff.token, status)).status.label).toBe('processed');
 		expect(sentBody(status)).toEqual({ statusId: 3 });
+		expect(status.mock.calls[0][1]?.headers).toMatchObject({ Authorization: 'Bearer staff-token' });
 
 		const refused = fakeGateway({ '/webshop/orders/12/status': () => Response.json({ error: { message: 'Not allowed' } }, { status: 409 }) });
-		await expect(changeOrderStatus(12, 7, refused)).rejects.toThrow('Not allowed');
+		await expect(changeOrderStatus(12, 7, staff.token, refused)).rejects.toThrow('Not allowed');
 
 		const receipt = fakeGateway({ '/webshop/orders/12/confirm-receipt': answerWith(orderAt('received')) });
 		expect((await confirmReceipt(12, receipt)).status.label).toBe('received');
+		// What a customer does goes without the staff's token
+		expect(receipt.mock.calls[0][1]?.headers).not.toHaveProperty('Authorization');
 
 		const request = { reason: 'Damaged: the handle broke off', parts: [{ orderPartId: 30, quantity: 1 }] };
 		const returned = fakeGateway({ '/webshop/orders/12/return': answerWith(orderAt('return requested')) });

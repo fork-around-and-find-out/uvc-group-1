@@ -182,6 +182,7 @@ src/
 │   ├── apiResponse.ts     # sendData / sendError: the { meta, data } and { meta, error } envelopes
 │   └── prisma.ts          # Shared Prisma client (SQLite adapter)
 ├── middleware/
+│   ├── requireStaff.ts    # Checks the staff's token (signed by the auth-service) on the staff's routes
 │   └── errorHandling.ts   # HttpError, asyncHandler wrapper, 404 handler, central error handler
 ├── types/
 │   └── index.ts           # Shapes of the records the API returns (Customer, Order, ...)
@@ -238,6 +239,8 @@ Every response except `/health` is wrapped in an envelope with the same `meta` b
 
 ### Endpoints
 
+The routes marked **Staff** need the token of a staff account: log in at the auth-service (`POST /auth/login`, e.g. the seeded `staff@example.com`) and send `Authorization: Bearer <token>`. Without a valid token they answer 401, with one that isn't `STAFF` or `ADMIN` 403. Everything else is open.
+
 List endpoints marked *paged* accept `?limit=` and `?offset=`. Dates are sent as ISO strings in UTC; frontends show them in CET (NFR7). The `FR`/`NFR` numbers refer to [UVC-Requirements.md](../../../products/UVC-Requirements.md).
 
 | Method | Path | Description |
@@ -251,14 +254,14 @@ List endpoints marked *paged* accept `?limit=` and `?offset=`. Dates are sent as
 | PATCH | `/customers/:id` | Update a customer; a new `password` is hashed again |
 | GET | `/products` | The catalog with stock and delivery time per product (FR23, FR24, FR57); `?type=customizable` or `?type=pre-made`, *paged* |
 | GET | `/products/:sku` | One product; `?quantity=` (default 1) gives the delivery time for that many |
-| POST | `/products` | Add a product; the title is at most 50 characters (NFR9) and the summary at most 100 (NFR10) |
-| PATCH | `/products/:sku` | Change a product's title, summary, price, image or `customizable`; the SKU stays |
+| POST | `/products` | **Staff.** Add a product; the title is at most 50 characters (NFR9) and the summary at most 100 (NFR10) |
+| PATCH | `/products/:sku` | **Staff.** Change a product's title, summary, price, image or `customizable`; the SKU stays |
 | GET | `/orders` | All orders with customer, status and parts (SKU, quantity, product), *paged*; the Control Tower shows these. In transit and delivered are read from DHL first |
 | GET | `/orders/:id` | One order with its customer, status, and parts with product, text, image and reports (FR20), plus its `productionOrders` at PRINTZ with SKU and current status (US-012; `null` when PRINTZ can't be reached) and its `tracking` from the Control Tower (US-042). In transit and delivered are read from DHL first |
-| POST | `/orders` | Place an order; without `estimatedDelivery` it gets the standard delivery time; the new order and its status are also sent to the Control Tower |
+| POST | `/orders` | **Staff.** Place an order; without `estimatedDelivery` it gets the standard delivery time; the new order and its status are also sent to the Control Tower |
 | POST | `/orders/place` | Place an order with all its parts at once (FR27): customized parts need `customization` (color, size, text) and can have an `imagePath` (FR19). The order starts as `placed` and gets its price and estimated delivery from the products. It is sent to the Control Tower (`POST /orders` with the same id, as `CREATED`, then the status change to `placed`). Paid by `credit-card` or `wero` it moves on to `processed` straight away, which hands it to the warehouse and PRINTZ; paid by `bank-transfer` it waits at `placed` (see [Order flow](#business-rules)) |
-| POST | `/orders/:id/status` | Move an order to another status, `{ "statusId": 8 }`: the webshop's staff. Only moves along the order flow are allowed, and never to `in transit` or `delivered`, which come from DHL (409 otherwise); each is sent to the Control Tower, and reaching `processed` hands the order to the warehouse and PRINTZ |
-| PATCH | `/orders/:id` | Update an order; moving `estimatedDelivery` later needs a `delayReason` and emails the customer (FR21); a new `statusId` follows the same rules as `POST /orders/:id/status` |
+| POST | `/orders/:id/status` | **Staff.** Move an order to another status, `{ "statusId": 8 }`: the webshop's staff. Only moves along the order flow are allowed, and never to `in transit` or `delivered`, which come from DHL (409 otherwise); each is sent to the Control Tower, and reaching `processed` hands the order to the warehouse and PRINTZ |
+| PATCH | `/orders/:id` | **Staff.** Update an order; moving `estimatedDelivery` later needs a `delayReason` and emails the customer (FR21); a new `statusId` follows the same rules as `POST /orders/:id/status` |
 | POST | `/orders/:id/confirm-receipt` | Confirm a shipped order arrived correctly (FR25) |
 | POST | `/orders/:id/return` | Return a delivered order, in full or `parts` of it (FR28) |
 | GET | `/order-parts/:id` | One order part with its text, image and reports |
@@ -272,12 +275,12 @@ List endpoints marked *paged* accept `?limit=` and `?offset=`. Dates are sent as
 | PATCH | `/images/:id` | Change an image path |
 | GET | `/order-statuses` | All order statuses, in the order an order goes through them, each with its `delay` in days |
 | GET | `/order-statuses/:id` | One order status |
-| POST | `/order-statuses` | Add an order status (labels are unique; `delay` defaults to 0) |
-| PATCH | `/order-statuses/:id` | Change an order status you added; the eight order flow statuses can't be changed (409) |
+| POST | `/order-statuses` | **Staff.** Add an order status (labels are unique; `delay` defaults to 0) |
+| PATCH | `/order-statuses/:id` | **Staff.** Change an order status you added; the eight order flow statuses can't be changed (409) |
 | GET | `/order-defects` | All defects a part can be reported for |
 | GET | `/order-defects/:id` | One defect |
-| POST | `/order-defects` | Add a defect (labels are unique) |
-| PATCH | `/order-defects/:id` | Change a defect you added; the four order flow defects can't be changed (409) |
+| POST | `/order-defects` | **Staff.** Add a defect (labels are unique) |
+| PATCH | `/order-defects/:id` | **Staff.** Change a defect you added; the four order flow defects can't be changed (409) |
 | GET | `/order-reports` | All reports, B2B first, each with `priority`, *paged* |
 | GET | `/order-reports/:orderPartId/:orderDefectId` | One report |
 | POST | `/order-reports` | Report a part as damaged, not received or the wrong quantity (FR26) |
@@ -405,7 +408,7 @@ All eight statuses come from the seed (see [Sample Data](#sample-data)). The ord
 | US-007 customer type on every order | `customerType` on `/orders` | |
 | US-008, US-042 latest status, delays and expected delivery from the Control Tower | `tracking` and `estimatedDelivery` on `/orders/:id`, `/customers/:id/orders` | Hong Kong's purchase orders are matched to orders by SKU, quantity and time, as they have no order id |
 | FR21 delay email | `PATCH /orders/:id` | Emails go to the log until a mail transport is added |
-| FR22 register as Consumer or Business | `POST /customers` | Login returns the customer, not a token: sessions belong to the auth-service and gateway |
+| FR22 register as Consumer or Business | `POST /customers` | Login returns the customer, not a token: only the staff have one, from the auth-service |
 | FR23 delivery time per product | `/products` | Supplier delay is a setting; busy periods are fixed in code |
 | FR24 stock per product | `/products` | Read from the warehouse-service's `GET /stock/:sku`. Its sample data has no SKUs in common with this service's yet, so seeded products show stock as `unknown` |
 | FR25 confirm receipt | `POST /orders/:id/confirm-receipt` | |
@@ -416,7 +419,7 @@ All eight statuses come from the seed (see [Sample Data](#sample-data)). The ord
 | NFR9, NFR10 title and summary length | `POST` and `PATCH /products` | |
 | NFR11 image at most 2 MB | | Images are stored as paths; enforcing it needs an upload endpoint |
 
-Only the customer who placed an order should confirm or report on it (use case B1); that needs authentication, which this service doesn't have yet.
+Only the customer who placed an order should confirm or report on it (use case B1); that needs customers to log in with a token, which only the staff do so far.
 
 ### Validation rules
 
@@ -465,8 +468,8 @@ All errors return the same `meta` block with an `error` object instead of `data`
 | Status | Code | Meaning |
 | --- | --- | --- |
 | 400 | `VALIDATION_ERROR` | Request failed Zod validation, or the body is not valid JSON |
-| 401 | `UNAUTHORIZED` | Not logged in |
-| 403 | `FORBIDDEN` | Logged in, but not allowed |
+| 401 | `UNAUTHORIZED` | Wrong email or password, or no valid staff token on a staff route |
+| 403 | `FORBIDDEN` | Logged in, but not as staff |
 | 404 | `NOT_FOUND` | Resource or path does not exist |
 | 409 | `CONFLICT` | Clashes with existing data (e.g. an email that is already registered) |
 | 413 | `PAYLOAD_TOO_LARGE` | Request body too large |
@@ -604,7 +607,7 @@ Then add a test for the new endpoint to `test-api.js`. Tests run in order; a tes
 
 `npm run test:api` needs no running server: it starts its own webshop-service on a throwaway SQLite database (migrated and seeded), with fake Control Tower, warehouse, PRINTZ and DHL services in the same process, and removes it all afterwards. So it never leaves customers, orders, production orders or taken stock behind in a running stack, such as the one for a demo. Tests marked `fakes: true` set what the fakes answer (e.g. DHL's shipment) or check what they were sent.
 
-`BASE_URL=http://localhost:4008 npm run test:api` tests a server that is already running instead, and skips the `fakes: true` tests. That server keeps everything the test creates, and hands the test's paid orders to its warehouse and PRINTZ.
+`BASE_URL=http://localhost:4008 npm run test:api` tests a server that is already running instead, and skips the `fakes: true` tests. The test signs the staff's tokens itself, so set `JWT_SECRET` too when that server doesn't use the one from `.env.example`. That server keeps everything the test creates, and hands the test's paid orders to its warehouse and PRINTZ.
 
 ---
 
@@ -638,7 +641,12 @@ DATABASE_URL="file:./data/database.sqlite"
 # Server
 PORT=4008
 NODE_ENV=development
+
+# Checks the staff's tokens: the same secret as the auth-service, which signs them
+JWT_SECRET=dev-secret-change-in-production
 ```
+
+`JWT_SECRET` has to be the auth-service's. Without it the service runs, but the staff's routes answer 503; add it to a `.env` from before the staff login.
 
 In Docker, `SEED_DATABASE=true` additionally seeds the database on start (see [Docker](#docker)).
 
@@ -665,6 +673,7 @@ These are optional and not in `.env.example`:
 - **better-sqlite3** — SQLite native driver
 - **zod** — runtime validation
 - **bcryptjs** — password hashing (pure JavaScript bcrypt, the same as the auth-service)
+- **jsonwebtoken** — checks the staff's tokens, the same as the auth-service signs them with
 - **cors** — CORS middleware
 - **dotenv** — environment variable loading
 - **jest** — test runner for `npm test`
@@ -675,7 +684,7 @@ These are optional and not in `.env.example`:
 - **typescript** — TypeScript compiler
 - **tsx** — TypeScript/ESM runner with watch mode, used for `npm run dev` and the seed script
 - **eslint**, **@eslint/js**, **typescript-eslint**, **globals** — linting
-- **@types/\*** — type definitions for Node, Express, cors, better-sqlite3 and bcryptjs
+- **@types/\*** — type definitions for Node, Express, cors, better-sqlite3, bcryptjs and jsonwebtoken
 
 This service uses native ESM (`"type": "module"` + `moduleResolution: NodeNext`), like every service in the backend.
 
@@ -714,7 +723,8 @@ Upgrading a database from before the `products` table: the `add_products` migrat
 - Only a bcrypt hash of each customer's password is stored (cost 12, the same as the seed data)
 - `passwordHash` never leaves the server: every query that returns a customer omits it (the `Customer` type in `src/types/index.ts` leaves it out too)
 - A failed login takes as long whether or not the email exists, and says only "Invalid email or password"
-- There is no authentication yet: any client can read and change every customer and order
+- Only the staff can change an order's status or details, or the catalog: those routes check the auth-service's token (`src/middleware/requireStaff.ts`)
+- Customers have no token yet: any client can read every customer and order, change a customer, and confirm, report on or return any order
 - Input is validated with Zod before it reaches the database
 - Unexpected errors are logged, not sent to the client
 - Prisma uses parameterized queries (SQL injection safe)

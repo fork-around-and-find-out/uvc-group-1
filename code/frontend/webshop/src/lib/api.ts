@@ -13,22 +13,39 @@ async function readData<T>(response: Response): Promise<T> {
 	return body.data;
 }
 
-// Like readData, but a refusal throws the service's own message (e.g. "Invalid email or password"),
-// which the pages show as it is; every service answers { meta, error: { message } } when it refuses
-async function readDataOrMessage<T>(response: Response): Promise<T> {
-	if (!response.ok) {
-		const body: { error?: { message?: string } | string } | null = await response.json().catch(() => null);
-		const message = typeof body?.error === 'string' ? body.error : body?.error?.message;
-		throw new Error(message ?? `The API gateway answered ${response.status}`);
+// A service refused a request: its own message (e.g. "Invalid email or password"), which the pages show as it is,
+// and the HTTP status
+export class RefusedError extends Error {
+	status: number;
+	constructor(message: string, status: number) {
+		super(message);
+		this.name = 'RefusedError';
+		this.status = status;
 	}
+}
+
+// Throws a RefusedError unless the service did what it was asked. Every service answers { meta, error: { message } }
+// when it refuses; the auth-service and the gateway { error: message }.
+async function checkRefused(response: Response): Promise<void> {
+	if (response.ok) return;
+	const body: { error?: { message?: string } | string } | null = await response.json().catch(() => null);
+	const message = typeof body?.error === 'string' ? body.error : body?.error?.message;
+	throw new RefusedError(message ?? `The API gateway answered ${response.status}`, response.status);
+}
+
+// Like readData, but a refusal throws the service's own message
+async function readDataOrMessage<T>(response: Response): Promise<T> {
+	await checkRefused(response);
 	return readData(response);
 }
 
-// Sends a JSON body to the webshop-service
-const sendToWebshop = (fetchFn: typeof fetch, path: string, body?: unknown) =>
+const bearer = (token: string) => ({ Authorization: `Bearer ${token}` });
+
+// Sends a JSON body to the webshop-service, with the staff's token for what only they can do
+const sendToWebshop = (fetchFn: typeof fetch, path: string, body?: unknown, staffToken?: string) =>
 	fetchFn(`${API_URL}/webshop${path}`, {
 		method: 'POST',
-		headers: { 'Content-Type': 'application/json' },
+		headers: { 'Content-Type': 'application/json', ...(staffToken ? bearer(staffToken) : {}) },
 		body: JSON.stringify(body ?? {})
 	});
 
@@ -111,6 +128,39 @@ export async function register(
 	fetchFn: typeof fetch = fetch
 ): Promise<Customer> {
 	return readDataOrMessage(await sendToWebshop(fetchFn, '/customers', customer));
+}
+
+// The webshop's staff log in at the auth-service, which has its own accounts, apart from the webshop's customers.
+// The token proves it to the webshop-service.
+export interface StaffLogin {
+	email: string;
+	token: string;
+}
+
+// The same roles as the webshop-service's requireStaff. Registering at the auth-service always gives USER.
+const isStaff = (user: { role: string }) => ['STAFF', 'ADMIN'].includes(user.role);
+
+// Throws "Invalid credentials" when the auth-service doesn't know the combination, and refuses an account that isn't staff
+export async function logInAsStaff(email: string, password: string, fetchFn: typeof fetch = fetch): Promise<StaffLogin> {
+	const response = await fetchFn(`${API_URL}/auth/login`, {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({ email, password })
+	});
+	await checkRefused(response);
+	const { token, user }: { token: string; user: { email: string; role: string } } = await response.json();
+	if (!isStaff(user)) throw new RefusedError('This account is not a staff account', 403);
+	return { email: user.email, token };
+}
+
+// Asks the auth-service whether a token is still a staff login: not expired, and its account still exists as staff
+export async function isStaffToken(token: string, fetchFn: typeof fetch = fetch): Promise<boolean> {
+	const response = await fetchFn(`${API_URL}/auth/me`, { headers: bearer(token) });
+	// 401: not a valid token (any more); 404: the account is gone
+	if (response.status === 401 || response.status === 404) return false;
+	await checkRefused(response);
+	const { user }: { user: { role: string } } = await response.json();
+	return isStaff(user);
 }
 
 // One of the webshop's order statuses. delay: the days it adds to the expected delivery.
@@ -210,9 +260,15 @@ export async function getOrder(id: string, fetchFn: typeof fetch = fetch): Promi
 }
 
 // Moves an order on to another status (the webshop's staff). The webshop-service tells the Control Tower, and
-// reaching 'processed' hands the order to the warehouse. Throws its message when the move isn't allowed.
-export async function changeOrderStatus(orderId: number, statusId: number, fetchFn: typeof fetch = fetch): Promise<Order> {
-	return readDataOrMessage(await sendToWebshop(fetchFn, `/orders/${orderId}/status`, { statusId }));
+// reaching 'processed' hands the order to the warehouse. Throws its message when the move isn't allowed, or when the
+// token isn't a staff login (any more).
+export async function changeOrderStatus(
+	orderId: number,
+	statusId: number,
+	staffToken: string,
+	fetchFn: typeof fetch = fetch
+): Promise<Order> {
+	return readDataOrMessage(await sendToWebshop(fetchFn, `/orders/${orderId}/status`, { statusId }, staffToken));
 }
 
 // The customer confirms the order arrived complete and undamaged

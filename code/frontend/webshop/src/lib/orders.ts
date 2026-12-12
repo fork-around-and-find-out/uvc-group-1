@@ -59,7 +59,8 @@ export function giftsText(order: Order) {
 	return others.length ? `${name} and ${others.length} more` : name;
 }
 
-// The progress bar on the order page: each step is done once the order reached it.
+// The progress bar on the order page: each step is done once the order reached it. The last one it reached is the
+// current step, so the line to the step after it isn't coloured yet; a delivered order has no step left to go to.
 // An order with an issue or a return was received, so every step is done.
 const STEPS = [
 	{ label: 'Ordered', reachedAt: [STATUS.placed, STATUS.paymentDelayed] },
@@ -70,5 +71,9 @@ const STEPS = [
 
 export function progressOf(order: Order) {
 	const reached = STEPS.findIndex((step) => hasStatus(order, ...step.reachedAt));
-	return STEPS.map((step, index) => ({ label: step.label, done: index <= reached }));
+	return STEPS.map((step, index) => ({
+		label: step.label,
+		done: index <= reached,
+		current: index === reached && index < STEPS.length - 1
+	}));
 }

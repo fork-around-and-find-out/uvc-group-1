@@ -12,7 +12,8 @@
  * BASE_URL=http://localhost:4008 npm run test:api tests a server that is already running instead. That server keeps
  * every customer, product and order the test creates, and hands the paid orders to its warehouse and PRINTZ;
  * the tests that need the fake services are skipped. Every run registers its own customers and places its own
- * orders, so it can run again without reseeding.
+ * orders, so it can run again without reseeding. The test signs the staff's tokens itself, so set JWT_SECRET to that
+ * server's secret when it isn't the one from .env.example.
  */
 
 import { spawn, spawnSync } from 'node:child_process';
@@ -20,16 +21,25 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import jwt from 'jsonwebtoken';
 
 const RUNNING_SERVER = process.env.BASE_URL;
 let BASE = RUNNING_SERVER;
 
-async function request(method, path, { body } = {}) {
+// The staff's tokens come from the auth-service; here the test signs them, with the secret the webshop-service checks
+const JWT_SECRET = process.env.JWT_SECRET || 'dev-secret-change-in-production';
+const tokenFor = (role, { secret = JWT_SECRET, expiresIn = '1h' } = {}) =>
+  jwt.sign({ sub: 1, email: `${role.toLowerCase()}@example.com`, role }, secret, { expiresIn });
+
+async function request(method, path, { body, token } = {}) {
   // A string body is sent as-is, so a test can send malformed JSON
   const payload = typeof body === 'string' ? body : body && JSON.stringify(body);
   const res = await fetch(`${BASE}${path}`, {
     method,
-    headers: payload ? { 'Content-Type': 'application/json' } : {},
+    headers: {
+      ...(payload ? { 'Content-Type': 'application/json' } : {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
     body: payload,
   });
   const text = await res.text();
@@ -42,6 +52,9 @@ async function request(method, path, { body } = {}) {
   }
   return { status: res.status, data };
 }
+
+// The routes only the staff can use; everything a customer does goes without a token, through request()
+const asStaff = (method, path, options) => request(method, path, { ...options, token: tokenFor('STAFF') });
 
 // Every data and error response carries the same meta block (src/lib/apiResponse.ts)
 const hasMeta = (res) => typeof res.data?.meta?.messageID === 'string' && res.data.meta.apiVersionNo === 1;
@@ -107,6 +120,21 @@ const newFakes = () => ({
   // DHL's shipments, set by the tests: { id, gfuOrderId, route, orderStatus: { label } }
   dhl: [],
 });
+
+// Every route only the staff can use (src/middleware/requireStaff.ts). Order 1 and the ids are the seed's: were one of
+// these to get through, it would be refused for its empty body or change nothing.
+const STAFF_ROUTES = [
+  ['POST', '/orders'],
+  ['PATCH', '/orders/1'],
+  ['POST', '/orders/1/status'],
+  ['POST', '/products'],
+  ['PATCH', `/products/${CUSTOM_SKU}`],
+  ['POST', '/order-statuses'],
+  ['PATCH', `/order-statuses/${SEED.status.processed}`],
+  ['POST', '/order-defects'],
+  ['PATCH', `/order-defects/${SEED.defect.damaged}`],
+];
+const changeOrderWith = (token) => request('POST', '/orders/999999/status', { token, body: { statusId: SEED.status.processed } });
 
 // Tests run in order. fn and check get ctx, where save stores what later tests need (ids of created records).
 const tests = [
@@ -193,6 +221,29 @@ const tests = [
     },
   },
 
+  // Only the staff can change orders and the catalog
+  ...STAFF_ROUTES.flatMap(([method, path]) => [
+    { name: `${method} ${path} without a token`, expect: 401, fn: () => request(method, path, { body: {} }), check: isError('UNAUTHORIZED') },
+    { name: `${method} ${path} as a user who is not staff`, expect: 403, fn: () => request(method, path, { body: {}, token: tokenFor('USER') }), check: isError('FORBIDDEN') },
+  ]),
+  {
+    name: 'A staff token signed with another secret', expect: 401,
+    fn: () => changeOrderWith(tokenFor('STAFF', { secret: 'not-the-secret' })),
+    check: isError('UNAUTHORIZED'),
+  },
+  {
+    name: 'An unsigned staff token', expect: 401,
+    fn: () => changeOrderWith(jwt.sign({ sub: 1, role: 'STAFF' }, null, { algorithm: 'none' })),
+    check: isError('UNAUTHORIZED'),
+  },
+  {
+    name: 'An expired staff token', expect: 401,
+    fn: () => changeOrderWith(tokenFor('STAFF', { expiresIn: -60 })),
+    check: isError('UNAUTHORIZED'),
+  },
+  { name: 'A staff token gets through (there is no such order)', expect: 404, fn: () => changeOrderWith(tokenFor('STAFF')), check: isError('NOT_FOUND') },
+  { name: 'So does an admin token', expect: 404, fn: () => changeOrderWith(tokenFor('ADMIN')), check: isError('NOT_FOUND') },
+
   // Order statuses and defects
   {
     name: 'List order statuses in the order an order goes through them', expect: 200,
@@ -212,27 +263,27 @@ const tests = [
   },
   {
     name: 'Create an order status without a label', expect: 400,
-    fn: () => request('POST', '/order-statuses', { body: { label: ' ', description: 'Test' } }),
+    fn: () => asStaff('POST', '/order-statuses', { body: { label: ' ', description: 'Test' } }),
     check: isError('VALIDATION_ERROR'),
   },
   {
     name: 'Create an order status that already exists', expect: 409,
-    fn: () => request('POST', '/order-statuses', { body: { label: 'Processed', description: 'Test' } }),
+    fn: () => asStaff('POST', '/order-statuses', { body: { label: 'Processed', description: 'Test' } }),
     check: isError('CONFLICT'),
   },
   {
     name: 'Rename one of the eight order flow statuses', expect: 409,
-    fn: () => request('PATCH', `/order-statuses/${SEED.status.delivered}`, { body: { label: 'Delivered to customer' } }),
+    fn: () => asStaff('PATCH', `/order-statuses/${SEED.status.delivered}`, { body: { label: 'Delivered to customer' } }),
     check: isError('CONFLICT'),
   },
   {
     name: 'Change the description of an order flow status', expect: 409,
-    fn: () => request('PATCH', `/order-statuses/${SEED.status.processed}`, { body: { description: 'Test' } }),
+    fn: () => asStaff('PATCH', `/order-statuses/${SEED.status.processed}`, { body: { description: 'Test' } }),
     check: isError('CONFLICT'),
   },
   {
     name: 'Create an order status with a negative delay', expect: 400,
-    fn: () => request('POST', '/order-statuses', { body: { label: `test-${RUN}`, description: 'Test', delay: -1 } }),
+    fn: () => asStaff('POST', '/order-statuses', { body: { label: `test-${RUN}`, description: 'Test', delay: -1 } }),
     check: isError('VALIDATION_ERROR'),
   },
   {
@@ -247,17 +298,17 @@ const tests = [
   },
   {
     name: 'Create an order defect that already exists', expect: 409,
-    fn: () => request('POST', '/order-defects', { body: { label: 'damaged' } }),
+    fn: () => asStaff('POST', '/order-defects', { body: { label: 'damaged' } }),
     check: isError('CONFLICT'),
   },
   {
     name: 'Rename one of the four order flow defects', expect: 409,
-    fn: () => request('PATCH', `/order-defects/${SEED.defect.damaged}`, { body: { label: 'Broken' } }),
+    fn: () => asStaff('PATCH', `/order-defects/${SEED.defect.damaged}`, { body: { label: 'Broken' } }),
     check: isError('CONFLICT'),
   },
   {
     name: 'Rename the Return defect', expect: 409,
-    fn: () => request('PATCH', `/order-defects/${SEED.defect.return}`, { body: { label: 'Returned' } }),
+    fn: () => asStaff('PATCH', `/order-defects/${SEED.defect.return}`, { body: { label: 'Returned' } }),
     check: isError('CONFLICT'),
   },
 
@@ -297,32 +348,32 @@ const tests = [
   },
   {
     name: 'Add a product', expect: 201,
-    fn: () => request('POST', '/products', { body: testProduct }),
+    fn: () => asStaff('POST', '/products', { body: testProduct }),
     check: (res) => dataOf(res)?.sku === testProduct.sku && dataOf(res).customizable === false && typeof dataOf(res).delivery === 'object',
   },
   {
     name: 'Add a product whose SKU exists', expect: 409,
-    fn: () => request('POST', '/products', { body: { ...testProduct, sku: CUSTOM_SKU } }),
+    fn: () => asStaff('POST', '/products', { body: { ...testProduct, sku: CUSTOM_SKU } }),
     check: isError('CONFLICT'),
   },
   {
     name: 'Add a product with a title over 50 characters (NFR9)', expect: 400,
-    fn: () => request('POST', '/products', { body: { ...testProduct, title: 'x'.repeat(51) } }),
+    fn: () => asStaff('POST', '/products', { body: { ...testProduct, title: 'x'.repeat(51) } }),
     check: isError('VALIDATION_ERROR'),
   },
   {
     name: 'Add a product with a summary over 100 characters (NFR10)', expect: 400,
-    fn: () => request('POST', '/products', { body: { ...testProduct, summary: 'x'.repeat(101) } }),
+    fn: () => asStaff('POST', '/products', { body: { ...testProduct, summary: 'x'.repeat(101) } }),
     check: isError('VALIDATION_ERROR'),
   },
   {
     name: 'Update a product', expect: 200,
-    fn: () => request('PATCH', `/products/${testProduct.sku}`, { body: { priceCents: 150 } }),
+    fn: () => asStaff('PATCH', `/products/${testProduct.sku}`, { body: { priceCents: 150 } }),
     check: (res) => dataOf(res)?.priceCents === 150,
   },
   {
     name: 'Update an unknown product', expect: 404,
-    fn: () => request('PATCH', '/products/99-X-X-00', { body: { priceCents: 150 } }),
+    fn: () => asStaff('PATCH', '/products/99-X-X-00', { body: { priceCents: 150 } }),
     check: isError('NOT_FOUND'),
   },
 
@@ -365,18 +416,18 @@ const tests = [
   },
   {
     name: 'Place an order', expect: 201,
-    fn: (ctx) => request('POST', '/orders', { body: { customerId: ctx.customer.id, statusId: SEED.status.processed, paymentMethod: 'wero', priceCents: 5000 } }),
+    fn: (ctx) => asStaff('POST', '/orders', { body: { customerId: ctx.customer.id, statusId: SEED.status.processed, paymentMethod: 'wero', priceCents: 5000 } }),
     check: (res) => Date.parse(dataOf(res)?.estimatedDelivery) > Date.now() && dataOf(res).customerType === 'B2C',
     save: (res, ctx) => { ctx.order = dataOf(res); },
   },
   {
     name: 'Place an order for an unknown customer', expect: 404,
-    fn: () => request('POST', '/orders', { body: { customerId: 999999, statusId: SEED.status.processed, paymentMethod: 'wero', priceCents: 100 } }),
+    fn: () => asStaff('POST', '/orders', { body: { customerId: 999999, statusId: SEED.status.processed, paymentMethod: 'wero', priceCents: 100 } }),
     check: isError('NOT_FOUND'),
   },
   {
     name: 'Place an order with an unknown payment method', expect: 400,
-    fn: (ctx) => request('POST', '/orders', { body: { customerId: ctx.customer.id, statusId: SEED.status.processed, paymentMethod: 'cash', priceCents: 100 } }),
+    fn: (ctx) => asStaff('POST', '/orders', { body: { customerId: ctx.customer.id, statusId: SEED.status.processed, paymentMethod: 'cash', priceCents: 100 } }),
     check: isError('VALIDATION_ERROR'),
   },
   {
@@ -468,14 +519,14 @@ const tests = [
   // Delays (FR21)
   {
     name: 'Delay an order without a reason', expect: 400,
-    fn: (ctx) => request('PATCH', `/orders/${ctx.order.id}`, { body: { estimatedDelivery: new Date(Date.parse(ctx.order.estimatedDelivery) + 7 * DAY_MS).toISOString() } }),
+    fn: (ctx) => asStaff('PATCH', `/orders/${ctx.order.id}`, { body: { estimatedDelivery: new Date(Date.parse(ctx.order.estimatedDelivery) + 7 * DAY_MS).toISOString() } }),
     check: isError('VALIDATION_ERROR'),
   },
   {
     name: 'Delay an order (emails the customer)', expect: 200,
     fn: (ctx) => {
       ctx.delayedTo = new Date(Date.parse(ctx.order.estimatedDelivery) + 7 * DAY_MS).toISOString();
-      return request('PATCH', `/orders/${ctx.order.id}`, { body: { estimatedDelivery: ctx.delayedTo, delayReason: 'Printer fault at PRINTZ' } });
+      return asStaff('PATCH', `/orders/${ctx.order.id}`, { body: { estimatedDelivery: ctx.delayedTo, delayReason: 'Printer fault at PRINTZ' } });
     },
     check: (res, ctx) => dataOf(res)?.estimatedDelivery === ctx.delayedTo,
   },
@@ -489,43 +540,43 @@ const tests = [
   // Status changes by the webshop's staff; each one is also sent to the Control Tower
   {
     name: 'Place an order paid by bank transfer', expect: 201,
-    fn: (ctx) => request('POST', '/orders', { body: { customerId: ctx.customer.id, statusId: SEED.status.placed, paymentMethod: 'bank-transfer', priceCents: 2500 } }),
+    fn: (ctx) => asStaff('POST', '/orders', { body: { customerId: ctx.customer.id, statusId: SEED.status.placed, paymentMethod: 'bank-transfer', priceCents: 2500 } }),
     check: statusIs('placed'),
     save: (res, ctx) => { ctx.unpaidOrder = dataOf(res); },
   },
   {
     name: 'Change the status without choosing one', expect: 400,
-    fn: (ctx) => request('POST', `/orders/${ctx.unpaidOrder.id}/status`, { body: {} }),
+    fn: (ctx) => asStaff('POST', `/orders/${ctx.unpaidOrder.id}/status`, { body: {} }),
     check: isError('VALIDATION_ERROR'),
   },
   {
     name: 'Change to an unknown status', expect: 404,
-    fn: (ctx) => request('POST', `/orders/${ctx.unpaidOrder.id}/status`, { body: { statusId: 999999 } }),
+    fn: (ctx) => asStaff('POST', `/orders/${ctx.unpaidOrder.id}/status`, { body: { statusId: 999999 } }),
     check: isError('NOT_FOUND'),
   },
   {
     name: 'Change the status of an unknown order', expect: 404,
-    fn: () => request('POST', '/orders/999999/status', { body: { statusId: SEED.status.processed } }),
+    fn: () => asStaff('POST', '/orders/999999/status', { body: { statusId: SEED.status.processed } }),
     check: isError('NOT_FOUND'),
   },
   {
     name: 'Change to the status the order already has', expect: 409,
-    fn: (ctx) => request('POST', `/orders/${ctx.unpaidOrder.id}/status`, { body: { statusId: SEED.status.placed } }),
+    fn: (ctx) => asStaff('POST', `/orders/${ctx.unpaidOrder.id}/status`, { body: { statusId: SEED.status.placed } }),
     check: isError('CONFLICT'),
   },
   {
     name: 'Ship an order that is still at the webshop', expect: 409,
-    fn: (ctx) => request('POST', `/orders/${ctx.unpaidOrder.id}/status`, { body: { statusId: SEED.status.inTransit } }),
+    fn: (ctx) => asStaff('POST', `/orders/${ctx.unpaidOrder.id}/status`, { body: { statusId: SEED.status.inTransit } }),
     check: isError('CONFLICT'),
   },
   {
     name: 'Set a status only the customer sets', expect: 409,
-    fn: (ctx) => request('POST', `/orders/${ctx.unpaidOrder.id}/status`, { body: { statusId: SEED.status.received } }),
+    fn: (ctx) => asStaff('POST', `/orders/${ctx.unpaidOrder.id}/status`, { body: { statusId: SEED.status.received } }),
     check: isError('CONFLICT'),
   },
   {
     name: 'Delay the payment (the expected delivery moves 2 days)', expect: 200,
-    fn: (ctx) => request('POST', `/orders/${ctx.unpaidOrder.id}/status`, { body: { statusId: SEED.status.paymentDelayed } }),
+    fn: (ctx) => asStaff('POST', `/orders/${ctx.unpaidOrder.id}/status`, { body: { statusId: SEED.status.paymentDelayed } }),
     check: (res, ctx) => statusIs('payment delayed')(res)
       && Date.parse(dataOf(res).estimatedDelivery) - Date.parse(ctx.unpaidOrder.estimatedDelivery) === 2 * DAY_MS,
   },
@@ -540,12 +591,12 @@ const tests = [
   },
   {
     name: 'Move a delayed payment back to placed (its 2 days are added only once)', expect: 409,
-    fn: (ctx) => request('POST', `/orders/${ctx.unpaidOrder.id}/status`, { body: { statusId: SEED.status.placed } }),
+    fn: (ctx) => asStaff('POST', `/orders/${ctx.unpaidOrder.id}/status`, { body: { statusId: SEED.status.placed } }),
     check: (res) => isError('CONFLICT')(res) && res.data.error.message.includes("can't go back"),
   },
   {
     name: 'Hand an order without products to the warehouse', expect: 409,
-    fn: (ctx) => request('POST', `/orders/${ctx.unpaidOrder.id}/status`, { body: { statusId: SEED.status.processed } }),
+    fn: (ctx) => asStaff('POST', `/orders/${ctx.unpaidOrder.id}/status`, { body: { statusId: SEED.status.processed } }),
     check: (res) => isError('CONFLICT')(res) && res.data.error.message.includes('no products'),
   },
   {
@@ -563,7 +614,7 @@ const tests = [
   },
   {
     name: 'Hand the paid order to the warehouse', expect: 200,
-    fn: (ctx) => request('POST', `/orders/${ctx.unpaidOrder.id}/status`, { body: { statusId: SEED.status.processed } }),
+    fn: (ctx) => asStaff('POST', `/orders/${ctx.unpaidOrder.id}/status`, { body: { statusId: SEED.status.processed } }),
     check: statusIs('processed'),
   },
   {
@@ -596,23 +647,23 @@ const tests = [
   },
   {
     name: 'Move an order back to the webshop once it went to the warehouse', expect: 409,
-    fn: (ctx) => request('POST', `/orders/${ctx.unpaidOrder.id}/status`, { body: { statusId: SEED.status.placed } }),
+    fn: (ctx) => asStaff('POST', `/orders/${ctx.unpaidOrder.id}/status`, { body: { statusId: SEED.status.placed } }),
     check: isError('CONFLICT'),
   },
   // In transit and delivered come from DHL: the webshop reads them from DHL's shipment, nobody sets them by hand
   {
     name: 'Ship it by hand', expect: 409,
-    fn: (ctx) => request('POST', `/orders/${ctx.unpaidOrder.id}/status`, { body: { statusId: SEED.status.inTransit } }),
+    fn: (ctx) => asStaff('POST', `/orders/${ctx.unpaidOrder.id}/status`, { body: { statusId: SEED.status.inTransit } }),
     check: (res) => isError('CONFLICT')(res) && res.data.error.message.includes('comes from DHL'),
   },
   {
     name: 'Deliver it by hand', expect: 409,
-    fn: (ctx) => request('POST', `/orders/${ctx.unpaidOrder.id}/status`, { body: { statusId: SEED.status.delivered } }),
+    fn: (ctx) => asStaff('POST', `/orders/${ctx.unpaidOrder.id}/status`, { body: { statusId: SEED.status.delivered } }),
     check: (res) => isError('CONFLICT')(res) && res.data.error.message.includes('comes from DHL'),
   },
   {
     name: 'Move it back through PATCH', expect: 409,
-    fn: (ctx) => request('PATCH', `/orders/${ctx.unpaidOrder.id}`, { body: { statusId: SEED.status.paymentDelayed } }),
+    fn: (ctx) => asStaff('PATCH', `/orders/${ctx.unpaidOrder.id}`, { body: { statusId: SEED.status.paymentDelayed } }),
     check: isError('CONFLICT'),
   },
 
@@ -724,13 +775,13 @@ const tests = [
   },
   {
     name: 'Ship the order by hand through PATCH', expect: 409,
-    fn: (ctx) => request('PATCH', `/orders/${ctx.order.id}`, { body: { statusId: SEED.status.inTransit } }),
+    fn: (ctx) => asStaff('PATCH', `/orders/${ctx.order.id}`, { body: { statusId: SEED.status.inTransit } }),
     check: isError('CONFLICT'),
   },
   // DHL's shipment can't be faked here, so the rest uses an order created straight at 'in transit'
   {
     name: 'Place an order that DHL is bringing', expect: 201,
-    fn: (ctx) => request('POST', '/orders', { body: { customerId: ctx.customer.id, statusId: SEED.status.inTransit, paymentMethod: 'wero', priceCents: 5200 } }),
+    fn: (ctx) => asStaff('POST', '/orders', { body: { customerId: ctx.customer.id, statusId: SEED.status.inTransit, paymentMethod: 'wero', priceCents: 5200 } }),
     check: statusIs('in transit'),
     save: (res, ctx) => { ctx.order = dataOf(res); },
   },
@@ -784,7 +835,7 @@ const tests = [
   // Problem reports (FR26)
   {
     name: 'Place an order that is in transit', expect: 201,
-    fn: (ctx) => request('POST', '/orders', { body: { customerId: ctx.customer.id, statusId: SEED.status.inTransit, paymentMethod: 'credit-card', priceCents: 11000 } }),
+    fn: (ctx) => asStaff('POST', '/orders', { body: { customerId: ctx.customer.id, statusId: SEED.status.inTransit, paymentMethod: 'credit-card', priceCents: 11000 } }),
     save: (res, ctx) => { ctx.shippedOrder = dataOf(res); },
   },
   {
@@ -828,7 +879,7 @@ const tests = [
   },
   {
     name: 'Place a delivered B2B order', expect: 201,
-    fn: (ctx) => request('POST', '/orders', { body: { customerId: ctx.business.id, statusId: SEED.status.delivered, paymentMethod: 'bank-transfer', priceCents: 180000 } }),
+    fn: (ctx) => asStaff('POST', '/orders', { body: { customerId: ctx.business.id, statusId: SEED.status.delivered, paymentMethod: 'bank-transfer', priceCents: 180000 } }),
     check: (res) => dataOf(res)?.customerType === 'B2B',
     save: (res, ctx) => { ctx.b2bOrder = dataOf(res); },
   },
@@ -989,6 +1040,7 @@ async function startOwnWebshop() {
     WAREHOUSE_SERVICE_URL: `${fakeUrl}/warehouse`,
     PRINTZ_SERVICE_URL: `${fakeUrl}/printz`,
     DHL_SERVICE_URL: `${fakeUrl}/dhl`,
+    JWT_SECRET,
   };
   let output = '';
   const stop = async (server) => {

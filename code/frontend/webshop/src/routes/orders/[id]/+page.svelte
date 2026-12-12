@@ -78,7 +78,7 @@
 
 <div class="card steps">
 	{#each steps as step (step.label)}
-		<div class="step" class:done={step.done}>
+		<div class="step" class:done={step.done} class:current={step.current} aria-current={step.current ? 'step' : undefined}>
 			<strong>{step.label}</strong>
 		</div>
 	{/each}
