@@ -21,6 +21,8 @@ model Order {
   depthMillimeters       Int @map("depth_millimeters")
   // Handle with care; shown as a tag in the DHL portal
   fragile                Boolean @default(false)
+  // Where the parcel goes; only the 'PRINTZ - customer' route has one, sent by PRINTZ from the webshop order
+  deliveryAddress        String? @map("delivery_address")
   orderStatus           Status  @relation(fields: [statusId], references: [id])
 
   @@map("orders")

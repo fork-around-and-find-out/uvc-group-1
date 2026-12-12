@@ -31,6 +31,9 @@ model Order {
   statusId          Int         @map("status_id")
   status            OrderStatus @relation(fields: [statusId], references: [id])
   estimatedDelivery DateTime?   @map("estimated_delivery_time")
+  // Where the order is delivered, as filled in at checkout. PRINTZ asks for it when it books DHL.
+  // Empty for orders created before the address was stored.
+  deliveryAddress   String?     @map("delivery_address")
   orderParts        OrderPart[]
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
