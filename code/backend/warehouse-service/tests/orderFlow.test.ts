@@ -181,17 +181,17 @@ describe('creating a warehouse order', () => {
       expect(await prisma.order.findUnique({ where: { id: 100005 } })).toMatchObject({ statusId: 1 });
     });
 
-    it('is still saved when the Control Tower cannot be reached', async () => {
+    it('is still saved, with a 502 error, when the Control Tower cannot be reached', async () => {
       mockServices(() => Promise.reject(new TypeError('fetch failed')));
 
-      await expect(orderService.create(singlePart(100006, 'WITH-THRESHOLD', 100))).resolves.toMatchObject({ id: 100006 });
+      await expect(orderService.create(singlePart(100006, 'WITH-THRESHOLD', 100))).rejects.toMatchObject({ status: 502 });
       expect(await prisma.order.count({ where: { id: 100006 } })).toBe(1);
     });
 
-    it('is still saved when the Control Tower answers with an error', async () => {
+    it('is still saved, with a 502 error, when the Control Tower answers with an error', async () => {
       mockServices(() => json(500, { error: { code: 'INTERNAL_ERROR', message: 'Something broke' } }));
 
-      await expect(orderService.create(singlePart(100007, 'WITH-THRESHOLD', 100))).resolves.toMatchObject({ id: 100007 });
+      await expect(orderService.create(singlePart(100007, 'WITH-THRESHOLD', 100))).rejects.toMatchObject({ status: 502 });
       expect(await prisma.order.count({ where: { id: 100007 } })).toBe(1);
     });
   });

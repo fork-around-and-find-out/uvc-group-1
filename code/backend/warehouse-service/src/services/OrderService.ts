@@ -46,7 +46,7 @@ export class OrderService {
     return order;
   }
 
-  // Create a new order with its parts and take them out of stock; the parts that are short are reordered through the Control Tower.
+  // Create a new order with its parts and take them out of stock; parts the stock doesn't cover are reordered through the Control Tower.
   // The order goes to DHL later, when it reaches Ready for pickup
   async create(input: CreateOrderInput) {
     const existingOrder = await prisma.order.findUnique({
@@ -83,32 +83,32 @@ export class OrderService {
 
     // Take each part out of stock only if the stock covers it; checking and subtracting
     // in one update stops two orders at the same time from both taking the same stock
-    const shortParts = [];
+    const partsWithoutStock = [];
     for (const part of input.parts) {
       const taken = await prisma.stock.updateMany({
         where: { sku: part.sku, quantity: { gte: part.quantity } },
         data: { quantity: { decrement: part.quantity } },
       });
       if (taken.count === 0) {
-        shortParts.push(part);
+        partsWithoutStock.push(part);
       }
     }
 
-    // The short parts wait for the purchase order to arrive (see continueWaitingOrders)
-    if (shortParts.length > 0) {
+    // Parts the stock doesn't cover wait until the purchase order arrives (see continueWaitingOrders)
+    if (partsWithoutStock.length > 0) {
       await prisma.orderPart.updateMany({
-        where: { id: { in: shortParts.map((part) => part.id) } },
+        where: { id: { in: partsWithoutStock.map((part) => part.id) } },
         data: { inStock: false },
       });
     }
 
-    // The order stays in the warehouse even if the Control Tower cannot be reached
+    // The order is saved first, so if the Control Tower cannot be reached the request fails but the order stays
     try {
-      for (const part of shortParts) {
+      for (const part of partsWithoutStock) {
         await this.reorderStock(part.sku, part.quantity);
       }
-    } catch (error) {
-      console.error(`Order ${order.id} was created, but could not be passed on:`, error);
+    } catch {
+      throw new HttpError(502, `Order ${order.id} was saved, but its stock could not be reordered through the Control Tower`);
     }
 
     return this.getById(order.id);
@@ -140,8 +140,8 @@ export class OrderService {
         const picking = await this.getStatusByLabel(PICKING_STATUS_LABEL);
         try {
           await this.changeStatus(order.id, picking.id);
-        } catch (error) {
-          console.error(`Order ${order.id} has its stock now, but could not be moved to ${PICKING_STATUS_LABEL}:`, error);
+        } catch {
+          throw new HttpError(502, `Order ${order.id} has its stock now, but the Control Tower did not accept the move to ${PICKING_STATUS_LABEL}`);
         }
         startedOrders.push(order.id);
       }
@@ -164,7 +164,7 @@ export class OrderService {
     });
   }
 
-  // Short on stock: the Control Tower starts the Reorder stock flow and sends the purchase order to Hong Kong
+  // Not enough stock: the Control Tower starts the Reorder stock flow and sends the purchase order to Hong Kong
   async reorderStock(sku: string, quantity: number) {
     await this.postJson(`${CONTROL_TOWER_SERVICE_URL}/purchase-orders`, { sku, quantity });
   }

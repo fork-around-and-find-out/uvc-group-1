@@ -37,8 +37,7 @@ export class PurchaseOrderService {
         delayDays: 0,
         expectedArrival: purchaseOrder.expectedArrival,
       });
-    } catch (error) {
-      console.error(`Reception of purchase order ${id} was not saved in the Control Tower:`, error);
+    } catch {
       throw new HttpError(502, 'The Control Tower did not accept the reception, nothing was added to stock');
     }
 
