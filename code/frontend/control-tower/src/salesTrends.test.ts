@@ -13,12 +13,14 @@ import {
 	loadSalesTrends,
 	type SalesTrendsResult
 } from '#lib/salesTrends.ts';
+import { loaded as purchaseOrders } from './purchaseOrders.fixtures.ts';
 import { loaded, trends } from './salesTrends.fixtures.ts';
 import Dashboard from './routes/+page.svelte';
 import { load } from './routes/+page.ts';
 
 const renderCard = (result: SalesTrendsResult) => render(SalesTrends, { props: { result } }).body;
-const renderDashboard = (data: SalesTrendsResult) => render(Dashboard, { props: { data, params: {} } }).body;
+const renderDashboard = (salesTrends: SalesTrendsResult) =>
+	render(Dashboard, { props: { data: { ...purchaseOrders, salesTrends }, params: {} } }).body;
 
 // The table row of one product (its SKU is the tooltip of its name)
 const rowOf = (html: string, sku: string) => {
@@ -51,7 +53,7 @@ const fakeFetch = (status: number, body: unknown) =>
 
 // The dashboard's load function only uses fetch from the load event
 const loadWith = async (fetch: typeof globalThis.fetch) =>
-	(await load({ fetch, url: new URL('http://localhost/') } as unknown as Parameters<typeof load>[0])) as SalesTrendsResult;
+	((await load({ fetch, url: new URL('http://localhost/') } as unknown as Parameters<typeof load>[0])) as { salesTrends: SalesTrendsResult }).salesTrends;
 
 describe('Statistics are calculated automatically from recent orders', () => {
 	it('loads the summary the webshop service calculated, through the gateway', async () => {

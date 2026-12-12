@@ -6,6 +6,8 @@ The orders, tasks and status changes come from the [control-tower-service](../..
 
 The sales trends on the Dashboard come from the webshop service, through the API gateway (`GET /webshop/reports/sales-trends`): one compact row per product with the total and average units sold in the last 4 weeks (per week), the last 3 months and the last 12 months (per month), and a trend (up, down or steady compared with the product's usual week). It shows the top 10 by units sold in the last 12 months, with a button to show all products. When the service can't be reached, the Dashboard says so instead of showing the table.
 
+The purchase orders to Hong Kong on the Dashboard and the Hong Kong page come from the control-tower-service too (`GET /control-tower/purchase-orders`): Hong Kong reports every status change and its expected arrival (in CET) to the Control Tower. A purchase order is late when its expected arrival has passed and the warehouse hasn't marked it "Received" yet. When they can't be loaded, those pages say so instead of showing the list.
+
 The stock, the inbound shipments, the PRINTZ production orders, the stock alert and the organisations' contact details are still the sample data from the prototype (`src/lib/sampleData.ts`): they belong to the other services.
 
 ## Run it
@@ -23,7 +25,7 @@ Then the frontend:
 cd code/frontend/control-tower
 npm install
 npm run dev      # http://localhost:5173
-npm test         # smoke tests (every page renders, loading from the backend and resolving tasks work) and the sales trend tests
+npm test         # smoke tests (every page renders, loading from the backend and resolving tasks work), the sales trend tests and the purchase order tests
 npm run check    # type check
 npm run build    # production build into build/
 ```
@@ -34,16 +36,16 @@ The frontend calls the gateway at `http://localhost:3000`. To use another addres
 
 | URL | Page |
 | --- | --- |
-| `/` | Dashboard: the sales trends (the top 10 products with the total and average units sold in the last 4 weeks, 3 months and 12 months and their trend; "Show all" lists every product), open, late and delivered orders, orders by status (click a status to see its orders and their current owner; updates every 5 seconds), open tasks and the latest status changes, with the alert popup |
+| `/` | Dashboard: open, late and delivered orders, the late purchase orders to Hong Kong, the sales trends (the top 10 products with the total and average units sold in the last 4 weeks, 3 months and 12 months and their trend; "Show all" lists every product), orders by status (click a status to see its orders and their current owner; updates every 5 seconds), open tasks and the latest status changes, with the alert popup |
 | `/orders` | All orders with their customer (and email and phone links), SKU, product, current owner, status and expected delivery (and how many days late), with filters (B2B, B2C, needs attention, each status); the search box in the header opens `/orders?q=...` |
 | `/tasks` | Tasks & exceptions, business (B2B) customers first, then late orders,, each with a Resolve button |
 | `/stock` | Blank product inventory |
 | `/stock/inbound` | Purchase orders on their way from Hong Kong |
-| `/organisations/hong-kong` | Hong Kong Novelty Goods Inc.: the inbound shipments (purchase orders on their way) |
+| `/organisations/hong-kong` | Hong Kong Novelty Goods Inc.: every purchase order with its number, SKU, quantity, latest status and expected arrival, late ones highlighted, sortable by expected arrival |
 | `/organisations/printz` | PRINTZ |
 | `/organisations/dhl` | DHL shipments on all three routes (Hong Kong → Warehouse, Warehouse → PRINTZ, PRINTZ → Customer), filterable by route, with the order number, route, latest DHL status, expected delivery date and whether the shipment is international |
 
-Each organisation page shows that organisation's name and colours in the header, so it is always clear whose page you are on. Its Problems box lists the tasks of the orders that organisation has right now.
+Each organisation page shows that organisation's name and colours in the sidebar, so it is always clear whose page you are on. Its Problems box lists the tasks of the orders that organisation has right now.
 
 An order is late when its estimated delivery time has passed and it hasn't been delivered.
 
@@ -51,17 +53,19 @@ An order is late when its estimated delivery time has passed and it hasn't been 
 
 ```text
 src/
-  routes/                   one folder per page (+page.svelte); +layout.svelte is the header around every page,
+  routes/                   one folder per page (+page.svelte); +layout.svelte is the sidebar around every page,
                             +layout.ts loads the data from the backend
-  lib/components/           small reusable parts: Card, Pill, StatCard, FilterChips, AlertPopup, ...
+  lib/components/           small reusable parts: Card, Pill, StatCard, Icon, ShipmentTracker, FilterChips, AlertPopup, ...
   lib/api.ts                the requests to the control-tower- and webshop-service, through the API gateway
   lib/controlTower.svelte.ts the orders, tasks and status changes, shared by every page; resolving a task
                             deletes it in the backend and removes it on every page
   lib/salesTrends.ts        loads the sales summary from the webshop service API, and formats totals and averages
+  lib/purchaseOrders.ts     loads the purchase orders from the control-tower-service, works out which are late, sorts them
   lib/sampleData.ts         the sample data from the prototype, for what isn't connected yet
-  app.css                   the styles from the prototype
+  app.css                   the styles: a soft, card-based dashboard with a sidebar, one accent colour per organisation
   smoke.test.ts             the smoke tests
   salesTrends.test.ts       the sales trend tests (US-031), with salesTrends.fixtures.ts as API data
+  purchaseOrders.test.ts    the purchase order tests (US-017), with purchaseOrders.fixtures.ts as API data
 ```
 
-`AlertPopup.svelte` is the template for alerts: they always appear in the same place, top right under the header.
+`AlertPopup.svelte` is the template for alerts: they always appear in the same place, top right under the page title (at the top of the page on small screens).

@@ -12,6 +12,7 @@ const prisma = new PrismaClient({ adapter });
 const DEMO_PASSWORD = 'supersecret1';
 const demoUsers = [
   { email: 'student@example.com', role: 'USER' },
+  { email: 'staff@example.com', role: 'STAFF' },
   { email: 'admin@example.com', role: 'ADMIN' },
 ];
 

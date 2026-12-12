@@ -8,6 +8,7 @@ import {
   orderFilterQuerySchema,
   createOrderInputSchema,
   changeOrderStatusInputSchema,
+  updateOrderInputSchema,
 } from '../validation/schemas.js';
 
 export const ordersRouter = Router();
@@ -28,6 +29,12 @@ ordersRouter.get('/:id', asyncHandler(async (req, res) => {
 ordersRouter.post('/', asyncHandler(async (req, res) => {
   const input = createOrderInputSchema.parse(req.body);
   sendData(req, res, await orderService.createOrder(input), { status: 201 });
+}));
+
+// Only the fragile tag can be changed here; DHL sets it when it delivers the order
+ordersRouter.patch('/:id', asyncHandler(async (req, res) => {
+  const id = idSchema('Order id').parse(req.params.id);
+  sendData(req, res, await orderService.updateOrder(id, updateOrderInputSchema.parse(req.body)));
 }));
 
 ordersRouter.post('/:id/status', asyncHandler(async (req, res) => {

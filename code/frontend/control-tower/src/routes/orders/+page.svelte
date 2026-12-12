@@ -102,6 +102,9 @@
 					<td>
 						{#if order.partner}
 							<a href="/organisations/{order.partner}">{order.ownerName}</a>
+						{:else if order.ownerName === 'Warehouse'}
+							<!-- The warehouse has no organisation page, its stock is on the Stock page -->
+							<a href="/stock">{order.ownerName}</a>
 						{:else}
 							{order.ownerName}
 						{/if}

@@ -2,7 +2,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { prisma } from '../lib/prisma.js';
 import { HttpError } from '../middleware/errorHandling.js';
-import type { JwtPayload } from '../types/index.js';
+import type { JwtPayload, Role } from '../types/index.js';
 
 const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '7d';
 
@@ -34,7 +34,7 @@ export class UserService {
   }
 
   private signToken(user: { id: number; email: string; role: string }) {
-    const payload: JwtPayload = { sub: user.id, email: user.email, role: user.role as 'USER' | 'ADMIN' };
+    const payload: JwtPayload = { sub: user.id, email: user.email, role: user.role as Role };
     return jwt.sign(payload, process.env.JWT_SECRET!, { expiresIn: JWT_EXPIRES_IN } as jwt.SignOptions);
   }
 }

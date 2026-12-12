@@ -28,6 +28,8 @@ export interface Order {
   priceCents: number;
   statusId: number;
   estimatedDelivery: Date | null;
+  // Empty for orders from before the address was stored
+  deliveryAddress: string | null;
   createdAt: Date;
   updatedAt: Date;
   customer?: Customer;
