@@ -3,6 +3,7 @@
 Hong Kong Novelty Goods supplies the pre-made products. Its system receives purchase orders, reports their progress and any supply problems, and books the shipment to the Netherlands.
 
 ```mermaid
+%%{init: {"flowchart": {"curve": "step", "nodeSpacing": 50, "rankSpacing": 90}}}%%
 flowchart LR
     hk(("Hong Kong<br/>Novelty Goods"))
     hkstaff["Hong Kong Staff"]

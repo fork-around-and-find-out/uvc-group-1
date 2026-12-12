@@ -3,6 +3,7 @@
 The warehouse system keeps the stock of pre-made products, sends customer orders on to DHL and asks for new stock when it runs low.
 
 ```mermaid
+%%{init: {"flowchart": {"curve": "step", "nodeSpacing": 50, "rankSpacing": 90}}}%%
 flowchart LR
     wh(("GIFTS-4-U<br/>Warehouse"))
     staff["GIFTS-4-U Staff"]

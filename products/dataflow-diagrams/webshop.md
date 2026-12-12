@@ -3,6 +3,7 @@
 The webshop is where customers order pre-made and custom products and follow their orders. It passes each order to the warehouse, PRINTZ and the Control Tower.
 
 ```mermaid
+%%{init: {"flowchart": {"curve": "step", "nodeSpacing": 50, "rankSpacing": 90}}}%%
 flowchart LR
     webshop(("Webshop"))
     customer["Customer"]

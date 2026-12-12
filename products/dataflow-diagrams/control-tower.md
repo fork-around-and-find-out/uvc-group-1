@@ -3,7 +3,7 @@
 The Control Tower collects the status of every order and purchase order from the other organisations and turns it into tasks and alerts for the GIFTS-4-U staff.
 
 ```mermaid
-%%{init: {"flowchart": {"curve": "step"}}}%%
+%%{init: {"flowchart": {"curve": "step", "nodeSpacing": 50, "rankSpacing": 90}}}%%
 flowchart LR
     ct(("GIFTS-4-U<br/>Control Tower"))
     staff["GIFTS-4-U Staff"]

@@ -3,6 +3,7 @@
 PRINTZ produces the custom products. Its system receives production requests from the webshop, reports every status change to the Control Tower and books DHL when an order is ready for pickup.
 
 ```mermaid
+%%{init: {"flowchart": {"curve": "step", "nodeSpacing": 50, "rankSpacing": 90}}}%%
 flowchart LR
     printz(("PRINTZ"))
     pstaff["PRINTZ Staff"]

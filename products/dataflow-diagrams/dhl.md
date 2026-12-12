@@ -3,6 +3,7 @@
 DHL carries every shipment: stock from Hong Kong to the warehouse, and customer orders from the warehouse and PRINTZ to the customer. Its system receives the bookings and reports the progress of each shipment.
 
 ```mermaid
+%%{init: {"flowchart": {"curve": "step", "nodeSpacing": 50, "rankSpacing": 90}}}%%
 flowchart LR
     dhl(("DHL"))
     driver["DHL Staff"]
