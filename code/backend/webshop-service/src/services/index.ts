@@ -8,4 +8,6 @@ export { orderService } from './OrderService.js';
 export { orderStatusService } from './OrderStatusService.js';
 export { productService } from './ProductService.js';
 export { productionOrderService } from './ProductionOrderService.js';
+export { shipmentService } from './ShipmentService.js';
+export { orderSyncService } from './OrderSyncService.js';
 export { warehouseOrderService } from './WarehouseOrderService.js';

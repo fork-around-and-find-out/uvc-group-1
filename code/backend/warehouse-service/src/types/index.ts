@@ -20,5 +20,5 @@ export interface OrderPart {
 export interface Stock {
   sku: string;
   quantity: number;
-  threshold: number | null;
+  threshold: number;
 }

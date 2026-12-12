@@ -62,6 +62,29 @@ export async function changeStatus(orderId: number, statusId: number) {
 	await readData(response);
 }
 
+// A purchase order to Hong Kong, as the Control Tower keeps it (GET /control-tower/purchase-orders)
+export interface PurchaseOrder {
+	id: number;
+	sku: string;
+	quantity: number;
+	// false while Hong Kong hasn't received the order yet
+	sent: boolean;
+	// The latest status: Hong Kong's, then 'Received' once the warehouse confirmed it; null until Hong Kong has it
+	status: string | null;
+	// As Hong Kong calculated it, in CET; null until Hong Kong has it
+	expectedArrival: string | null;
+}
+
+export const getPurchaseOrders = (fetchFn: typeof fetch = fetch) =>
+	getList<PurchaseOrder>('/control-tower/purchase-orders', fetchFn);
+
+// POST /warehouse/purchase-orders/:id/receive: the Control Tower gets 'Received', the stock goes up,
+// and the orders that were waiting for it move to Picking
+export async function confirmReception(purchaseOrderId: number) {
+	const response = await fetch(`${API_URL}/warehouse/purchase-orders/${purchaseOrderId}/receive`, { method: 'POST' });
+	await readData(response);
+}
+
 // The warehouse only knows SKUs; the product names come from the webshop's catalog, by SKU
 export async function getProductNames(fetchFn: typeof fetch = fetch): Promise<Record<string, string>> {
 	const products = await getList<{ sku: string; title: string }>('/webshop/products', fetchFn);

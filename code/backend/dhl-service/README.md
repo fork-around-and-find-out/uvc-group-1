@@ -176,7 +176,7 @@ Every new order and status change is also sent to the Control Tower (`POST /stat
 | GET | `/orders` | All orders, *paged*. Filter with `?route=warehouse - PRINTZ` and/or `?gfuOrderId=3`, e.g. the blank items on their way to PRINTZ for a GFU order |
 | GET | `/orders/:id` | One order |
 | POST | `/orders` | Create an order; it starts at the initial status (the one with the lowest id): `{ "gfuOrderId": 42, "route": "warehouse - PRINTZ", "weightGrams": 1500, "heightMillimeters": 200, "widthMillimeters": 300, "depthMillimeters": 100, "fragile": true }`; `fragile` is optional and false by default |
-| POST | `/orders/:id/status` | Move an order to another status: `{ "statusId": 2 }` |
+| POST | `/orders/:id/status` | Move an order to another status: `{ "statusId": 2 }`. Every change is sent to the Control Tower, except on `Hong Kong - warehouse`, where the gfuOrderId is a purchase order id. Once `delivered` on `warehouse - PRINTZ`, PRINTZ's orders are set to Received; on `Hong Kong - warehouse` the warehouse confirms the reception itself |
 | GET | `/statuses` | All statuses |
 
 ### Validation rules

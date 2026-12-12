@@ -9,8 +9,7 @@ const withStatus = { orderStatus: true } as const;
 
 // The Control Tower keeps the history of every order; DHL sends it each of its status changes
 const CONTROL_TOWER_SERVICE_URL = process.env.CONTROL_TOWER_SERVICE_URL || 'http://localhost:4000';
-// Where a delivered order is handed over to, depending on its route
-const WAREHOUSE_SERVICE_URL = process.env.WAREHOUSE_SERVICE_URL || 'http://localhost:4003';
+// Where a delivered order is handed over to
 const PRINTZ_SERVICE_URL = process.env.PRINTZ_SERVICE_URL || 'http://localhost:4005';
 const REQUEST_TIMEOUT_MS = 5000;
 
@@ -23,6 +22,8 @@ const NO_STATUS = 'NONE';
 const DELIVERED_STATUS = 'delivered';
 // The status the warehouse and PRINTZ give an order that has arrived there
 const RECEIVED_STATUS = 'Received';
+// On this route the gfuOrderId is a purchase order id from the Control Tower, not a customer order
+const PURCHASE_ORDER_ROUTE = 'Hong Kong - warehouse';
 
 type OrderWithStatus = Awaited<ReturnType<OrderService['getOrderById']>>;
 
@@ -55,7 +56,7 @@ export class OrderService {
       data: { ...input, statusId: initialStatus.id },
       include: withStatus,
     });
-    await this.notifyControlTower(order.gfuOrderId, NO_STATUS, order.orderStatus);
+    await this.notifyControlTower(order.gfuOrderId, NO_STATUS, order.orderStatus, order.route);
     return withExpectedDelivery(order);
   }
 
@@ -70,7 +71,7 @@ export class OrderService {
       data: { statusId, ...(pickedUpNow && { pickupDate: new Date() }) },
       include: withStatus,
     }));
-    await this.notifyControlTower(updated.gfuOrderId, order.orderStatus.label, updated.orderStatus);
+    await this.notifyControlTower(updated.gfuOrderId, order.orderStatus.label, updated.orderStatus, updated.route);
 
     const justDelivered = updated.orderStatus.label === DELIVERED_STATUS && order.orderStatus.label !== DELIVERED_STATUS;
     if (justDelivered) await this.handOverToNextService(updated);
@@ -83,7 +84,9 @@ export class OrderService {
 
   // Sends the status change to the Control Tower, which also adds any delay to the expected delivery.
   // The order id there is the GFU order id.
-  private async notifyControlTower(gfuOrderId: number, lastStatus: string, newStatus: Status) {
+  private async notifyControlTower(gfuOrderId: number, lastStatus: string, newStatus: Status, route: string) {
+    // A purchase order isn't a Control Tower order, so its id would update the wrong order there
+    if (route === PURCHASE_ORDER_ROUTE) return;
     try {
       await this.requestJson('POST', `${CONTROL_TOWER_SERVICE_URL}/status-changes`, {
         orderId: gfuOrderId,
@@ -99,18 +102,21 @@ export class OrderService {
 
   // The next service on the route sets its order to 'Received'. For 'PRINTZ - customer' the customer is
   // the end of the route, so only the Control Tower (already told above) needs to know.
+  // For 'Hong Kong - warehouse' the gfuOrderId is a purchase order id, not a warehouse order: the warehouse
+  // staff confirm the reception themselves (POST /warehouse/purchase-orders/:id/receive)
   private async handOverToNextService(order: OrderWithStatus) {
     try {
-      if (order.route === 'Hong Kong - warehouse') {
-        // The warehouse's order id is the GFU order id
-        await this.setReceived(WAREHOUSE_SERVICE_URL, [order.gfuOrderId]);
-      } else if (order.route === 'warehouse - PRINTZ') {
+      if (order.route === 'warehouse - PRINTZ') {
         // PRINTZ has its own order ids, one order per product, so its orders are found by GFU order id
         const printzOrders = await this.requestJson<{ id: number }[]>(
           'GET',
           `${PRINTZ_SERVICE_URL}/orders?gfuOrderId=${order.gfuOrderId}`,
         );
         if (printzOrders.length === 0) throw new Error(`PRINTZ has no order for GFU order ${order.gfuOrderId}`);
+        // PRINTZ keeps the fragile tag and sends it back when it books DHL to bring the order to the customer
+        for (const printzOrder of printzOrders) {
+          await this.requestJson('PATCH', `${PRINTZ_SERVICE_URL}/orders/${printzOrder.id}`, { fragile: order.fragile });
+        }
         await this.setReceived(PRINTZ_SERVICE_URL, printzOrders.map((printzOrder) => printzOrder.id));
       }
     } catch (error) {
@@ -130,7 +136,7 @@ export class OrderService {
   }
 
   // Every service answers { meta, data } on success and { meta, error: { message } } on failure
-  private async requestJson<T = unknown>(method: 'GET' | 'POST', url: string, body?: unknown): Promise<T> {
+  private async requestJson<T = unknown>(method: 'GET' | 'POST' | 'PATCH', url: string, body?: unknown): Promise<T> {
     const response = await fetch(url, {
       method,
       headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
