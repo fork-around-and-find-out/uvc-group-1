@@ -1,17 +1,18 @@
 <script lang="ts">
 	import '../app.css';
 	import { page } from '$app/state';
+	import Icon, { partnerIcons, type IconName } from '#lib/components/Icon.svelte';
 	import { controlTower } from '#lib/controlTower.svelte.ts';
 	import { partners } from '#lib/sampleData.ts';
 
 	let { children } = $props();
 
-	const nav = [
-		{ href: '/', label: 'Dashboard' },
-		{ href: '/orders', label: 'Orders' },
-		{ href: '/tasks', label: 'Tasks' },
-		{ href: '/organisations/hong-kong', label: 'Organisations' },
-		{ href: '/stock', label: 'Stock' }
+	const nav: { href: string; label: string; icon: IconName }[] = [
+		{ href: '/', label: 'Dashboard', icon: 'dashboard' },
+		{ href: '/orders', label: 'Orders', icon: 'orders' },
+		{ href: '/tasks', label: 'Tasks', icon: 'tasks' },
+		{ href: '/organisations/hong-kong', label: 'Organisations', icon: 'organisations' },
+		{ href: '/stock', label: 'Stock', icon: 'stock' }
 	];
 
 	function isActive(href: string) {
@@ -21,7 +22,7 @@
 		return path.startsWith(href);
 	}
 
-	// On an organisation page the header shows that organisation's name and colours (demo feedback)
+	// On an organisation page the sidebar shows that organisation's name and colours (demo feedback)
 	let partner = $derived(
 		Object.values(partners).find((p) => page.url.pathname.startsWith(`/organisations/${p.id}`))
 	);
@@ -31,28 +32,33 @@
 	<title>GIFTS-4-U · Control Tower</title>
 </svelte:head>
 
-<div data-theme={partner?.id ?? 'control-tower'}>
-	<header class="header">
+<div class="shell" data-theme={partner?.id ?? 'control-tower'}>
+	<aside class="sidebar">
 		<div class="brand">
-			<div class="brand-name">{partner?.name ?? 'GIFTS-4-U'}</div>
-			<div class="brand-portal">{partner?.portal ?? 'Control Tower'}</div>
+			<span class="brand-mark"><Icon name={partner ? partnerIcons[partner.id] : 'tower'} size={22} /></span>
+			<div>
+				<div class="brand-name">{partner?.name ?? 'GIFTS-4-U'}</div>
+				<div class="brand-portal">{partner?.portal ?? 'Control Tower'}</div>
+			</div>
 		</div>
 
 		<nav class="nav" aria-label="Main">
 			{#each nav as item (item.href)}
 				<a href={item.href} class:active={isActive(item.href)} aria-current={isActive(item.href) ? 'page' : undefined}>
+					<Icon name={item.icon} />
 					{item.label}
+					{#if item.href === '/tasks' && controlTower.tasks.length > 0}
+						<span class="nav-badge" aria-label="{controlTower.tasks.length} open tasks">{controlTower.tasks.length}</span>
+					{/if}
 				</a>
 			{/each}
 		</nav>
 
-		<!-- A normal form: searching opens /orders?q=... -->
-		<form class="search" role="search" action="/orders">
-			<input type="search" name="q" placeholder="Search orders..." aria-label="Search orders" />
-		</form>
-
-		<span class="avatar" title="Director SCM">FK</span>
-	</header>
+		<div class="signed-in">
+			<span>Signed in as</span>
+			<strong>Director SCM</strong>
+		</div>
+	</aside>
 
 	<main class="page">
 		{#if controlTower.error}

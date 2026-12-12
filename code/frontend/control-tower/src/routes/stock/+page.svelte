@@ -16,15 +16,16 @@
 <PageHeader title="Stock" subtitle="Monitor blanks, availability and replenishment." />
 
 <div class="grid-4">
-	<StatCard label="Tracked SKUs" value={stock.length} hint="Across all blank products" />
-	<StatCard label="Below reorder point" value={belowReorderPoint.length} hint="Review replenishment" tone="warning" />
-	<StatCard label="Available units" value={availableUnits} hint="Excludes reserved stock" />
+	<StatCard label="Tracked SKUs" value={stock.length} hint="Across all blank products" icon="stock" />
+	<StatCard label="Below reorder point" value={belowReorderPoint.length} hint="Review replenishment" tone="warning" icon="alert" />
+	<StatCard label="Available units" value={availableUnits} hint="Excludes reserved stock" tone="ok" icon="orders" />
 	<a href="/stock/inbound" class="stat-link">
 		<StatCard
 			label="Inbound deliveries"
 			value={inbound.length}
 			hint="Next arrival: {formatDate(inbound[0].expectedArrival)} →"
 			tone="info"
+			icon="truck"
 		/>
 	</a>
 </div>
