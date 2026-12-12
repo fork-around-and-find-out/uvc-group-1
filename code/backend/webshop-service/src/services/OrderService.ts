@@ -75,7 +75,7 @@ export class OrderService {
   // The customer places an order with all its parts at once (FR27, Order Custom Product steps 7-8).
   // The order starts at 'processed', the first status of the webshop's flow, is reported to the Control Tower,
   // and then goes to the warehouse, which takes each part out of stock or orders it from Hong Kong.
-  async place({ customerId, paymentMethod, parts }: PlaceOrderInput) {
+  async place({ customerId, paymentMethod, parts, deliveryAddress }: PlaceOrderInput) {
     await customerService.getById(customerId);
 
     const products = await Promise.all(parts.map(({ sku }) => productService.findBySku(sku)));
@@ -102,6 +102,7 @@ export class OrderService {
         priceCents,
         statusId: processed.id,
         estimatedDelivery,
+        deliveryAddress,
         orderParts: {
           create: parts.map(({ sku, quantity, customization, imagePath }) => ({
             sku,

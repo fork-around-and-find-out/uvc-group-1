@@ -134,7 +134,7 @@ describe('Webshop pages', () => {
 		]);
 
 		const fetchFn = vi.fn(async () => new Response(JSON.stringify({ data: { id: 7, estimatedDelivery: '2026-12-17T00:00:00.000Z' } }), { status: 201 }));
-		const order = { customerId: DEMO_CUSTOMER_ID, paymentMethod: 'wero', parts };
+		const order = { customerId: DEMO_CUSTOMER_ID, paymentMethod: 'wero', deliveryAddress: 'Jan Jansen, Dorpsstraat 1, 1234 AB Amsterdam, Netherlands', parts };
 		await expect(placeOrder(order, fetchFn)).resolves.toMatchObject({ id: 7 });
 		expect(fetchFn).toHaveBeenCalledWith(`${API_URL}/webshop/orders/place`, expect.objectContaining({ method: 'POST', body: JSON.stringify(order) }));
 

@@ -151,6 +151,8 @@ services:
       # Every status change is sent to the Control Tower, and DHL is booked once an order is ready for pickup
       CONTROL_TOWER_SERVICE_URL: http://control-tower-service:4000
       DHL_SERVICE_URL: http://dhl-service:4004
+      # Asked for the customer's delivery address when DHL is booked
+      WEBSHOP_SERVICE_URL: http://webshop-service:4008
       # Replaces all statuses and orders with the sample data on every start; set to "false" to keep your data
       SEED_DATABASE: "true"
     volumes:
