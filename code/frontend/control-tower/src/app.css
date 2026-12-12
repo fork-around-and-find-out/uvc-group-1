@@ -166,6 +166,7 @@ button { font: inherit; cursor: pointer; }
 
 .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; margin-bottom: 24px; }
 .grid-2 { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 24px; margin-bottom: 24px; }
+.section { margin-bottom: 24px; }
 
 /* Cards: white, rounded, no borders or shadows */
 .card { padding: 24px; border-radius: var(--radius); background: var(--surface); min-width: 0; }
@@ -317,6 +318,12 @@ td { padding: 14px 8px; border-top: 1px solid var(--border); vertical-align: mid
 tbody tr:first-child td { border-top: 0; }
 .sub { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
 .empty { padding: 24px; color: var(--muted); text-align: center; }
+/* A late purchase order: red row, plus a "Late" pill so colour is not the only signal */
+tr.late td { background: var(--danger-soft); }
+tr.late td:first-child { box-shadow: inset 3px 0 0 var(--danger); }
+/* A sortable column header */
+.sort-button { border: none; background: none; padding: 0; font: inherit; color: inherit; letter-spacing: inherit; text-transform: inherit; }
+.sort-button:hover { color: var(--text); }
 
 /* Status pills: colour + text, never colour alone */
 .pill { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }

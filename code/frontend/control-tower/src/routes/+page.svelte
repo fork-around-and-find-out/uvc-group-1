@@ -6,9 +6,15 @@
 	import Pill from '#lib/components/Pill.svelte';
 	import ShipmentTracker from '#lib/components/ShipmentTracker.svelte';
 	import StatCard from '#lib/components/StatCard.svelte';
-	import { controlTower, formatDayAndTime, loadControlTower, type TaskView } from '#lib/controlTower.svelte.ts';
+	import { controlTower, formatDay, formatDayAndTime, loadControlTower, type TaskView } from '#lib/controlTower.svelte.ts';
+	import { latePurchaseOrders, poNumber, statusOf } from '#lib/purchaseOrders.ts';
 	// The stock belongs to the warehouse, which isn't connected yet: stock watch and the alert are still sample data
 	import { alerts, inbound, stock, stockStatus, type StockItem } from '#lib/sampleData.ts';
+	import type { PageProps } from './$types';
+
+	// Purchase orders to Hong Kong, from the control-tower-service: the late ones are shown here (US-017)
+	let { data }: PageProps = $props();
+	let latePOs = $derived(latePurchaseOrders(data.purchaseOrders));
 
 	let orders = $derived(controlTower.orders);
 	let tasks = $derived(controlTower.tasks);
@@ -120,6 +126,29 @@
 					<span class="stock-note {tone}">{stockNote(item)}</span>
 				</div>
 			{/each}
+		</div>
+	</Card>
+</div>
+
+<div class="section">
+	<Card title="Late purchase orders" link={{ href: '/organisations/hong-kong', label: 'View Hong Kong →' }}>
+		<div class="card-body">
+			{#if data.error}
+				<p class="sub" role="alert">Could not load the purchase orders. {data.error}</p>
+			{:else}
+				{#each latePOs as po (po.id)}
+					<div class="list-row">
+						<div>
+							{poNumber(po)} · {po.sku}
+							<span class="sub">{po.quantity} pieces · {statusOf(po)}</span>
+						</div>
+						<span class="sub">Expected {po.expectedArrival ? formatDay(po.expectedArrival) : '–'}</span>
+						<Pill text="Late" />
+					</div>
+				{:else}
+					<p class="sub">No late purchase orders.</p>
+				{/each}
+			{/if}
 		</div>
 	</Card>
 </div>

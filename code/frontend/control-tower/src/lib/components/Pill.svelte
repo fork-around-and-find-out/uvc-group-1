@@ -26,6 +26,12 @@
 		B2B: 'info',
 		// Order statuses from the control-tower-service
 		Late: 'danger',
+		// Purchase order statuses Hong Kong reports
+		Confirmed: 'info',
+		Preparing: 'info',
+		'Ready for pickup': 'ok',
+		Received: 'ok',
+		'Not sent': 'warning',
 		Picking: 'info',
 		Printing: 'info'
 	};
