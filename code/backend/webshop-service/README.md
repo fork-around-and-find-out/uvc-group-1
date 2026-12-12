@@ -378,7 +378,7 @@ Statuses are changed with `POST /orders/:id/status` (or `statusId` in `PATCH /or
 - `delays` are the delays reported on it, from the Control Tower's tasks "`<organization>` reported a delay of `<n>` days".
 - `tracking` is `null` when the Control Tower can't be reached.
 
-**Hong Kong's delays show as a delay of the order.** Hong Kong reports on the purchase orders the warehouse makes when it has too few of a product (`POST /purchase-orders { sku, quantity }` at the Control Tower), not on customer orders. A purchase order has no order id, so the webshop matches it to the order it was for: the warehouse makes it while it takes in the order, so it belongs to the hand-over (`processed`, which the Control Tower has with its time) just before it, of an order with a part of the same SKU and quantity. Each purchase order goes to one part.
+**Hong Kong's delays show as a delay of the order.** Hong Kong reports on the purchase orders the warehouse makes when it has too few of a product (`POST /purchase-orders { sku, quantity, orderId }` at the Control Tower), not on customer orders. The purchase order's `orderId` says which order waits for it. A purchase order without one only refills the warehouse's stock, so its delays aren't shown to a customer. A purchase order from before the order was placed is skipped: it is for an older order with the same id, from before the webshop was seeded again.
 
 - The delays Hong Kong reported on it (`GET /purchase-orders/:id`: the `delayDays` of its status changes and exceptions) move the order's expected delivery that many days later, once, and show in `tracking.delays` as `{ "organization": "Hong Kong", "days": … }`. An order waits for its slowest restock, so it gets the longest of them.
 - A status change or delay that Hong Kong reported on the customer order itself isn't shown as the order's status or delay.
@@ -429,7 +429,7 @@ GET /reports/sales-trends
 | FR19 customizable products | `/order-parts`, `/order-part-texts`, `/images` | Sizes and colors aren't checked against the options a product offers |
 | FR20 delivery time of an order | `/orders/:id`, `/customers/:id/orders` | |
 | US-007 customer type on every order | `customerType` on `/orders` | |
-| US-008, US-042 latest status, delays and expected delivery from the Control Tower | `tracking` and `estimatedDelivery` on `/orders/:id`, `/customers/:id/orders` | Hong Kong's purchase orders are matched to orders by SKU, quantity and time, as they have no order id |
+| US-008, US-042 latest status, delays and expected delivery from the Control Tower | `tracking` and `estimatedDelivery` on `/orders/:id`, `/customers/:id/orders` | |
 | FR21 delay email | `PATCH /orders/:id` | Emails go to the log until a mail transport is added |
 | FR22 register as Consumer or Business | `POST /customers` | Login returns the customer, not a token: only the staff have one, from the auth-service |
 | FR23 delivery time per product | `/products` | Supplier delay is a setting; busy periods are fixed in code |

@@ -106,7 +106,7 @@ const newFakes = () => ({
   organizations: ['Hong Kong', 'Warehouse', 'Webshop', 'DHL', 'PRINTZ'].map((name, index) => ({ id: index + 1, name })),
   statusChanges: [],
   tasks: [],
-  // { id, sku, quantity, requestedDate, status, statusChanges: [{ status, delayDays }], exceptions: [{ type, delayDays }] }
+  // { id, sku, quantity, orderId, requestedDate, status, statusChanges: [{ status, delayDays }], exceptions: [{ type, delayDays }] }
   purchaseOrders: [],
   // The orders the warehouse got: { id, parts }
   warehouse: [],
@@ -606,9 +606,9 @@ const tests = [
   },
   {
     name: 'The warehouse has too few "Best Boss" mugs, so it will order them from Hong Kong', expect: 200, fakes: true,
-    fn: () => {
-      // One for an earlier order, an hour ago
-      fakes.purchaseOrders.push({ id: 100, sku: PRE_MADE_SKU, quantity: 1, requestedDate: new Date(Date.now() - 3600 * 1000).toISOString(), status: 'Confirmed', statusChanges: [{ status: 'Confirmed', delayDays: 5 }], exceptions: [] });
+    fn: (ctx) => {
+      // An hour ago, before this order was placed: for an older order with the same id, from before the webshop was seeded again
+      fakes.purchaseOrders.push({ id: 100, sku: PRE_MADE_SKU, quantity: 1, orderId: ctx.unpaidOrder.id, requestedDate: new Date(Date.now() - 3600 * 1000).toISOString(), status: 'Confirmed', statusChanges: [{ status: 'Confirmed', delayDays: 5 }], exceptions: [] });
       fakes.shortSkus.add(PRE_MADE_SKU);
       return request('GET', '/health');
     },
@@ -628,7 +628,7 @@ const tests = [
     name: "Hong Kong delays the restock of its product by 3 days: the order's date moves 3 days, shown as Hong Kong's delay", expect: 200, fakes: true,
     fn: (ctx) => {
       // The purchase order the warehouse made when it took the order in; Hong Kong reports 2 + 1 days of delay on it
-      const purchaseOrder = fakes.purchaseOrders.find(({ id, sku }) => id !== 100 && sku === PRE_MADE_SKU);
+      const purchaseOrder = fakes.purchaseOrders.find(({ id, orderId }) => id !== 100 && orderId === ctx.unpaidOrder.id);
       Object.assign(purchaseOrder, {
         status: 'Preparing',
         statusChanges: [{ status: 'Confirmed', delayDays: 0 }, { status: 'Preparing', delayDays: 2 }],
@@ -687,6 +687,16 @@ const tests = [
     name: 'Its page has the delivery address, which PRINTZ asks for when it books DHL', expect: 200,
     fn: (ctx) => request('GET', `/orders/${ctx.paidOrder.id}`),
     check: (res) => dataOf(res)?.deliveryAddress === DELIVERY_ADDRESS,
+  },
+  {
+    name: "Hong Kong delays a purchase order that only refills the stock: the order it was made with has no delay", expect: 200, fakes: true,
+    fn: (ctx) => {
+      // As many as the order has, made while the warehouse took it in: what it does when its stock was exactly at the threshold
+      fakes.purchaseOrders.push({ id: 101, sku: CUSTOM_SKU, quantity: 2, orderId: null, requestedDate: new Date().toISOString(), status: 'Preparing', statusChanges: [{ status: 'Preparing', delayDays: 9 }], exceptions: [] });
+      return request('GET', `/orders/${ctx.paidOrder.id}`);
+    },
+    check: (res, ctx) => dataOf(res)?.estimatedDelivery === ctx.paidOrder.estimatedDelivery
+      && !dataOf(res).tracking.delays.some(({ organization }) => organization === 'Hong Kong'),
   },
   {
     name: 'Place an order without a delivery address', expect: 400,
@@ -1047,9 +1057,9 @@ async function answerAsFake(req, res) {
     if (route === 'POST /orders') {
       if (!input.parts?.length) return send(400, 'An order needs at least one part');
       fakes.warehouse.push(input);
-      // Like the warehouse's reorderStock: POST /purchase-orders { sku, quantity } at the Control Tower
+      // Like the warehouse's reorderStock: POST /purchase-orders { sku, quantity, orderId } at the Control Tower
       for (const { sku, quantity } of input.parts.filter(({ sku }) => fakes.shortSkus.has(sku))) {
-        fakes.purchaseOrders.push({ id: fakes.purchaseOrders.length + 1, sku, quantity, requestedDate: new Date().toISOString(), status: null, statusChanges: [], exceptions: [] });
+        fakes.purchaseOrders.push({ id: fakes.purchaseOrders.length + 1, sku, quantity, orderId: input.id, requestedDate: new Date().toISOString(), status: null, statusChanges: [], exceptions: [] });
       }
       return send(201, input);
     }

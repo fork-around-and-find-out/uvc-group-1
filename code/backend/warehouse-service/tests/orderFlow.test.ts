@@ -92,6 +92,14 @@ describe('creating a warehouse order', () => {
       expect(dhlOrders()).toHaveLength(0);
     });
 
+    it('does not give that reorder the order id, also when it is as large as the order', async () => {
+      // Exactly the threshold in stock: 4 ordered leaves 6, so 4 are reordered, the same number as the order
+      await prisma.stock.update({ where: { sku: 'WITH-THRESHOLD' }, data: { quantity: 10 } });
+      await orderService.create(singlePart(100001, 'WITH-THRESHOLD', 4));
+
+      expect(purchaseOrders().map((c) => c.body)).toEqual([{ sku: 'WITH-THRESHOLD', quantity: 4 }]);
+    });
+
     it('does not reorder again when the stock was already below the threshold', async () => {
       await orderService.create(singlePart(100001, 'WITH-THRESHOLD', 20));
       await orderService.create(singlePart(100002, 'WITH-THRESHOLD', 2));
@@ -128,20 +136,20 @@ describe('creating a warehouse order', () => {
       // The first leaves 5, below the threshold of 10; the second is 15 short of the 5 left
       expect(purchaseOrders().map((c) => c.body)).toEqual([
         { sku: 'WITH-THRESHOLD', quantity: 5 },
-        { sku: 'WITH-THRESHOLD', quantity: 20 },
+        { sku: 'WITH-THRESHOLD', quantity: 20, orderId: 100011 },
       ]);
       expect(await stockOf('WITH-THRESHOLD')).toBe(5);
     });
   });
 
   describe('when the stock does not cover the order', () => {
-    it('asks the Control Tower to reorder the full quantity and does not send it to DHL', async () => {
+    it('asks the Control Tower to reorder the full quantity for this order and does not send it to DHL', async () => {
       // 25 in stock, 26 ordered
       await orderService.create(singlePart(100003, 'WITH-THRESHOLD', 26));
 
       expect(dhlOrders()).toHaveLength(0);
       expect(purchaseOrders()).toHaveLength(1);
-      expect(purchaseOrders()[0]).toMatchObject({ method: 'POST', body: { sku: 'WITH-THRESHOLD', quantity: 26 } });
+      expect(purchaseOrders()[0]).toMatchObject({ method: 'POST', body: { sku: 'WITH-THRESHOLD', quantity: 26, orderId: 100003 } });
     });
 
     it('leaves the stock unchanged', async () => {
@@ -177,7 +185,7 @@ describe('creating a warehouse order', () => {
       });
 
       expect(dhlOrders()).toHaveLength(0);
-      expect(purchaseOrders().map((c) => c.body)).toEqual([{ sku: 'NO-THRESHOLD', quantity: 50 }]);
+      expect(purchaseOrders().map((c) => c.body)).toEqual([{ sku: 'NO-THRESHOLD', quantity: 50, orderId: 100021 }]);
       expect(await stockOf('WITH-THRESHOLD')).toBe(20);
       expect(await stockOf('NO-THRESHOLD')).toBe(12);
     });

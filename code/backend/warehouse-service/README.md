@@ -27,8 +27,9 @@ with `{ "statusId": 5 }` changes the status and sends it to the Control Tower (a
 with the delay of the new status). At Ready for pickup the order is sent to DHL. `Delayed` (2 days) can be
 set at any point; its delay is added to the order's expected delivery in the Control Tower.
 
-When the stock doesn't cover a part of a new order, the part is reordered through the Control Tower and
-waits (`inStock: false`). Once the purchase order has arrived, `POST /purchase-orders/:id/receive` confirms
+When the stock doesn't cover a part of a new order, the part is reordered through the Control Tower, with the
+order's id as `orderId`, and waits (`inStock: false`). A reorder that only brings the stock back to its threshold
+has no `orderId`: no customer waits for it. Once the purchase order has arrived, `POST /purchase-orders/:id/receive` confirms
 the reception: the Control Tower gets the status `Received` (author `Warehouse`), the full quantity is added
 to stock, and the waiting parts take it, oldest order first. An order whose parts are all in stock again
 moves to Picking. The purchase orders themselves live in the Control Tower (`GET /purchase-orders` there).
