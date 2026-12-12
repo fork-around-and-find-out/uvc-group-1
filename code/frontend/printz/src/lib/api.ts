@@ -5,11 +5,19 @@
 // Set VITE_API_URL (e.g. in a .env file) to use a gateway somewhere else
 export const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
 
+// A production status of the printz-service; delay is the days it adds to the delivery
+export interface ApiPrintzStatus {
+	id: number;
+	label: string;
+	description: string;
+	delay: number;
+}
+
 // An order of the printz-service: it only knows the GFU (webshop) order number and its status
 export interface ApiPrintzOrder {
 	id: number;
 	gfuOrderId: number;
-	status: { id: number; label: string; description: string; delay: number };
+	status: ApiPrintzStatus;
 }
 
 // The products of a webshop order, with what to print on them
@@ -32,6 +40,23 @@ async function readData<T>(response: Response): Promise<T> {
 
 export async function getPrintzOrders(fetchFn: typeof fetch = fetch): Promise<ApiPrintzOrder[]> {
 	return readData(await fetchFn(`${API_URL}/printz/orders`));
+}
+
+// The statuses in the order a PRINTZ order goes through them
+export async function getPrintzStatuses(fetchFn: typeof fetch = fetch): Promise<ApiPrintzStatus[]> {
+	return readData(await fetchFn(`${API_URL}/printz/statuses`));
+}
+
+// POST /printz/orders/:id/status; the printz-service stores it, tells the Control Tower and,
+// at Ready for Pickup, books DHL
+export async function changePrintzStatus(orderId: number, statusId: number, fetchFn: typeof fetch = fetch) {
+	await readData(
+		await fetchFn(`${API_URL}/printz/orders/${orderId}/status`, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ statusId })
+		})
+	);
 }
 
 // The products of one webshop order; null when the webshop has no order with this number

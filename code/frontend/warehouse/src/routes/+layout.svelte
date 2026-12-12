@@ -19,6 +19,7 @@
 	<nav class="nav" aria-label="Main">
 		<a href="/" class:active={path === '/'}>Orders</a>
 		<a href="/stock" class:active={path === '/stock'}>Stock</a>
+		<a href="/purchase-orders" class:active={path === '/purchase-orders'}>Purchase orders</a>
 	</nav>
 </header>
 

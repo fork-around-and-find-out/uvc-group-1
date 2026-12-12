@@ -8,6 +8,7 @@ import {
   orderFilterQuerySchema,
   createOrderInputSchema,
   changeOrderStatusInputSchema,
+  updateOrderInputSchema,
 } from '../validation/schemas.js';
 
 export const ordersRouter = Router();
@@ -30,8 +31,20 @@ ordersRouter.post('/', asyncHandler(async (req, res) => {
   sendData(req, res, await orderService.createOrder(input), { status: 201 });
 }));
 
+// Only the fragile tag can be changed here; DHL sets it when it delivers the order
+ordersRouter.patch('/:id', asyncHandler(async (req, res) => {
+  const id = idSchema('Order id').parse(req.params.id);
+  sendData(req, res, await orderService.updateOrder(id, updateOrderInputSchema.parse(req.body)));
+}));
+
 ordersRouter.post('/:id/status', asyncHandler(async (req, res) => {
   const id = idSchema('Order id').parse(req.params.id);
   const { statusId } = changeOrderStatusInputSchema.parse(req.body);
   sendData(req, res, await orderService.changeOrderStatus(id, statusId));
+}));
+
+// The status history of one order, with each change's time in CET
+ordersRouter.get('/:id/status-changes', asyncHandler(async (req, res) => {
+  const id = idSchema('Order id').parse(req.params.id);
+  sendData(req, res, await orderService.getStatusChanges(id));
 }));

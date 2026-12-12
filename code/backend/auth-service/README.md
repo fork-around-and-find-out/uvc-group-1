@@ -33,14 +33,17 @@ The API will be available at `http://localhost:4001`.
 
 ### Demo users
 
-`npm run prisma:seed` creates two accounts you can log in with straight away:
+`npm run prisma:seed` creates three accounts you can log in with straight away:
 
 | Email | Password | Role |
 | --- | --- | --- |
 | `student@example.com` | `supersecret1` | `USER` |
+| `staff@example.com` | `supersecret1` | `STAFF` |
 | `admin@example.com` | `supersecret1` | `ADMIN` |
 
-The seed only creates or resets these two accounts (to the password and role above); users who registered themselves are kept. Any other email has to be registered first with `POST /auth/register`. These credentials are for local development only.
+`STAFF` is the webshop's staff: with its token the [webshop-service](../webshop-service) lets them change orders and the catalog, which an `ADMIN` can do too. Registering always gives `USER`, whatever the request says.
+
+The seed only creates or resets these three accounts (to the password and role above); users who registered themselves are kept. Any other email has to be registered first with `POST /auth/register`. These credentials are for local development only.
 
 ### Build for Production
 
@@ -75,7 +78,7 @@ erDiagram
         int    id
         string email
         string password_hash
-        string role  "USER | ADMIN"
+        string role  "USER | STAFF | ADMIN"
         timestamp created_at
         timestamp updated_at
     }

@@ -7,7 +7,11 @@ export interface Order {
   heightMillimeters: number;
   widthMillimeters: number;
   depthMillimeters: number;
+  pickupDate: Date | null;
+  // Not stored: calculated on every read (src/lib/expectedDelivery.ts)
+  expectedDeliveryDate: Date | null;
   fragile: boolean;
+  deliveryAddress: string | null;
 }
 
 export interface Status {

@@ -91,11 +91,12 @@ A service that isn't running only makes its own prefix return `502`; the rest of
 
 ### Demo users
 
-The auth-service seed creates two accounts for local development (see [auth-service/README.md](auth-service/README.md#demo-users)):
+The auth-service seed creates three accounts for local development (see [auth-service/README.md](auth-service/README.md#demo-users)):
 
 | Email | Password | Role |
 | --- | --- | --- |
 | `student@example.com` | `supersecret1` | `USER` |
+| `staff@example.com` | `supersecret1` | `STAFF` |
 | `admin@example.com` | `supersecret1` | `ADMIN` |
 
 ```bash
@@ -103,7 +104,7 @@ curl -X POST http://localhost:3000/auth/login -H 'Content-Type: application/json
   -d '{"email":"student@example.com","password":"supersecret1"}'
 ```
 
-Any other email has to be registered first with `POST /auth/register`.
+Any other email has to be registered first with `POST /auth/register`, which always gives the role `USER`. `STAFF` and `ADMIN` can open the webshop's staff page (<http://localhost:5174/staff>); the webshop's customers have their own accounts, in the webshop-service.
 
 ### Checking the stack
 

@@ -106,7 +106,7 @@ describe('The Control Tower shows the latest status of each purchase order', () 
 	});
 });
 
-// Late: the expected arrival has passed and Hong Kong hasn't reached its last status, Ready for pickup
+// Late: the expected arrival has passed and the warehouse hasn't received the order yet
 describe('A purchase order past its expected arrival date without being received is flagged "late"', () => {
 	it('highlights a late purchase order and labels it "Late"', () => {
 		const row = rowOf(renderHongKong(loaded), 'PO-100002');
@@ -114,11 +114,15 @@ describe('A purchase order past its expected arrival date without being received
 		expect(row).toContain('Late');
 	});
 
-	it('does not flag a purchase order Hong Kong has ready for pickup', () => {
+	it('does not flag a purchase order the warehouse has received', () => {
 		const row = rowOf(renderHongKong(loaded), 'PO-100003');
-		expect(row).toContain('Ready for pickup');
+		expect(row).toContain('Received');
 		expect(row).not.toContain('late');
 		expect(row).not.toContain('Late');
+	});
+
+	it('flags a purchase order that is ready for pickup but past its expected arrival', () => {
+		expect(isLate({ ...purchaseOrders[2], status: 'Ready for pickup' })).toBe(true);
 	});
 
 	it('does not flag a purchase order that is still on time', () => {

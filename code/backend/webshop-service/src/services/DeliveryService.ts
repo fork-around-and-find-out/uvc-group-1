@@ -18,13 +18,55 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 const addDays = (date: Date, days: number) => new Date(date.getTime() + days * DAY_MS);
 
-// Working days are Monday to Friday; public holidays are not defined yet
+// Easter Sunday of a year (the anonymous Gregorian algorithm), as a UTC date
+const easterSunday = (year: number) => {
+  const a = year % 19;
+  const b = Math.floor(year / 100);
+  const c = year % 100;
+  const h = (19 * a + b - Math.floor(b / 4) - Math.floor((b - Math.floor((b + 8) / 25) + 1) / 3) + 15) % 30;
+  const l = (32 + 2 * (b % 4) + 2 * Math.floor(c / 4) - h - (c % 4)) % 7;
+  const m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const n = h + l - 7 * m + 114;
+  return new Date(Date.UTC(year, Math.floor(n / 31) - 1, (n % 31) + 1));
+};
+
+// US-040: the Dutch public holidays of a year that can fall on a weekday, as YYYY-MM-DD: the ones the
+// Algemene termijnenwet lists (Easter Sunday and Whit Sunday are always Sundays). The same list as the
+// webshop's frontend (code/frontend/webshop/src/lib/delivery.ts).
+const holidaysByYear = new Map<number, Set<string>>();
+const publicHolidays = (year: number) => {
+  let holidays = holidaysByYear.get(year);
+  if (!holidays) {
+    const easter = easterSunday(year);
+    const fromEaster = (days: number) => addDays(easter, days).toISOString().slice(0, 10);
+    // King's Day is 27 April, or the 26th when the 27th is a Sunday
+    const kingsDay = new Date(Date.UTC(year, 3, 27)).getUTCDay() === 0 ? '04-26' : '04-27';
+    holidays = new Set([
+      `${year}-01-01`, // New Year's Day
+      fromEaster(1), // Easter Monday
+      `${year}-${kingsDay}`, // King's Day
+      `${year}-05-05`, // Liberation Day
+      fromEaster(39), // Ascension Day
+      fromEaster(50), // Whit Monday
+      `${year}-12-25`, // Christmas Day
+      `${year}-12-26`, // Boxing Day
+    ]);
+    holidaysByYear.set(year, holidays);
+  }
+  return holidays;
+};
+
+// Working days are Monday to Friday, except public holidays
+const isWorkingDay = (date: Date) => {
+  const weekday = date.getUTCDay();
+  return weekday !== 0 && weekday !== 6 && !publicHolidays(date.getUTCFullYear()).has(date.toISOString().slice(0, 10));
+};
+
 const addWorkingDays = (date: Date, days: number) => {
   let result = date;
   for (let added = 0; added < days;) {
     result = addDays(result, 1);
-    const weekday = result.getUTCDay();
-    if (weekday !== 0 && weekday !== 6) added++;
+    if (isWorkingDay(result)) added++;
   }
   return result;
 };

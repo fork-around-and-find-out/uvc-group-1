@@ -69,7 +69,7 @@ services:
       PORT: 4001
       JWT_SECRET: ${JWT_SECRET:-dev-secret-change-in-production}
       JWT_EXPIRES_IN: 7d
-      # Creates/resets the demo users (student@ and admin@example.com, password supersecret1); other users are kept
+      # Creates/resets the demo users (student@, staff@ and admin@example.com, password supersecret1); other users are kept
       SEED_DATABASE: "true"
     volumes:
       - auth-data:/data
@@ -84,6 +84,8 @@ services:
       PORT: 4000
       # Purchase orders from the Reorder stock flow are sent to Hong Kong
       HONG_KONG_SERVICE_URL: http://hong-kong-service:4002
+      # Stock levels and re-order thresholds are read from and saved in the warehouse
+      WAREHOUSE_SERVICE_URL: http://warehouse-service:4003
       # Replaces all staff, organizations, orders, tasks and status changes with the sample data on every start; set to "false" to keep your data
       SEED_DATABASE: "true"
     volumes:
@@ -117,6 +119,8 @@ services:
       # Every status change is sent to the Control Tower; without this it would try localhost inside its own container
       # When stock is short the warehouse asks the Control Tower to reorder it
       CONTROL_TOWER_SERVICE_URL: http://control-tower-service:4000
+      # DHL is booked to bring an order to PRINTZ once it is ready for pickup
+      DHL_SERVICE_URL: http://dhl-service:4004
       # Creates/resets the sample statuses, orders and stock on every start; other rows are kept
       SEED_DATABASE: "true"
     volumes:
@@ -148,6 +152,11 @@ services:
     environment:
       DATABASE_URL: file:/data/database.sqlite
       PORT: 4005
+      # Every status change is sent to the Control Tower, and DHL is booked once an order is ready for pickup
+      CONTROL_TOWER_SERVICE_URL: http://control-tower-service:4000
+      DHL_SERVICE_URL: http://dhl-service:4004
+      # Asked for the customer's delivery address when DHL is booked
+      WEBSHOP_SERVICE_URL: http://webshop-service:4008
       # Replaces all statuses and orders with the sample data on every start; set to "false" to keep your data
       SEED_DATABASE: "true"
     volumes:
@@ -161,10 +170,14 @@ services:
     environment:
       DATABASE_URL: file:/data/database.sqlite
       PORT: 4008
+      # The staff's tokens are signed by the auth-service, so this is the same secret
+      JWT_SECRET: ${JWT_SECRET:-dev-secret-change-in-production}
       # Stock levels are read from the warehouse directly on the compose network, not through the gateway
       WAREHOUSE_SERVICE_URL: http://warehouse-service:4003
       PRINTZ_SERVICE_URL: http://printz-service:4005
       CONTROL_TOWER_SERVICE_URL: http://control-tower-service:4000
+      # Whether an order is in transit or delivered is read from DHL's shipments
+      DHL_SERVICE_URL: http://dhl-service:4004
       # Replaces all products, customers, orders and reports with the sample data on every start; set to "false" to keep your data
       SEED_DATABASE: "true"
     # Start once the warehouse and PRINTZ are ready, so the first lookups don't come back as unknown
