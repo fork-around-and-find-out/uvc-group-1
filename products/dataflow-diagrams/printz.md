@@ -14,6 +14,7 @@ flowchart LR
     printz -->|"Production order status"| webshop
     ct -->|"Active production order requests"| printz
     printz -->|"Production status changes<br/>Production delays"| ct
+    printz -->|"Pickup bookings (route, weight, dimensions)"| dhl
     dhl -->|"Delivered orders (marked as received)"| printz
     pstaff -->|"Status changes"| printz
     printz -->|"Production checklist"| pstaff
