@@ -32,6 +32,9 @@
 		'Ready for pickup': 'ok',
 		Received: 'ok',
 		'Not sent': 'warning',
+		// Exception types Hong Kong reports ('Out of stock' is above)
+		'Unable to fulfil': 'danger',
+		Incident: 'danger',
 		Picking: 'info',
 		Printing: 'info'
 	};

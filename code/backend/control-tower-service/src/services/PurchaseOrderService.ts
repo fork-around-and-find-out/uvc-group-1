@@ -8,8 +8,14 @@ const TIMEOUT_MS = 2000;
 const FIRST_STATUS = 'Confirmed';
 
 export class PurchaseOrderService {
+  // Every purchase order with the exceptions Hong Kong reported on it, oldest first (US-020)
   async getAll({ limit, offset }: PaginationQuery = { offset: 0 }) {
-    return prisma.purchaseOrder.findMany({ orderBy: { id: 'asc' }, skip: offset, take: limit });
+    return prisma.purchaseOrder.findMany({
+      include: { exceptions: { orderBy: { id: 'asc' } } },
+      orderBy: { id: 'asc' },
+      skip: offset,
+      take: limit,
+    });
   }
 
   // One purchase order with its status changes, oldest first
