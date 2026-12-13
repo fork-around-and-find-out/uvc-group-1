@@ -28,6 +28,8 @@ COPY --from=build /app/package.json /app/prisma.config.ts ./
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/prisma ./prisma
 COPY --from=build /app/dist ./dist
+# The images of the sample orders
+COPY public/ ./public/
 # prisma/seed.ts imports the generated client source
 COPY --from=build /app/src/generated ./src/generated
 COPY entrypoint.sh ./

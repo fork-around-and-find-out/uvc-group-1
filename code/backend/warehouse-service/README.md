@@ -22,7 +22,9 @@ The service listens on port `4003` by default and exposes `GET /health`, `/order
 `/statuses`, `/stock` and `/purchase-orders`. Unknown paths return a JSON 404 response. Routes live in
 `src/routes/` and are registered in `src/server.ts`.
 
-An order goes through Received → Picking → Packed → Ready for pickup. `POST /orders/:id/status`
+An order goes through Received → Picking → Packed → Ready for pickup. A new order starts at Received, which is
+sent to the Control Tower too, so it shows that the warehouse has the order; if that fails it is logged and the
+order is still saved. `POST /orders/:id/status`
 with `{ "statusId": 5 }` changes the status and sends it to the Control Tower (author `Warehouse`,
 with the delay of the new status). At Ready for pickup the order is sent to DHL. `Delayed` (2 days) can be
 set at any point; its delay is added to the order's expected delivery in the Control Tower.

@@ -22,6 +22,8 @@ const REQUEST_TIMEOUT_MS = 5000;
 
 // The author is PRINTZ's name exactly as the Control Tower seed has it (case-sensitive)
 export const PRINTZ_ORGANIZATION = 'PRINTZ';
+// The first status: DHL sets it, by this label, on the orders it delivers to PRINTZ
+export const RECEIVED_STATUS = 'Received';
 // The last status of PRINTZ: the order is finished and DHL can pick it up
 export const READY_FOR_PICKUP_STATUS = 'Ready for Pickup';
 export const DHL_ROUTE = 'PRINTZ - customer';
@@ -69,10 +71,11 @@ export class OrderService {
 
   // Only one of PRINTZ's own statuses can be chosen. The change is stored with its time and sent to the
   // Control Tower; once the order is ready for pickup, DHL is booked to bring it to the customer.
+  // The status the order already has is refused, except when DHL delivers a new order (see isFirstDelivery).
   async changeOrderStatus(id: number, statusId: number) {
     const order = await this.getOrderById(id);
     const newStatus = await this.getStatusById(statusId);
-    if (newStatus.id === order.statusId) {
+    if (newStatus.id === order.statusId && !(await this.isFirstDelivery(id, newStatus))) {
       throw new HttpError(409, `The order is already '${newStatus.label}'`);
     }
 
@@ -88,6 +91,14 @@ export class OrderService {
       await this.bookDhlWhenAllReady(updated.gfuOrderId);
     }
     return withCustomerOrderLink(updated);
+  }
+
+  // A new order is already 'Received' while its products are still at the warehouse. When DHL delivers them it
+  // sets 'Received' again: that is how the Control Tower hears that PRINTZ has the order now. It counts as a
+  // change only once, as the first one of the order.
+  private async isFirstDelivery(orderId: number, newStatus: PrintzStatus) {
+    if (newStatus.label !== RECEIVED_STATUS) return false;
+    return (await prisma.printzStatusChange.count({ where: { orderId } })) === 0;
   }
 
   // The status history of an order, oldest first, with the times in CET

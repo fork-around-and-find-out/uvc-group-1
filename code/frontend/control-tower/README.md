@@ -2,7 +2,9 @@
 
 The GIFTS-4-U Control Tower, built with Svelte 5 and SvelteKit (NFR16), based on the high-fidelity prototype in [products/prototype](../../../products/prototype/prototype.md).
 
-The orders, tasks and status changes come from the [control-tower-service](../../backend/control-tower-service), through the API gateway: when the Control Tower opens it calls `GET /control-tower/organizations`, `/control-tower/orders`, `/control-tower/tasks` and `/control-tower/status-changes` at the same time. The customer details (name, email, phone, B2B or B2C) and what each order contains (SKU, product, quantity) come from the [webshop-service](../../backend/webshop-service): `GET /webshop/customers` and `GET /webshop/orders`. A Control Tower order has the same id as its webshop order, and its `customer` is a webshop customer id. Without the webshop the orders and tasks are still shown, without customer details and products. The DHL shipments come from the [dhl-service](../../backend/dhl-service): `GET /dhl/orders`; a shipment's `gfuOrderId` is the Control Tower order id, which gives its expected delivery date. Without the dhl-service the DHL page says so and shows no shipments. Resolving a task calls `DELETE /control-tower/tasks/<id>`. When the backend can't be reached, the pages still open and say so above the page.
+The orders, tasks and status changes come from the [control-tower-service](../../backend/control-tower-service), through the API gateway: when the Control Tower opens it calls `GET /control-tower/organizations`, `/control-tower/orders`, `/control-tower/tasks` and `/control-tower/status-changes` at the same time. The customer details (name, email, phone, B2B or B2C) and what each order contains (SKU, product, quantity) come from the [webshop-service](../../backend/webshop-service): `GET /webshop/customers` and `GET /webshop/orders`. A Control Tower order has the same id as its webshop order, and its `customer` is a webshop customer id. Without the webshop the orders and tasks are still shown, without customer details and products. The DHL shipments come from the [dhl-service](../../backend/dhl-service): `GET /dhl/orders`; its expected delivery date is DHL's own, for the end of that route ("Not known" until DHL is on its way). Only the route to the customer shows the date of the Control Tower order (a shipment's `gfuOrderId` is that order's id), so it is the same as on the Orders page. Without the dhl-service the DHL page says so and shows no shipments. The PRINTZ production orders come from the [printz-service](../../backend/printz-service): `GET /printz/orders`. PRINTZ keeps one SKU per order and no quantity, so the products and quantities are those of the webshop order, and the expected delivery date is that of the Control Tower order. The stock on the Dashboard comes from the warehouse: `GET /control-tower/stock`. Without PRINTZ or the warehouse only that page or card says so. Resolving a task calls `DELETE /control-tower/tasks/<id>`. When the backend can't be reached, the pages still open and say so above the page.
+
+All of this is loaded again every 5 seconds, on every page, so an open page shows new statuses, tasks and shipments without a reload. The purchase orders, the sales trends and the Stock page's table are loaded when their page opens.
 
 The sales trends on the Dashboard come from the webshop service, through the API gateway (`GET /webshop/reports/sales-trends`): one compact row per product with the total and average units sold in the last 4 weeks (per week), the last 3 months and the last 12 months (per month), and a trend (up, down or steady compared with the product's usual week; "Too few sales" below 10 units in the last 12 months, "No sales" without any). It shows the top 5 by units sold in the last 12 months, with a button to show all products. When the service can't be reached, the Dashboard says so instead of showing the table.
 
@@ -10,7 +12,9 @@ The purchase orders to Hong Kong on the Dashboard and the Hong Kong page come fr
 
 Each purchase order also lists the exceptions Hong Kong reported on it (US-020): type, description, delay and time reported, in CET. An exception stays open until Hong Kong has the order ready for pickup; a purchase order with an open exception is highlighted.
 
-The stock, the inbound shipments, the PRINTZ production orders, the stock alert and the organisations' contact details are still the sample data from the prototype (`src/lib/sampleData.ts`): they belong to the other services.
+The Dashboard's stock watch shows the four products that are the emptiest compared to their re-order threshold, with the purchase order that restocks them, and the alert popup lists every product that is out of stock or below its threshold. Their names come from the sales trends.
+
+The inbound shipments and the organisations' contact details are still the sample data from the prototype (`src/lib/sampleData.ts`): they belong to the other services.
 
 ## Run it
 
@@ -27,7 +31,7 @@ Then the frontend:
 cd code/frontend/control-tower
 npm install
 npm run dev      # http://localhost:5173
-npm test         # smoke tests (every page renders, loading from the backend and resolving tasks work), the sales trend tests and the purchase order tests
+npm test         # smoke tests (every page renders, loading from the backend, refreshing and resolving tasks work), the sales trend tests and the purchase order tests
 npm run check    # type check
 npm run build    # production build into build/
 ```
@@ -38,29 +42,29 @@ The frontend calls the gateway at `http://localhost:3000`. To use another addres
 
 | URL | Page |
 | --- | --- |
-| `/` | Dashboard: open, late and delivered orders, the late purchase orders to Hong Kong, the sales trends (the top 5 products with the total and average units sold in the last 4 weeks, 3 months and 12 months and their trend; "Show all" lists every product), orders by status (click a status to see its orders and their current owner; updates every 5 seconds), open tasks and the latest status changes, with the alert popup |
+| `/` | Dashboard: open, late and delivered orders, the late purchase orders to Hong Kong, the sales trends (the top 5 products with the total and average units sold in the last 4 weeks, 3 months and 12 months and their trend; "Show all" lists every product), orders by status (click a status to see its orders and their current owner), open tasks, the stock watch and the latest status changes, with the alert popup for products that run low |
 | `/orders` | All orders with their customer (and email and phone links), SKU, product, current owner, status and expected delivery (and how many days late), with filters (B2B, B2C, needs attention, each status); the search box in the header opens `/orders?q=...` |
 | `/tasks` | Tasks & exceptions, business (B2B) customers first, then late orders,, each with a Resolve button |
 | `/stock` | Blank product inventory |
 | `/stock/inbound` | Purchase orders on their way from Hong Kong |
 | `/organisations/hong-kong` | Hong Kong Novelty Goods Inc.: every purchase order with its number, SKU, quantity, latest status, expected arrival and supplier exceptions; late ones and ones with an open exception highlighted, sortable by expected arrival |
-| `/organisations/printz` | PRINTZ |
+| `/organisations/printz` | PRINTZ: every production order with its order number, products (quantity, name and SKU), expected delivery date and latest PRINTZ status, filterable on in production and needs attention (delayed) |
 | `/organisations/dhl` | DHL shipments on all three routes (Hong Kong → Warehouse, Warehouse → PRINTZ, PRINTZ → Customer), filterable by route, with the order number, route, latest DHL status, expected delivery date and whether the shipment is international |
 
 Each organisation page shows that organisation's name and colours in the sidebar, so it is always clear whose page you are on. Its Problems box lists the tasks of the orders that organisation has right now.
 
-An order is late when its estimated delivery time has passed and it hasn't been delivered.
+An order is delivered once DHL delivered it or the customer confirmed that it arrived (`received` from the Webshop; the warehouse and PRINTZ have a `Received` too, for an order that just came in there). Every other order is open, and late when its estimated delivery time has passed.
 
 ## Where things are
 
 ```text
 src/
-  routes/                   one folder per page (+page.svelte); +layout.svelte is the sidebar around every page,
-                            +layout.ts loads the data from the backend
+  routes/                   one folder per page (+page.svelte); +layout.svelte is the sidebar around every page
+                            and refreshes the data, +layout.ts loads it from the backend
   lib/components/           small reusable parts: Card, Pill, StatCard, Icon, ShipmentTracker, FilterChips, AlertPopup, ...
-  lib/api.ts                the requests to the control-tower- and webshop-service, through the API gateway
-  lib/controlTower.svelte.ts the orders, tasks and status changes, shared by every page; resolving a task
-                            deletes it in the backend and removes it on every page
+  lib/api.ts                the requests to the control-tower-, webshop-, dhl- and printz-service, through the API gateway
+  lib/controlTower.svelte.ts the orders, tasks, status changes, shipments, production orders and stock, shared by
+                            every page; resolving a task deletes it in the backend and removes it on every page
   lib/salesTrends.ts        loads the sales summary from the webshop service API, and formats totals and averages
   lib/purchaseOrders.ts     loads the purchase orders from the control-tower-service, works out which are late, sorts them
   lib/sampleData.ts         the sample data from the prototype, for what isn't connected yet

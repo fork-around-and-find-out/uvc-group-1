@@ -42,7 +42,7 @@ npm start
 
 ### Docker
 
-`.env` is not baked into the image (it is listed in `.dockerignore`), so all environment variables must be passed in at `docker run` time. The final image only contains the compiled `dist/`, the generated Prisma client (for the seed script), production `node_modules` (plus the `prisma` and `tsx` CLIs), `prisma/`, `prisma.config.ts`, and `entrypoint.sh`. The image pre-creates `/data` for a mounted SQLite file:
+`.env` is not baked into the image (it is listed in `.dockerignore`), so all environment variables must be passed in at `docker run` time. The final image only contains the compiled `dist/`, the generated Prisma client (for the seed script), production `node_modules` (plus the `prisma` and `tsx` CLIs), `prisma/`, `prisma.config.ts`, `public/` (the images of the sample orders), and `entrypoint.sh`. The image pre-creates `/data` for a mounted SQLite file:
 
 ```bash
 docker build -t webshop-service .
@@ -198,6 +198,7 @@ prisma/
 ├── seed.ts                # Replaces all data with the sample data
 └── migrations/
 
+public/images/             # The images of the sample orders, as files
 data/                      # Local SQLite database (git-ignored, only .gitkeep is committed)
 
 prisma.config.ts           # Prisma 7 configuration
@@ -275,6 +276,7 @@ List endpoints marked *paged* accept `?limit=` and `?offset=`. Dates are sent as
 | POST | `/order-part-texts` | Add the color, size and letters to print on a part (FR19) |
 | PATCH | `/order-part-texts/:id` | Change a customization text |
 | GET | `/images/:id` | One customization image |
+| GET | `/images/<file>` | The image file of a sample order (`public/images`), e.g. `/images/02lw00.jpg`; PRINTZ links to it |
 | POST | `/images` | Add the path of an image to print on a part (FR19) |
 | PATCH | `/images/:id` | Change an image path |
 | GET | `/order-statuses` | All order statuses, in the order an order goes through them, each with its `delay` in days |
@@ -338,7 +340,7 @@ GET /products/02-L-W-00?quantity=100
 | `placed` | `POST /orders/place` | 0 | `payment delayed` or `processed` |
 | `payment delayed` | The webshop's staff, when a bank transfer is late | 2 days | `processed` (not back to `placed`, so the 2 days are added once) |
 | `processed` | Placing an order paid by card or Wero, or the staff once a bank transfer arrives. The webshop's **last** status: reaching it hands the order to the warehouse (`POST /orders { id, parts: [{ id, sku, quantity }] }` at the warehouse-service) and creates its production order at PRINTZ (see below), once | 0 | `in transit` or `delivered` |
-| `in transit` | Read from DHL (see below), once DHL has the order's shipment to the customer | 0 | `delivered` |
+| `in transit` | Read from DHL (see below), once DHL left with the order's shipment to the customer | 0 | `delivered` |
 | `delivered` | Read from DHL, once DHL delivered that shipment | 0 | the customer's actions below |
 
 Statuses are changed with `POST /orders/:id/status` (or `statusId` in `PATCH /orders/:id`), and only along this flow (409 otherwise):
@@ -353,7 +355,7 @@ Statuses are changed with `POST /orders/:id/status` (or `statusId` in `PATCH /or
 
 - Whenever orders are read (`GET /orders`, `GET /orders/:id`, `GET /customers/:id/orders`, and before a status change, confirm receipt, a return or a problem report), the orders that are `processed` or `in transit` are checked against DHL's shipments: one request to DHL's `GET /orders`, filtered by `gfuOrderId` for a single order.
 - Only DHL's shipment on the route `PRINTZ - customer` counts. Its other routes bring products to the warehouse and to PRINTZ, so their "delivered" doesn't mean the customer has the order. If DHL booked that route twice, the newest shipment counts.
-- DHL's `delivered` makes the order `delivered`. Any other status (picked up, processing, in transit, or one of its delays) makes it `in transit`, and a `cancelled` shipment changes nothing.
+- DHL's `delivered` makes the order `delivered`. DHL's `in transit`, or any other status once the shipment has a `pickupDate` (so also a delay on the way), makes it `in transit`. Before that the order stays `processed`: PRINTZ books DHL as soon as the order is ready, and DHL starts every booking at `picked up` while the parcel is still at PRINTZ. A `cancelled` shipment changes nothing.
 - Orders only move forward, and only if nobody changed their status in the meantime (so a confirm receipt is never undone).
 - These changes aren't sent to the Control Tower: DHL already sent them there, and sent again with the webshop as the author they would make the Control Tower think the webshop has the order.
 - When DHL can't be reached, the orders keep their status and a warning is logged once.
@@ -390,7 +392,7 @@ Reaching `processed` also creates the order's production order at PRINTZ, as `PO
 - One per webshop order, for every order (ready-made products too, as the warehouse ships every order to PRINTZ). The PRINTZ page lists all of the webshop order's products under it.
 - PRINTZ takes one SKU: the first personalised product's, or the first product's when nothing is personalised.
 - It is skipped when PRINTZ already has an order with that `gfuOrderId`. A PRINTZ that can't be reached or refuses it only gets it logged.
-- PRINTZ starts it at its first status, `Received`, while the products are still at the warehouse. When DHL later delivers them to PRINTZ and sets that status again, PRINTZ answers 409 and DHL logs it.
+- PRINTZ starts it at its first status, `Received`, while the products are still at the warehouse. When DHL later delivers them to PRINTZ it sets that status again, and PRINTZ then tells the Control Tower that it has the order.
 
 Customers then move orders on themselves:
 

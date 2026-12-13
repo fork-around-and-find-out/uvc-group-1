@@ -2,10 +2,13 @@
 	import '../app.css';
 	import { page } from '$app/state';
 	import Icon, { partnerIcons, type IconName } from '#lib/components/Icon.svelte';
-	import { controlTower } from '#lib/controlTower.svelte.ts';
+	import { controlTower, keepRefreshing } from '#lib/controlTower.svelte.ts';
 	import { partners } from '#lib/sampleData.ts';
 
 	let { children } = $props();
+
+	// The layout is around every page, so they all stay up to date while they are open
+	$effect(() => keepRefreshing());
 
 	const nav: { href: string; label: string; icon: IconName }[] = [
 		{ href: '/', label: 'Dashboard', icon: 'dashboard' },
@@ -63,6 +66,9 @@
 	<main class="page">
 		{#if controlTower.error}
 			<div class="notice" role="alert">{controlTower.error}</div>
+		{/if}
+		{#if controlTower.taskError}
+			<div class="notice" role="alert">{controlTower.taskError}</div>
 		{/if}
 		{@render children()}
 		<footer class="footer">

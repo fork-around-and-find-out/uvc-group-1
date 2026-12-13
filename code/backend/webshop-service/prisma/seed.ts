@@ -54,8 +54,8 @@ async function main() {
     data: [
       { id: 7, label: "placed", description: "The customer placed the order; the webshop is waiting for the payment", delay: 0 },
       { id: 8, label: "payment delayed", description: "The payment hasn't arrived yet, so the order waits at the webshop", delay: 2 },
-      { id: 3, label: "processed", description: "Order has not yet been shipped. Warehouse is processing order for shipment", delay: 0 },
-      { id: 2, label: "in transit", description: "Order has been shipped from warehouse and is in transit", delay: 0 },
+      { id: 3, label: "processed", description: "Order is being prepared and is not on its way to the customer yet", delay: 0 },
+      { id: 2, label: "in transit", description: "Order has been shipped and is on its way to the customer", delay: 0 },
       { id: 1, label: "delivered", description: "Order has been delivered succesfully", delay: 0 },
       { id: 4, label: "received", description: "Customer confirmed that the order arrived complete and undamaged", delay: 0 },
       { id: 5, label: "issue reported", description: "Customer reported a problem with the order", delay: 0 },
