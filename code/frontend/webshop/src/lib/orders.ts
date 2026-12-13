@@ -37,9 +37,9 @@ export const serviceStatusText = (status: string) => statusText(status.replaceAl
 export const latestUpdateText = ({ organization, status }: { organization: string; status: string }) =>
 	`${organizationText(organization)}: ${serviceStatusText(status)}`;
 
-// 'DHL reported a delay of 1 day'
-export const delayText = ({ organization, days }: ReportedDelay) =>
-	`${organizationText(organization)} reported a delay of ${days} ${days === 1 ? 'day' : 'days'}`;
+// 'DHL reported a delay of 1 day (stuck in customs)'
+export const delayText = ({ organization, days, reason }: ReportedDelay) =>
+	`${organizationText(organization)} reported a delay of ${days} ${days === 1 ? 'day' : 'days'}${reason ? ` (${reason})` : ''}`;
 
 // Until it is delivered an order has an expected delivery that matters, and can still be delayed
 export const isOnItsWay = (order: Order) =>

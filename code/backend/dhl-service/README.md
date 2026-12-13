@@ -73,6 +73,7 @@ erDiagram
         int    width_millimeters
         int    depth_millimeters
         date   pickup_date
+        int    delay_days
     }
     STATUS {
         int    id PK
@@ -84,7 +85,7 @@ erDiagram
 
 | Table | Purpose |
 | --- | --- |
-| `orders` | A shipment for a GFU order, travelling along a route leg (e.g. `Hong Kong - warehouse`), with its weight, dimensions and whether it is `fragile`. Blank items on the `warehouse - PRINTZ` leg have the same GFU order id as their production order in the PRINTZ service. `pickup_date` is when DHL picked the order up |
+| `orders` | A shipment for a GFU order, travelling along a route leg (e.g. `Hong Kong - warehouse`), with its weight, dimensions and whether it is `fragile`. Blank items on the `warehouse - PRINTZ` leg have the same GFU order id as their production order in the PRINTZ service. `pickup_date` is when DHL picked the order up, and `delay_days` all its delays since then, added together |
 | `statuses` | The lifecycle steps an order goes through; `delayDays` is the simulated time (in days) before the next step |
 
 ---
@@ -165,18 +166,21 @@ GET /health
 
 ### Orders and statuses
 
-Every order is returned with its full status in `orderStatus` and an `expectedDeliveryDate`. That date is not stored but calculated on every read (`src/lib/expectedDelivery.ts`): pickup date + transit days of the route (`Hong Kong - warehouse` 14, the 2 weeks of FR32; `warehouse - PRINTZ` 1, `PRINTZ - customer` 2) + the `delayDays` of the order's current status. It is `null` before pickup or for an unknown route.
+Every order is returned with its full status in `orderStatus` and an `expectedDeliveryDate`. That date is not stored but calculated on every read (`src/lib/expectedDelivery.ts`): pickup date + transit days of the route (`Hong Kong - warehouse` 14, the 2 weeks of FR32; `warehouse - PRINTZ` 1, `PRINTZ - customer` 2) + the order's `delayDays`. It is `null` before pickup or for an unknown route.
 
-A delay is a status change: move the order to a status with a delay (`staff shortage`, `road accident` or `stuck in customs`) with `POST /orders/:id/status`. The first move to `in transit` sets `pickupDate` to now.
+A delay is a status change: move the order to a status with a delay (`staff shortage`, `road accident` or `stuck in customs`) with `POST /orders/:id/status`. Its days are added to the order's `delayDays` and stay there when the order moves on, so the expected delivery doesn't jump back. The first move to `in transit` sets `pickupDate` to now; a delay before that is in the pickup date already, so `delayDays` starts at 0 again.
 
-Every new order and status change is also sent to the Control Tower (`POST /status-changes`) with the GFU order id, the old and new status, `DHL` as the `author` and the status's `delayDays` when it has one. On `Hong Kong - warehouse` the GFU order id is a purchase order, so the status goes to that purchase order instead (`POST /purchase-orders/:id/status`, e.g. `In transit`), where a delay moves its expected arrival. When an order on `warehouse - PRINTZ` is `delivered`, PRINTZ sets its order to `Received`; the warehouse confirms the reception of a purchase order itself. If another service can't be reached, the status still changes and an error is logged.
+- The status an order already has is refused (`409`), so its delay isn't added twice.
+- Only orders from Hong Kong cross a border: `stuck in customs` is refused (`409`) on the other two routes.
+
+Every new order and status change is also sent to the Control Tower (`POST /status-changes`) with the GFU order id, the old and new status, `DHL` as the `author` and the status's `delayDays` when it has one. `delivered` on `PRINTZ - customer` also gets `withCustomer: true`: the Control Tower then closes the tasks about the order's delays. On `Hong Kong - warehouse` the GFU order id is a purchase order, so the status goes to that purchase order instead (`POST /purchase-orders/:id/status`, e.g. `In transit`), where a delay moves its expected arrival. When an order on `warehouse - PRINTZ` is `delivered`, PRINTZ sets its order to `Received`; the warehouse confirms the reception of a purchase order itself. If another service can't be reached, the status still changes and an error is logged.
 
 | Method | Route | Description |
 | --- | --- | --- |
 | GET | `/orders` | All orders, *paged*. Filter with `?route=warehouse - PRINTZ` and/or `?gfuOrderId=3`, e.g. the blank items on their way to PRINTZ for a GFU order |
 | GET | `/orders/:id` | One order |
 | POST | `/orders` | Create an order; it starts at the initial status (the one with the lowest id): `{ "gfuOrderId": 42, "route": "warehouse - PRINTZ", "weightGrams": 1500, "heightMillimeters": 200, "widthMillimeters": 300, "depthMillimeters": 100, "fragile": true }`; `fragile` is optional and false by default |
-| POST | `/orders/:id/status` | Move an order to another status: `{ "statusId": 2 }`. Every change is sent to the Control Tower: to the customer order, or on `Hong Kong - warehouse` to the purchase order. Once `delivered` on `warehouse - PRINTZ`, PRINTZ's orders are set to Received; on `Hong Kong - warehouse` the warehouse confirms the reception itself |
+| POST | `/orders/:id/status` | Move an order to another status: `{ "statusId": 2 }`; `409` for the status it already has, and for `stuck in customs` on a route that isn't from Hong Kong. Every change is sent to the Control Tower: to the customer order, or on `Hong Kong - warehouse` to the purchase order. Once `delivered` on `warehouse - PRINTZ`, PRINTZ's orders are set to Received; on `Hong Kong - warehouse` the warehouse confirms the reception itself |
 | GET | `/statuses` | All statuses |
 
 ### Validation rules
@@ -318,7 +322,7 @@ The seed script creates:
 - **7 statuses**: `picked up`, `processing`, `in transit`, `staff shortage` (2 days delay), `road accident` (1 day), `stuck in customs` (1 day), `delivered`, with fixed ids 1–7
 - **3 orders**, all of them in the Control Tower seed too, so every status change shows up in the Control Tower:
   - `1`: `warehouse - PRINTZ`, `picked up` (the Control Tower has it at the warehouse)
-  - `2`: `PRINTZ - customer`, `in transit` (the Control Tower has it with DHL)
+  - `2`: `PRINTZ - customer`, `in transit`, picked up a day ago (the Control Tower has it with DHL)
   - `100003`: `Hong Kong - warehouse`, `picked up` (a purchase order: 3340 shirts that refill the warehouse's stock)
 
 ---

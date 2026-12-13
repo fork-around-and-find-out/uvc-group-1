@@ -40,7 +40,7 @@ const newOrder = {
 };
 
 // US-039: blank items from the warehouse to PRINTZ, already picked up. Linked to PRINTZ by the GFU order id.
-// The expected delivery date is calculated: pickup date + 1 day on this route, + 2 days while there is a staff shortage
+// The expected delivery date is calculated: pickup date + 1 day on this route, + 2 days after a staff shortage
 const blankItemShipment = { ...newOrder, pickupDate: '2026-12-20' };
 let shipmentId;
 
@@ -48,6 +48,9 @@ let shipmentId;
 const statusId = async (label) =>
   (await request('GET', '/statuses')).data?.data?.find((status) => status.label === label)?.id;
 const DAY_MS = 24 * 60 * 60 * 1000;
+const changeStatus = async (id, label) => request('POST', `/orders/${id}/status`, { body: { statusId: await statusId(label) } });
+// A new order on a route, and its id
+const createOn = async (route) => (await request('POST', '/orders', { body: { ...newOrder, route } })).data?.data?.id;
 
 const tests = [
   {
@@ -118,7 +121,8 @@ const tests = [
   },
   {
     name: 'Change order status', expect: 200,
-    fn: async () => request('POST', `/orders/${await firstOrderId()}/status`, { body: { statusId: 2 } }),
+    // A new order, so the test can run again: the status an order already has is refused
+    fn: async () => request('POST', `/orders/${await createOn(newOrder.route)}/status`, { body: { statusId: 2 } }),
     check: (res) => res.data?.data?.statusId === 2 && res.data.data.orderStatus?.id === 2,
   },
   {
@@ -159,16 +163,50 @@ const tests = [
   },
   { name: 'Invalid gfuOrderId filter returns 400', expect: 400, fn: () => request('GET', '/orders?gfuOrderId=abc') },
   {
-    name: 'A delay is a status change: the expected delivery date moves back by the delay days of the status', expect: 200,
-    fn: async () => request('POST', `/orders/${shipmentId}/status`, { body: { statusId: await statusId('staff shortage') } }),
+    name: 'A delay is a status change: the order arrives the delay days of the status later', expect: 200,
+    fn: () => changeStatus(shipmentId, 'staff shortage'),
     check: (res) => res.data?.data?.orderStatus?.label === 'staff shortage'
       && res.data.data.expectedDeliveryDate === '2026-12-23T00:00:00.000Z',
   },
   {
-    name: 'Back to in transit: the delay is gone and the pickup date stays the same', expect: 200,
-    fn: async () => request('POST', `/orders/${shipmentId}/status`, { body: { statusId: await statusId('in transit') } }),
+    name: 'Choosing the status it already has returns 409, so the delay is not added twice', expect: 409,
+    fn: () => changeStatus(shipmentId, 'staff shortage'),
+    check: (res) => res.data?.error?.message.includes("already 'staff shortage'"),
+  },
+  {
+    name: 'Back to in transit: the lost days stay, and so does the pickup date', expect: 200,
+    fn: () => changeStatus(shipmentId, 'in transit'),
     check: (res) => res.data?.data?.pickupDate === '2026-12-20T00:00:00.000Z'
-      && res.data.data.expectedDeliveryDate === '2026-12-21T00:00:00.000Z',
+      && res.data.data.delayDays === 2 && res.data.data.expectedDeliveryDate === '2026-12-23T00:00:00.000Z',
+  },
+  {
+    name: 'A second delay is added to the first', expect: 200,
+    fn: () => changeStatus(shipmentId, 'road accident'),
+    check: (res) => res.data?.data?.delayDays === 3 && res.data.data.expectedDeliveryDate === '2026-12-24T00:00:00.000Z',
+  },
+  {
+    name: 'A delay before the pickup is in the pickup date already', expect: 200,
+    fn: async () => {
+      const id = await createOn(newOrder.route);
+      await changeStatus(id, 'staff shortage');
+      return changeStatus(id, 'in transit');
+    },
+    check: (res) => res.data?.data?.delayDays === 0
+      && Date.parse(res.data.data.expectedDeliveryDate) - Date.parse(res.data.data.pickupDate) === DAY_MS,
+  },
+  {
+    name: 'An order from the warehouse to PRINTZ does not go through customs', expect: 409,
+    fn: async () => changeStatus(await createOn('warehouse - PRINTZ'), 'stuck in customs'),
+    check: (res) => res.data?.error?.message.includes('customs'),
+  },
+  {
+    name: 'An order from PRINTZ to the customer does not go through customs', expect: 409,
+    fn: async () => changeStatus(await createOn('PRINTZ - customer'), 'stuck in customs'),
+  },
+  {
+    name: 'An order from Hong Kong can be stuck in customs', expect: 200,
+    fn: async () => changeStatus(await createOn('Hong Kong - warehouse'), 'stuck in customs'),
+    check: (res) => res.data?.data?.orderStatus?.label === 'stuck in customs',
   },
   {
     name: 'Not picked up yet: no expected delivery date', expect: 201,
@@ -178,8 +216,7 @@ const tests = [
   {
     name: 'First move to in transit sets the pickup date to now, and expected delivery to a day later', expect: 200,
     fn: async () => {
-      const created = await request('POST', '/orders', { body: newOrder });
-      return request('POST', `/orders/${created.data?.data?.id}/status`, { body: { statusId: await statusId('in transit') } });
+      return changeStatus(await createOn(newOrder.route), 'in transit');
     },
     check: (res) => {
       const pickup = Date.parse(res.data?.data?.pickupDate);

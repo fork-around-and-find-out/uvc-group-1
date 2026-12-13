@@ -47,9 +47,10 @@ the fields that are sent.
 | POST | `/tasks` | Create a task: `{ "orderId": 1, "description": "Pack items into box", "action": "PACK" }` |
 | PATCH | `/tasks/:id` | Update a task's `orderId`, `description` or `action` |
 | DELETE | `/tasks/:id` | Delete a task (the Control Tower's Resolve button); sends back the deleted task |
+| GET | `/delays` | Every delay reported on an order, oldest first: `{ "orderId": 4, "author": "DHL", "days": 1, "reason": "stuck in customs", "purchaseOrderId": 7, "reportedAt": "..." }`; see [Delays](#delays) |
 | GET | `/status-changes` | All status changes |
 | GET | `/status-changes/:id` | One status change |
-| POST | `/status-changes` | Record a status change: `{ "orderId": 1, "author": "Warehouse", "lastStatus": "CREATED", "newStatus": "PICKING" }`. `author` is the sending organization's `name`, matched exactly (case included); the status change stores that organization's id. If it is not the order's `currentOwner`, the order's owner becomes `author` |
+| POST | `/status-changes` | Record a status change: `{ "orderId": 1, "author": "Warehouse", "lastStatus": "CREATED", "newStatus": "PICKING" }`. `author` is the sending organization's `name`, matched exactly (case included); the status change stores that organization's id. If it is not the order's `currentOwner`, the order's owner becomes `author`. Optional: `delayDays` (at most 365, see [Delays](#delays)), and `withCustomer: true` once the customer has the order, which removes the tasks about its delays |
 | PATCH | `/status-changes/:id` | Update a status change's `orderId`, `author` (an organization name), `lastStatus` or `newStatus` |
 | GET | `/staff` | All staff members (passwords are never returned) |
 | GET | `/staff/:id` | One staff member |
@@ -61,6 +62,24 @@ the fields that are sent.
 | GET | `/purchase-orders/:id` | One purchase order with its `expectedArrival`, its status history in `statusChanges` and the `exceptions` Hong Kong reported, oldest first. The list, `GET /purchase-orders`, has the `exceptions` too |
 | POST | `/purchase-orders/:id/status` | Hong Kong, DHL or the warehouse reports a status change: `{ "author": "Hong Kong", "status": "Preparing", "delayDays": 0, "changedAt": "2026-12-10T13:20:00+01:00", "expectedArrival": "2026-12-25T13:00:00+01:00" }`. The status must be one of Hong Kong's (`Confirmed`, `Preparing`, `Ready for pickup`), DHL's (`Picked up`, `Processing`, `In transit`, `Staff shortage`, `Road accident`, `Stuck in customs`, `Delivered`) or `Received`, which the warehouse sends. `changedAt` is saved in CET. DHL leaves `expectedArrival` out: then `delayDays` is added to the one the purchase order has. `409` for one of Hong Kong's statuses once DHL has it, and for any status once it is `Received`; the author must be an organization name exactly as in the seed (`404` otherwise) |
 | POST | `/purchase-orders/:id/exceptions` | Hong Kong reports an exception: `{ "type": "Incident", "description": "Fire in the factory", "delayDays": 5, "reportedAt": "2026-12-10T13:20:00+01:00", "expectedArrival": "2026-12-30T13:00:00+01:00" }`. The type must be `Out of stock`, `Unable to fulfil` or `Incident`; the purchase order keeps the new expected arrival. `409` once DHL has it |
+
+### Delays
+
+A service reports a delay as `delayDays`: with a status of an order (`POST /status-changes`), or with a status or an
+exception of a purchase order. For every delay of an order the Control Tower
+
+- moves the order's expected delivery that many days later;
+- saves the delay with who reported it and why (`GET /delays`). The webshop reads these to tell the customer why the
+  order is late;
+- adds a `CONTACT` task, e.g. "DHL reported a delay of 1 day (road accident). Now expected on 21 December 2026".
+
+Resolving the task only removes the task, not the delay. The tasks that are still there go once the customer has the
+order (`withCustomer`): DHL sends that when it delivers to the customer, and the webshop when the customer confirms it.
+
+A delay on a purchase order, by Hong Kong or by DHL on the way to the warehouse, counts for the order that waits for its
+stock (its `orderId`), until the warehouse reports `Picking`. An order that waits for several purchase orders waits for the
+slowest one, so only the days that make the longest delay longer are added. A purchase order without an `orderId` only
+refills the stock, so only its own `expectedArrival` moves.
 
 Errors: `400` for invalid input, `404` for an unknown order, organization, task, status
 change, staff member or purchase order (also when a body refers to one), and `409` when a staff username

@@ -26,6 +26,7 @@ model Order {
   ownerOrganization   Organization @relation(fields: [currentOwner], references: [id])
   status                String
   statusChanges          StatusChange[]
+  delays                Delay[]
   estimatedDeliveryTime DateTime @map("estimated_delivery_time")
   @@map("orders")
 }
@@ -37,6 +38,25 @@ model Task {
   description String
   action String
   @@map("tasks")
+}
+
+// A delay of an order, reported by a service. It stays when staff resolve its task, so the webshop can keep telling
+// the customer why the order is late
+model Delay {
+  id              Int            @id @default(autoincrement())
+  orderId         Int            @map("order_id")
+  order           Order          @relation(fields: [orderId], references: [id])
+  // The purchase order it was reported on, when the order waits for that stock; null for a delay of the order itself
+  purchaseOrderId Int?           @map("purchase_order_id")
+  purchaseOrder   PurchaseOrder? @relation(fields: [purchaseOrderId], references: [id])
+  // The organization that reported it, as named in the seed
+  author          String
+  // How many days later the order arrives
+  days            Int
+  // e.g. 'stuck in customs'; null when the service didn't say why
+  reason          String?
+  reportedAt      DateTime       @default(now()) @map("reported_at")
+  @@map("delays")
 }
 
 model StatusChange {
@@ -77,6 +97,7 @@ model PurchaseOrder {
   expectedArrival String?   @map("expected_arrival")
   statusChanges PurchaseOrderStatusChange[]
   exceptions    PurchaseOrderException[]
+  delays        Delay[]
   @@map("purchase_orders")
 }
 

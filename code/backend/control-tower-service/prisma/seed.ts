@@ -20,6 +20,7 @@ async function main() {
   // Clear tables (children before parents to respect foreign keys)
   await prisma.statusChange.deleteMany();
   await prisma.task.deleteMany();
+  await prisma.delay.deleteMany();
   await prisma.order.deleteMany();
   await prisma.organization.deleteMany();
   await prisma.controlTowerStaff.deleteMany();

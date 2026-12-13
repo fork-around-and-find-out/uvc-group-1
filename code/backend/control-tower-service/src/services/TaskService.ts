@@ -4,6 +4,10 @@ import type { CreateTaskInput, UpdateTaskInput, PaginationQuery } from '../valid
 
 // The action of the task an order gets while it waits for stock (US-026)
 export const RESTOCK_ACTION = 'RESTOCK';
+// The action of the task an order gets for every delay: staff contact the customer about it (US-024)
+export const CONTACT_ACTION = 'CONTACT';
+// The warehouse starts an order at this status once all its products are in stock: it doesn't wait for a restock anymore
+export const PICKING_STATUS = 'Picking';
 
 export class TaskService {
   async getAll({ limit, offset }: PaginationQuery = { offset: 0 }) {
@@ -36,6 +40,11 @@ export class TaskService {
   // The order has all its stock, so there is nothing left to do; staff may have resolved the tasks already
   async removeRestockTasks(orderId: number) {
     await prisma.task.deleteMany({ where: { orderId, action: RESTOCK_ACTION } });
+  }
+
+  // The customer has the order, so there is nobody left to contact about its delays
+  async removeDelayTasks(orderId: number) {
+    await prisma.task.deleteMany({ where: { orderId, action: CONTACT_ACTION } });
   }
 
   private async ensureOrderExists(orderId: number) {

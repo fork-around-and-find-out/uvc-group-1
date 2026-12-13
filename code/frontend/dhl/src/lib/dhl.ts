@@ -39,6 +39,11 @@ export function isInternational(order: DhlOrder) {
 	return order.route.startsWith('Hong Kong');
 }
 
+// The statuses the picker of an order offers: only an order from Hong Kong goes through customs
+export function statusesFor(order: DhlOrder, statuses: ApiDhlStatus[]) {
+	return statuses.filter((status) => status.label !== 'stuck in customs' || isInternational(order) || status.id === order.statusId);
+}
+
 export function ordersFor(orders: DhlOrder[], filter: string) {
 	if (filter === 'international') return orders.filter((order) => isInternational(order));
 	if (filter === 'domestic') return orders.filter((order) => !isInternational(order));

@@ -102,16 +102,13 @@ let fakes = null;
 const newFakes = () => ({
   // The Control Tower's orders by id: { id, customer, status, estimatedDeliveryTime }
   controlTower: new Map(),
-  // Its organizations (as its seed names them), status changes, tasks and purchase orders
+  // Its organizations (as its seed names them), status changes and delays
   organizations: ['Hong Kong', 'Warehouse', 'Webshop', 'DHL', 'PRINTZ'].map((name, index) => ({ id: index + 1, name })),
   statusChanges: [],
-  tasks: [],
-  // { id, sku, quantity, orderId, requestedDate, status, statusChanges: [{ status, delayDays }], exceptions: [{ type, delayDays }] }
-  purchaseOrders: [],
+  // { id, orderId, author, days, reason, purchaseOrderId, reportedAt }
+  delays: [],
   // The orders the warehouse got: { id, parts }
   warehouse: [],
-  // The SKUs the warehouse has too few of: it orders them from Hong Kong through the Control Tower, as it takes an order in
-  shortSkus: new Set(),
   // PRINTZ's production orders: { id, gfuOrderId, sku, status }, starting with the ones PRINTZ's seed has for orders 1-3
   printz: [
     { id: 1, gfuOrderId: 1, sku: '02-L-W-00', status: { label: 'Delayed' } },
@@ -606,6 +603,18 @@ const tests = [
     },
   },
   {
+    name: 'A date the Control Tower moves without a new delay: the order follows it, without a second email about the payment', expect: 200, fakes: true,
+    fn: async (ctx) => {
+      const atControlTower = fakes.controlTower.get(ctx.unpaidOrder.id);
+      ctx.movedTo = new Date(Date.parse(atControlTower.estimatedDeliveryTime) + DAY_MS).toISOString();
+      atControlTower.estimatedDeliveryTime = ctx.movedTo;
+      const page = await request('GET', `/orders/${ctx.unpaidOrder.id}`);
+      ctx.emails = await delayEmails(ctx, ctx.unpaidOrder.id);
+      return page;
+    },
+    check: (res, ctx) => dataOf(res)?.estimatedDelivery === ctx.movedTo && ctx.emails.length === 1,
+  },
+  {
     name: 'Move a delayed payment back to placed (its 2 days are added only once)', expect: 409,
     fn: (ctx) => asStaff('POST', `/orders/${ctx.unpaidOrder.id}/status`, { body: { statusId: SEED.status.placed } }),
     check: (res) => isError('CONFLICT')(res) && res.data.error.message.includes("can't go back"),
@@ -620,15 +629,6 @@ const tests = [
     fn: (ctx) => request('POST', '/order-parts', { body: { orderId: ctx.unpaidOrder.id, sku: PRE_MADE_SKU, quantity: 1 } }),
   },
   {
-    name: 'The warehouse has too few "Best Boss" mugs, so it will order them from Hong Kong', expect: 200, fakes: true,
-    fn: (ctx) => {
-      // An hour ago, before this order was placed: for an older order with the same id, from before the webshop was seeded again
-      fakes.purchaseOrders.push({ id: 100, sku: PRE_MADE_SKU, quantity: 1, orderId: ctx.unpaidOrder.id, requestedDate: new Date(Date.now() - 3600 * 1000).toISOString(), status: 'Confirmed', statusChanges: [{ status: 'Confirmed', delayDays: 5 }], exceptions: [] });
-      fakes.shortSkus.add(PRE_MADE_SKU);
-      return request('GET', '/health');
-    },
-  },
-  {
     name: 'Hand the paid order to the warehouse', expect: 200,
     fn: (ctx) => asStaff('POST', `/orders/${ctx.unpaidOrder.id}/status`, { body: { statusId: SEED.status.processed } }),
     check: statusIs('processed'),
@@ -640,36 +640,45 @@ const tests = [
       && fakes.printz.filter((order) => order.gfuOrderId === ctx.unpaidOrder.id).map((order) => order.sku).join() === PRE_MADE_SKU,
   },
   {
-    name: "Hong Kong delays the restock of its product by 3 days: the order's date moves 3 days, shown as Hong Kong's delay", expect: 200, fakes: true,
+    name: "Hong Kong's fire holds up the stock the order waits for (+3 days): its date moves, with the reason", expect: 200, fakes: true,
     fn: (ctx) => {
-      // The purchase order the warehouse made when it took the order in; Hong Kong reports 2 + 1 days of delay on it
-      const purchaseOrder = fakes.purchaseOrders.find(({ id, orderId }) => id !== 100 && orderId === ctx.unpaidOrder.id);
-      Object.assign(purchaseOrder, {
-        status: 'Preparing',
-        statusChanges: [{ status: 'Confirmed', delayDays: 0 }, { status: 'Preparing', delayDays: 2 }],
-        exceptions: [{ type: 'Incident', delayDays: 1 }],
-      });
-      ctx.restockDelayTo = new Date(Date.parse(fakes.controlTower.get(ctx.unpaidOrder.id).estimatedDeliveryTime) + 3 * DAY_MS).toISOString();
+      // An hour ago, before this order was placed: for an older order with the same id, from before the webshop was seeded again
+      fakes.delays.push({ id: 100, orderId: ctx.unpaidOrder.id, author: 'DHL', days: 5, reason: 'road accident', purchaseOrderId: null, reportedAt: new Date(Date.now() - 3600 * 1000).toISOString() });
+      delayAtFakeControlTower({ orderId: ctx.unpaidOrder.id, author: 'Hong Kong', days: 3, reason: 'Incident: Fire in the factory', purchaseOrderId: 7 });
+      ctx.restockDelayTo = fakes.controlTower.get(ctx.unpaidOrder.id).estimatedDeliveryTime;
       return request('GET', `/orders/${ctx.unpaidOrder.id}`);
     },
     check: (res, ctx) => dataOf(res)?.estimatedDelivery === ctx.restockDelayTo
-      && JSON.stringify(dataOf(res).tracking.delays.filter(({ organization }) => organization === 'Hong Kong')) === JSON.stringify([{ organization: 'Hong Kong', days: 3 }])
+      && delaysIn(dataOf(res)) === 'Webshop 2 payment delayed, Hong Kong 3 Incident: Fire in the factory'
       && dataOf(res).tracking.latest.organization === 'Webshop',
   },
   {
-    name: "Reading it again doesn't add Hong Kong's delay twice", expect: 200, fakes: true,
+    name: 'My orders has the same date, and the delay once', expect: 200, fakes: true,
     fn: (ctx) => request('GET', `/customers/${ctx.customer.id}/orders`),
-    check: (res, ctx) => dataOf(res)?.find(({ id }) => id === ctx.unpaidOrder.id)?.estimatedDelivery === ctx.restockDelayTo,
+    check: (res, ctx) => {
+      const order = dataOf(res)?.find(({ id }) => id === ctx.unpaidOrder.id);
+      return order?.estimatedDelivery === ctx.restockDelayTo && delaysIn(order).endsWith(', Hong Kong 3 Incident: Fire in the factory');
+    },
   },
   {
-    name: "DHL is held up by customs on the way from Hong Kong (+1 day): shown as DHL's delay, next to Hong Kong's", expect: 200, fakes: true,
-    fn: (ctx) => {
-      const purchaseOrder = fakes.purchaseOrders.find(({ id, orderId }) => id !== 100 && orderId === ctx.unpaidOrder.id);
-      purchaseOrder.statusChanges.push({ status: 'In transit', author: 'DHL', delayDays: 0 }, { status: 'Stuck in customs', author: 'DHL', delayDays: 1 });
-      return request('GET', `/orders/${ctx.unpaidOrder.id}`);
+    name: 'The customer got one email about it, with the reason (FR21), next to the one about the payment', expect: 200, fakes: true,
+    fn: async (ctx) => { ctx.emails = await delayEmails(ctx, ctx.unpaidOrder.id); return request('GET', '/health'); },
+    check: (_res, ctx) => ctx.emails.length === 2
+      && ctx.emails[1].includes('Reason: Our supplier in Hong Kong reported a delay of 3 days (Incident: Fire in the factory)\n'),
+  },
+  {
+    name: 'Two delays at once (customs +1 day, the warehouse +2 days), read by three pages at the same moment', expect: 200, fakes: true,
+    fn: async (ctx) => {
+      delayAtFakeControlTower({ orderId: ctx.unpaidOrder.id, author: 'DHL', days: 1, reason: 'stuck in customs', purchaseOrderId: 7 });
+      reportToFakeControlTower({ orderId: ctx.unpaidOrder.id, author: 'Warehouse', lastStatus: 'Received', newStatus: 'Delayed', delayDays: 2 });
+      const [page] = await Promise.all([1, 2, 3].map(() => request('GET', `/orders/${ctx.unpaidOrder.id}`)));
+      ctx.emails = await delayEmails(ctx, ctx.unpaidOrder.id);
+      return page;
     },
-    check: (res, ctx) => dataOf(res)?.estimatedDelivery === new Date(Date.parse(ctx.restockDelayTo) + DAY_MS).toISOString()
-      && JSON.stringify(dataOf(res).tracking.delays.slice(-2)) === JSON.stringify([{ organization: 'Hong Kong', days: 3 }, { organization: 'DHL', days: 1 }]),
+    check: (res, ctx) => dataOf(res)?.estimatedDelivery === new Date(Date.parse(ctx.restockDelayTo) + 3 * DAY_MS).toISOString()
+      && delaysIn(dataOf(res)).endsWith(', DHL 1 stuck in customs, Warehouse 2 null')
+      && ctx.emails.length === 3
+      && ctx.emails[2].includes('Reason: DHL reported a delay of 1 day (stuck in customs); Our warehouse reported a delay of 2 days\n'),
   },
   {
     name: 'Move an order back to the webshop once it went to the warehouse', expect: 409,
@@ -714,16 +723,6 @@ const tests = [
     check: (res) => dataOf(res)?.deliveryAddress === DELIVERY_ADDRESS,
   },
   {
-    name: "Hong Kong delays a purchase order that only refills the stock: the order it was made with has no delay", expect: 200, fakes: true,
-    fn: (ctx) => {
-      // As many as the order has, made while the warehouse took it in: what it does when its stock was exactly at the threshold
-      fakes.purchaseOrders.push({ id: 101, sku: CUSTOM_SKU, quantity: 2, orderId: null, requestedDate: new Date().toISOString(), status: 'Preparing', statusChanges: [{ status: 'Preparing', delayDays: 9 }], exceptions: [] });
-      return request('GET', `/orders/${ctx.paidOrder.id}`);
-    },
-    check: (res, ctx) => dataOf(res)?.estimatedDelivery === ctx.paidOrder.estimatedDelivery
-      && !dataOf(res).tracking.delays.some(({ organization }) => organization === 'Hong Kong'),
-  },
-  {
     name: 'Place an order without a delivery address', expect: 400,
     fn: (ctx) => request('POST', '/orders/place', { body: { customerId: ctx.customer.id, paymentMethod: 'wero', parts: [{ sku: PRE_MADE_SKU, quantity: 1 }] } }),
     check: isError('VALIDATION_ERROR'),
@@ -758,7 +757,7 @@ const tests = [
     },
     check: (res, ctx) => dataOf(res)?.estimatedDelivery === ctx.dhlDelayTo
       && dataOf(res).tracking.latest.organization === 'DHL' && dataOf(res).tracking.latest.status === 'road accident'
-      && JSON.stringify(dataOf(res).tracking.delays) === JSON.stringify([{ organization: 'DHL', days: 1 }]),
+      && delaysIn(dataOf(res)) === 'DHL 1 road accident',
   },
   {
     name: 'My orders shows the same date, status and delay (US-008)', expect: 200, fakes: true,
@@ -775,10 +774,10 @@ const tests = [
       ctx.hongKongReportedTo = fakes.controlTower.get(ctx.paidOrder.id).estimatedDeliveryTime;
       return request('GET', `/orders/${ctx.paidOrder.id}`);
     },
-    // The Control Tower moved its date (the webshop follows it), but the status and delays leave Hong Kong out
+    // The Control Tower moved its date, so the delay shows, but the latest status leaves Hong Kong out
     check: (res, ctx) => dataOf(res)?.estimatedDelivery === ctx.hongKongReportedTo
       && dataOf(res).tracking.latest.organization === 'DHL'
-      && !dataOf(res).tracking.delays.some(({ organization }) => organization === 'Hong Kong'),
+      && delaysIn(dataOf(res)) === 'DHL 1 road accident, Hong Kong 4 IN_PRODUCTION',
     save: (res, ctx) => { ctx.dhlDelayTo = ctx.hongKongReportedTo; },
   },
   {
@@ -867,6 +866,15 @@ const tests = [
     name: 'Confirm receipt', expect: 200,
     fn: (ctx) => request('POST', `/orders/${ctx.order.id}/confirm-receipt`),
     check: statusIs('received'),
+  },
+  {
+    name: 'The Control Tower is told that the customer has it, so it can close the tasks about its delays', expect: 200, fakes: true,
+    fn: () => request('GET', '/health'),
+    check: (_res, ctx) => {
+      const changes = fakes.statusChanges.filter(({ orderId }) => orderId === ctx.order.id);
+      return changes.at(-1).newStatus === 'received' && changes.at(-1).withCustomer === true
+        && changes.slice(0, -1).every(({ withCustomer }) => withCustomer === undefined);
+    },
   },
   {
     name: 'Confirm receipt twice', expect: 409,
@@ -1033,19 +1041,33 @@ const tests = [
   },
 ];
 
+// A delay as the Control Tower saves it (control-tower-service DelayService): it moves the order's expected delivery
+function delayAtFakeControlTower({ orderId, author, days, reason, purchaseOrderId = null }) {
+  const order = fakes.controlTower.get(orderId);
+  order.estimatedDeliveryTime = new Date(Date.parse(order.estimatedDeliveryTime) + days * DAY_MS).toISOString();
+  fakes.delays.push({ id: fakes.delays.length + 1, orderId, author, days, reason, purchaseOrderId, reportedAt: new Date().toISOString() });
+}
+
 // A status change as the Control Tower saves it (control-tower-service OrderService.createStatusChange): the order takes
-// the new status, a delay moves its expected delivery and goes on the task list. The tests use it to play DHL or PRINTZ.
-function reportToFakeControlTower({ orderId, author, lastStatus, newStatus, delayDays }) {
+// the new status, with its delay. The tests use it to play DHL or PRINTZ.
+function reportToFakeControlTower({ orderId, author, lastStatus, newStatus, delayDays, withCustomer }) {
   const order = fakes.controlTower.get(orderId);
   const organization = fakes.organizations.find(({ name }) => name === author);
   if (!order || !organization) return false;
-  fakes.statusChanges.push({ id: fakes.statusChanges.length + 1, orderId, author: organization.id, lastStatus, newStatus, changedAt: new Date().toISOString() });
+  fakes.statusChanges.push({ id: fakes.statusChanges.length + 1, orderId, author: organization.id, lastStatus, newStatus, withCustomer, changedAt: new Date().toISOString() });
   order.status = newStatus;
-  if (delayDays) {
-    order.estimatedDeliveryTime = new Date(Date.parse(order.estimatedDeliveryTime) + delayDays * DAY_MS).toISOString();
-    fakes.tasks.push({ id: fakes.tasks.length + 1, orderId, description: `${author} reported a delay of ${delayDays} days`, action: 'CONTACT' });
-  }
+  if (delayDays) delayAtFakeControlTower({ orderId, author, days: delayDays, reason: newStatus === 'Delayed' ? null : newStatus });
   return true;
+}
+
+// An order's delays in one line: 'DHL 1 road accident, Warehouse 2 null'
+const delaysIn = (order) => order.tracking.delays.map(({ organization, days, reason }) => `${organization} ${days} ${reason}`).join(', ');
+
+// The delay emails the customer got about an order, oldest first: the webshop-service writes them to its log
+async function delayEmails(ctx, orderId) {
+  // The log can arrive just after the answer
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  return ctx.log().split('[email]').filter((email) => email.includes(`Subject: Your GIFTS-4-U order #${orderId} is delayed`));
 }
 
 // The fake Control Tower, warehouse, PRINTZ and DHL, each under its own path: /control-tower/orders, /dhl/orders, ...
@@ -1076,14 +1098,7 @@ async function answerAsFake(req, res) {
     }
     if (route === 'GET /status-changes') return send(200, fakes.statusChanges);
     if (route === 'GET /organizations') return send(200, fakes.organizations);
-    if (route === 'GET /tasks') return send(200, fakes.tasks);
-    if (route === 'GET /purchase-orders') {
-      return send(200, fakes.purchaseOrders.map(({ statusChanges: _changes, exceptions: _exceptions, ...purchaseOrder }) => purchaseOrder));
-    }
-    if (route === 'GET /purchase-orders/:id') {
-      const purchaseOrder = fakes.purchaseOrders.find(({ id }) => id === orderId);
-      return purchaseOrder ? send(200, purchaseOrder) : send(404, 'Purchase order not found');
-    }
+    if (route === 'GET /delays') return send(200, fakes.delays);
     if (route === 'GET /orders') return send(200, [...fakes.controlTower.values()]);
     if (route === 'GET /orders/:id') return order ? send(200, order) : send(404, 'Order not found');
     if (route === 'PATCH /orders/:id') {
@@ -1098,10 +1113,6 @@ async function answerAsFake(req, res) {
     if (route === 'POST /orders') {
       if (!input.parts?.length) return send(400, 'An order needs at least one part');
       fakes.warehouse.push(input);
-      // Like the warehouse's reorderStock: POST /purchase-orders { sku, quantity, orderId } at the Control Tower
-      for (const { sku, quantity } of input.parts.filter(({ sku }) => fakes.shortSkus.has(sku))) {
-        fakes.purchaseOrders.push({ id: fakes.purchaseOrders.length + 1, sku, quantity, orderId: input.id, requestedDate: new Date().toISOString(), status: null, statusChanges: [], exceptions: [] });
-      }
       return send(201, input);
     }
   }
@@ -1192,7 +1203,8 @@ async function runTests() {
     ? `Target: its own webshop-service at ${BASE}, on a throwaway database, with fake Control Tower, warehouse, PRINTZ and DHL\n`
     : `Target: ${BASE} (keeps everything the test creates; the tests that need the fake services are skipped)\n`);
 
-  const ctx = {};
+  // log: what the webshop-service wrote so far
+  const ctx = { log: () => own?.log() ?? '' };
   let failed = 0;
   let skipped = 0;
   for (const test of tests) {

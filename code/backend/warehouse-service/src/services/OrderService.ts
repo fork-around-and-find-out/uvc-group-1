@@ -1,4 +1,5 @@
 import { prisma } from '../lib/prisma.js';
+import { parcelFor } from '../lib/parcel.js';
 import { HttpError } from '../middleware/errorHandling.js';
 import { CreateOrderInput, PaginationQuery } from '../validation/schemas.js';
 import { stockService } from './StockService.js';
@@ -17,9 +18,6 @@ const PICKING_STATUS_LABEL = 'Picking';
 // Next to Received the only status an order can have while it waits for stock
 const DELAYED_STATUS_LABEL = 'Delayed';
 const DHL_ROUTE = 'warehouse - PRINTZ';
-
-// DHL needs a weight and dimensions; the warehouse does not track them, so they are made up
-const randomInt = (min: number, max: number) => Math.floor(Math.random() * (max - min + 1)) + min;
 
 // The Control Tower keeps the history of every order, the warehouse sends it its status changes
 const CONTROL_TOWER_SERVICE_URL = process.env.CONTROL_TOWER_SERVICE_URL || 'http://localhost:4000';
@@ -174,15 +172,13 @@ export class OrderService {
 
   // Ship the order from the warehouse to PRINTZ; DHL starts every new order at its own initial status.
   // The shipment is fragile when at least one of its products is
-  async sendToDhl(gfuOrderId: number, skus: string[]) {
-    const fragileProducts = await prisma.stock.count({ where: { sku: { in: skus }, fragile: true } });
+  async sendToDhl(gfuOrderId: number, parts: { sku: string; quantity: number }[]) {
+    const fragileProducts = await prisma.stock.count({ where: { sku: { in: parts.map((part) => part.sku) }, fragile: true } });
+    const products = parts.reduce((sum, part) => sum + part.quantity, 0);
     await this.postJson(`${DHL_SERVICE_URL}/orders`, {
       gfuOrderId: gfuOrderId,
       route: DHL_ROUTE,
-      weightGrams: randomInt(100, 5000),
-      heightMillimeters: randomInt(50, 1000),
-      widthMillimeters: randomInt(50, 1000),
-      depthMillimeters: randomInt(50, 1000),
+      ...parcelFor(products),
       fragile: fragileProducts > 0,
     });
   }
@@ -219,6 +215,10 @@ export class OrderService {
   async changeStatus(id: number, statusId: number) {
     const order = await this.getById(id);
     const newStatus = await this.getStatusById(statusId);
+    // Otherwise choosing Delayed twice would add its delay twice
+    if (newStatus.id === order.statusId) {
+      throw new HttpError(409, `The order is already '${newStatus.label}'`);
+    }
 
     // An order can't be picked or shipped before all its products are in stock
     const waitsForStock = order.parts.some((part) => !part.inStock);
@@ -233,8 +233,8 @@ export class OrderService {
     });
 
     await this.sendStatusChange(updated.id, order.status.label, updated.status.label, updated.status.delay);
-    if (updated.status.label === READY_FOR_PICKUP_LABEL && order.status.label !== READY_FOR_PICKUP_LABEL) {
-      await this.sendToDhl(updated.id, updated.parts.map((part) => part.sku));
+    if (updated.status.label === READY_FOR_PICKUP_LABEL) {
+      await this.sendToDhl(updated.id, updated.parts);
     }
     return updated;
   }

@@ -4,7 +4,7 @@ import { createRawSnippet } from 'svelte';
 import { render } from 'svelte/server';
 import { describe, expect, it, vi } from 'vitest';
 import { API_URL, changeOrderStatus, type ApiDhlOrder } from '#lib/api.ts';
-import { formatDimensions, formatWeight, isInternational, ordersFor, statusOptionLabel, toDhlOrders } from '#lib/dhl.ts';
+import { formatDimensions, formatWeight, isInternational, ordersFor, statusesFor, statusOptionLabel, toDhlOrders } from '#lib/dhl.ts';
 import Layout from './routes/+layout.svelte';
 import Orders from './routes/+page.svelte';
 import { load, type OrdersData } from './routes/+page.ts';
@@ -136,6 +136,23 @@ describe('Changing the status of an order', () => {
 		expect(statusOptionLabel({ id: 4, label: 'staff shortage', description: '', delayDays: 2 })).toBe('Staff shortage (+2 days)');
 		expect(statusOptionLabel({ id: 5, label: 'road accident', description: '', delayDays: 1 })).toBe('Road accident (+1 day)');
 		expect(statusOptionLabel(received)).toBe('Received');
+	});
+});
+
+describe('Customs', () => {
+	const customs = { ...status(6, 'stuck in customs'), delayDays: 1 };
+
+	it('offers Stuck in customs only for the order from Hong Kong', async () => {
+		const answers = { ...gatewayAnswers, '/dhl/statuses': { data: [...backendStatuses, customs] } };
+		const html = renderOrders(await loadWith(fakeGateway(answers)));
+		// Three orders: one from Hong Kong, two on the routes inside the Netherlands
+		expect(html.match(/>Delivered<\/option>/g)).toHaveLength(3);
+		expect(html.match(/>Stuck in customs \(\+1 day\)<\/option>/g)).toHaveLength(1);
+	});
+
+	it('still shows it for an order that already has it', () => {
+		const [domestic] = toDhlOrders([order(2, 'warehouse - PRINTZ', customs, false)]);
+		expect(statusesFor(domestic, [processing, customs])).toEqual([processing, customs]);
 	});
 });
 

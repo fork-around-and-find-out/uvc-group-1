@@ -1,6 +1,7 @@
 import { prisma } from '../lib/prisma.js';
 import { HttpError } from '../middleware/errorHandling.js';
-import { TaskService } from './TaskService.js';
+import { DelayService } from './DelayService.js';
+import { PICKING_STATUS, TaskService } from './TaskService.js';
 import type {
   CreateOrderInput,
   UpdateOrderInput,
@@ -12,8 +13,9 @@ import type {
 } from '../validation/schemas.js';
 
 const taskService = new TaskService();
-// The warehouse starts an order at this status once all its products are in stock
-const PICKING_STATUS = 'Picking';
+const delayService = new DelayService();
+// What the warehouse and PRINTZ call a delay. It doesn't say why, so it isn't shown as the reason
+const DELAYED_STATUS = 'Delayed';
 
 export class OrderService {
   // --- Orders ---
@@ -64,35 +66,26 @@ export class OrderService {
     return statusChange;
   }
 
-  async createStatusChange({ delayDays, author, ...input }: CreateStatusChangeInput) {
-    const order = await this.getOrderById(input.orderId);
+  // The order takes on the new status; a delay also moves its expected delivery (DelayService).
+  // withCustomer: the service says that the customer has the order now
+  async createStatusChange({ delayDays, withCustomer, author, ...input }: CreateStatusChangeInput) {
+    await this.getOrderById(input.orderId);
     const organization = await this.getOrganizationByName(author);
-
-    // The order takes on the new status; with a delay, its new expected delivery = previous expected delivery + the delay
-    let estimatedDeliveryTime: Date | undefined;
-    if (delayDays) {
-      // New expected delivery = previous expected delivery + the delay
-      estimatedDeliveryTime = new Date(order.estimatedDeliveryTime);
-      estimatedDeliveryTime.setDate(estimatedDeliveryTime.getDate() + delayDays);
-    }
 
     // Both or neither are saved, so the order's status and owner always match its last status change
     const [statusChange] = await prisma.$transaction([
       prisma.statusChange.create({ data: { ...input, author: organization.id } }),
       prisma.order.update({
         where: { id: input.orderId },
-        data: { status: input.newStatus, currentOwner: organization.id, estimatedDeliveryTime },
+        data: { status: input.newStatus, currentOwner: organization.id },
       }),
     ]);
 
-    // A delay also goes on the task list, so staff know who to contact
     if (delayDays) {
-      await taskService.create({
-        orderId: input.orderId,
-        description: `${organization.name} reported a delay of ${delayDays} days`,
-        action: 'CONTACT',
-      });
+      const reason = input.newStatus === DELAYED_STATUS ? null : input.newStatus;
+      await delayService.add(input.orderId, { author: organization.name, days: delayDays, reason });
     }
+    if (withCustomer) await taskService.removeDelayTasks(input.orderId);
     // Not on the arrival of its purchase order: that stock goes to the order that has waited the longest
     if (input.newStatus === PICKING_STATUS) await taskService.removeRestockTasks(input.orderId);
     return statusChange;

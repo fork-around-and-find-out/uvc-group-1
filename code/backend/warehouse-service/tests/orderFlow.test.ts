@@ -388,10 +388,25 @@ describe('changing the status of a warehouse order', () => {
     const dhl = dhlOrders()[0];
     expect(dhl.method).toBe('POST');
     expect(dhl.body).toMatchObject({ gfuOrderId: 200001, route: 'warehouse - PRINTZ', fragile: false });
-    for (const field of ['weightGrams', 'heightMillimeters', 'widthMillimeters', 'depthMillimeters']) {
-      expect(Number.isInteger(dhl.body?.[field])).toBe(true);
-      expect(dhl.body?.[field]).toBeGreaterThan(0);
-    }
+  });
+
+  it('books a parcel that weighs 250 g per product: a box, or a pallet for more than 40 products', async () => {
+    await prisma.order.create({
+      data: {
+        id: 200002,
+        statusId: 1,
+        parts: { create: [{ id: 200002, sku: 'NO-THRESHOLD', quantity: 39 }, { id: 200003, sku: 'FRAGILE', quantity: 1 }] },
+      },
+    });
+    await prisma.order.create({
+      data: { id: 200003, statusId: 1, parts: { create: [{ id: 200004, sku: 'NO-THRESHOLD', quantity: 41 }] } },
+    });
+
+    await orderService.changeStatus(200002, 6);
+    await orderService.changeStatus(200003, 6);
+
+    expect(dhlOrders()[0].body).toMatchObject({ weightGrams: 10000, heightMillimeters: 400, widthMillimeters: 600, depthMillimeters: 400 });
+    expect(dhlOrders()[1].body).toMatchObject({ weightGrams: 10250, heightMillimeters: 1000, widthMillimeters: 800, depthMillimeters: 1200 });
   });
 
   it('sends the order to DHL as fragile when one of its products is fragile', async () => {
@@ -408,11 +423,21 @@ describe('changing the status of a warehouse order', () => {
     expect(dhlOrders()[0].body).toMatchObject({ gfuOrderId: 200002, fragile: true });
   });
 
-  it('does not send the order to DHL again when it is already ready for pickup', async () => {
+  it('refuses the status the order already has, so DHL is booked once', async () => {
     await orderService.changeStatus(200001, 6);
-    await orderService.changeStatus(200001, 6);
+    await expect(orderService.changeStatus(200001, 6)).rejects.toMatchObject({ status: 409 });
 
     expect(dhlOrders()).toHaveLength(1);
+  });
+
+  it('adds a delay once: choosing Delayed again is refused, a new delay later is not', async () => {
+    await orderService.changeStatus(200001, 7);
+    await expect(orderService.changeStatus(200001, 7)).rejects.toMatchObject({ status: 409 });
+    expect(statusChanges()).toHaveLength(1);
+
+    await orderService.changeStatus(200001, 5);
+    await orderService.changeStatus(200001, 7);
+    expect(statusChanges().map(({ body }) => body?.delayDays)).toEqual([2, 0, 2]);
   });
 
   it('only lets an order that waits for stock be delayed: a 409 for picking, packing and shipping it', async () => {

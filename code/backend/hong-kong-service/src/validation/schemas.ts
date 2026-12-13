@@ -28,11 +28,15 @@ export const createOrderInputSchema = z.object({
   statusId: z.number().int().min(1, "Selecting a status is mandatory"),
 });
 
+// At most a year: more is a typing error, and a date that far away can't be calculated or shown
+const MAX_DELAY_DAYS = 365;
+const TOO_MANY_DAYS = `Delay can be at most ${MAX_DELAY_DAYS} days`;
+
 // The status is the only thing that can change on an order, POST /orders/:id/status.
 // A delay is reported with the status change: delayDays is added to the delay already reported
 export const updateOrderInputSchema = z.object({
   statusId: z.number().int().min(1, "Selecting a status is mandatory"),
-  delayDays: z.number().int().min(1, "Delay must be at least 1 day").optional(),
+  delayDays: z.number().int().min(1, "Delay must be at least 1 day").max(MAX_DELAY_DAYS, TOO_MANY_DAYS).optional(),
 });
 
 const EXCEPTION_TYPES = ['Out of stock', 'Unable to fulfil', 'Incident'];
@@ -43,7 +47,7 @@ export const orderExceptionInputSchema = z.object({
     message: "Type must be Out of stock, Unable to fulfil or Incident"
   }),
   description: z.string().trim().min(1, "Description is mandatory"),
-  delayDays: z.number().int().min(0, "Delay cannot be negative"),
+  delayDays: z.number().int().min(0, "Delay cannot be negative").max(MAX_DELAY_DAYS, TOO_MANY_DAYS),
 });
 
 // Order status validation schemas

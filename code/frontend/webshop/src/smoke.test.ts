@@ -233,10 +233,10 @@ describe('Webshop pages', () => {
 		const html = render(OrderPage, { props: { data: { order: { ...orderAt('in transit'), tracking } } } }).body;
 		expect(html).toContain('Latest update: DHL: Road accident · 14 Dec 2026, 10:32 CET');
 		expect(html).toContain('Your gift is taking a little longer');
-		expect(html).toContain('GIFTS-4-U reported a delay of 2 days');
-		expect(html).toContain('DHL reported a delay of 1 day<');
-		expect(html).toContain('Our supplier in Hong Kong reported a delay of 3 days');
-		expect(html).toContain('The expected delivery above already includes this.');
+		expect(html).toContain('GIFTS-4-U reported a delay of 2 days (payment delayed)<');
+		expect(html).toContain('DHL reported a delay of 1 day (stuck in customs)<');
+		expect(html).toContain('Our supplier in Hong Kong reported a delay of 3 days<');
+		expect(html).toContain('The expected delivery above already includes this. We’ve emailed you the new date too.');
 
 		// While the payment is late, that is told once, by the status
 		const late = render(OrderPage, { props: { data: { order: { ...orderAt('payment delayed'), tracking } } } }).body;
@@ -253,7 +253,7 @@ describe('Webshop pages', () => {
 		expect(serviceStatusText('Ready for Pickup')).toBe('Ready for pickup');
 		expect(latestUpdateText({ organization: 'Webshop', status: 'processed' })).toBe('GIFTS-4-U: Processed');
 		expect(latestUpdateText({ organization: 'Warehouse', status: 'Picking' })).toBe('Our warehouse: Picking');
-		expect(delayText({ organization: 'PRINTZ', days: 2 })).toBe('PRINTZ reported a delay of 2 days');
+		expect(delayText({ organization: 'PRINTZ', days: 2, reason: null })).toBe('PRINTZ reported a delay of 2 days');
 		// In CEST in summer
 		expect(formatDateTime('2026-07-14T09:32:00.000Z')).toBe('14 Jul 2026, 11:32 CEST');
 	});

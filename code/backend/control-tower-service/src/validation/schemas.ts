@@ -58,6 +58,13 @@ export const updateTaskInputSchema = z.object({
   action: z.string().trim().min(1).optional(),
 });
 
+// The days a service reports with a status or an exception. At most a year: more is a typing error, and a date that far
+// away can't be calculated or shown
+const MAX_DELAY_DAYS = 365;
+const delayDaysSchema = z.number().int()
+  .min(0, "Delay cannot be negative")
+  .max(MAX_DELAY_DAYS, `Delay can be at most ${MAX_DELAY_DAYS} days`);
+
 // Status Change validation schemas
 // author is the sending organization's name, exactly as stored in the control tower (e.g. "DHL")
 export const createStatusChangeInputSchema = z.object({
@@ -68,7 +75,9 @@ export const createStatusChangeInputSchema = z.object({
   }).trim().min(1, "Author organization name is mandatory"),
   lastStatus: z.string().trim().min(1, "Last status is mandatory"),
   newStatus: z.string().trim().min(1, "New status is mandatory"),
-  delayDays: z.number().int().min(0, "Delay cannot be negative").optional(),
+  delayDays: delayDaysSchema.optional(),
+  // Sent with the last status: the customer has the order, so the tasks about its delays are done
+  withCustomer: z.boolean().optional(),
 });
 
 export const updateStatusChangeInputSchema = z.object({
@@ -113,7 +122,7 @@ export const purchaseOrderStatusInputSchema = z.object({
   changedAt: z.string().refine((val) => !isNaN(Date.parse(val)), {
     message: "Invalid date format for changed at"
   }),
-  delayDays: z.number().int().min(0, "Delay cannot be negative"),
+  delayDays: delayDaysSchema,
   // Hong Kong's expected arrival, with its delays in it; null for orders Hong Kong had before it started calculating it.
   // DHL leaves it out: then the delay is added to the expected arrival the purchase order has
   expectedArrival: z.string().nullable().optional(),
@@ -127,7 +136,7 @@ export const purchaseOrderExceptionInputSchema = z.object({
     message: "Type must be Out of stock, Unable to fulfil or Incident"
   }),
   description: z.string().trim().min(1, "Description is mandatory"),
-  delayDays: z.number().int().min(0, "Delay cannot be negative"),
+  delayDays: delayDaysSchema,
   reportedAt: z.string().refine((val) => !isNaN(Date.parse(val)), {
     message: "Invalid date format for reported at"
   }),

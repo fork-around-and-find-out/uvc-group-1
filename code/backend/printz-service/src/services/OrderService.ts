@@ -1,5 +1,6 @@
 import { prisma } from '../lib/prisma.js';
 import { toCet } from '../lib/cet.js';
+import { parcelFor } from '../lib/parcel.js';
 import { HttpError } from '../middleware/errorHandling.js';
 import type { PrintzStatus } from '../generated/prisma/client.js';
 import type { CreateOrderInput, OrderFilterQuery, PaginationQuery, UpdateOrderInput } from '../validation/schemas.js';
@@ -16,7 +17,7 @@ const withCustomerOrderLink = <T extends { gfuOrderId: number }>(order: T) => ({
 const CONTROL_TOWER_SERVICE_URL = process.env.CONTROL_TOWER_SERVICE_URL || 'http://localhost:4000';
 // DHL brings a finished order from PRINTZ to the customer
 const DHL_SERVICE_URL = process.env.DHL_SERVICE_URL || 'http://localhost:4004';
-// The webshop has the customer's delivery address, which DHL needs
+// The webshop has the customer's delivery address and the number of products, which DHL needs
 const WEBSHOP_SERVICE_URL = process.env.WEBSHOP_SERVICE_URL || 'http://localhost:4008';
 const REQUEST_TIMEOUT_MS = 5000;
 
@@ -27,9 +28,6 @@ export const RECEIVED_STATUS = 'Received';
 // The last status of PRINTZ: the order is finished and DHL can pick it up
 export const READY_FOR_PICKUP_STATUS = 'Ready for Pickup';
 export const DHL_ROUTE = 'PRINTZ - customer';
-
-// DHL needs a weight and dimensions; PRINTZ does not track them, so they are made up (as the warehouse does)
-const randomInt = (min: number, max: number) => Math.floor(Math.random() * (max - min + 1)) + min;
 
 export class OrderService {
   // --- Orders ---
@@ -86,7 +84,7 @@ export class OrderService {
       }),
     ]);
 
-    await this.notifyControlTower(updated.gfuOrderId, order.status.label, newStatus);
+    await this.notifyControlTower(updated, order.status.label, newStatus);
     if (newStatus.label === READY_FOR_PICKUP_STATUS) {
       await this.bookDhlWhenAllReady(updated.gfuOrderId);
     }
@@ -125,15 +123,17 @@ export class OrderService {
   // is logged instead of failing the request.
 
   // The order id in the Control Tower is the GFU order id. The Control Tower adds any delay to the
-  // expected delivery time itself.
-  private async notifyControlTower(gfuOrderId: number, lastStatus: string, newStatus: PrintzStatus) {
+  // expected delivery time itself. DHL ships a GFU order as one parcel, so when two of its products are delayed
+  // at the same time, the days count once.
+  private async notifyControlTower({ id, gfuOrderId }: { id: number; gfuOrderId: number }, lastStatus: string, newStatus: PrintzStatus) {
     try {
+      const othersDelayed = await prisma.printzOrder.count({ where: { gfuOrderId, id: { not: id }, statusId: newStatus.id } });
       await this.postJson(`${CONTROL_TOWER_SERVICE_URL}/status-changes`, {
         orderId: gfuOrderId,
         author: PRINTZ_ORGANIZATION,
         lastStatus,
         newStatus: newStatus.label,
-        ...(newStatus.delay > 0 && { delayDays: newStatus.delay }),
+        ...(newStatus.delay > 0 && othersDelayed === 0 && { delayDays: newStatus.delay }),
       });
     } catch (error) {
       console.error(`Status change of order ${gfuOrderId} was saved, but not sent to the Control Tower:`, error);
@@ -148,7 +148,7 @@ export class OrderService {
     });
     if (notReady > 0) return;
 
-    const deliveryAddress = await this.getDeliveryAddress(gfuOrderId);
+    const { deliveryAddress, products } = await this.getWebshopOrder(gfuOrderId);
     try {
       // One parcel: it is fragile as soon as one of its products is
       const fragileProducts = await prisma.printzOrder.count({ where: { gfuOrderId, fragile: true } });
@@ -157,31 +157,30 @@ export class OrderService {
         route: DHL_ROUTE,
         fragile: fragileProducts > 0,
         ...(deliveryAddress && { deliveryAddress }),
-        weightGrams: randomInt(100, 5000),
-        heightMillimeters: randomInt(50, 1000),
-        widthMillimeters: randomInt(50, 1000),
-        depthMillimeters: randomInt(50, 1000),
+        ...parcelFor(products),
       });
     } catch (error) {
       console.error(`Order ${gfuOrderId} is ready for pickup, but DHL could not be booked:`, error);
     }
   }
 
-  // The customer's delivery address is stored with the order in the webshop (the GFU order id is its id there).
-  // Without it DHL is still booked, so the parcel isn't held up; the address is then missing in DHL.
-  private async getDeliveryAddress(gfuOrderId: number): Promise<string | undefined> {
+  // The customer's delivery address and the products are stored with the order in the webshop (the GFU order id is its
+  // id there). Without them DHL is still booked, so the parcel isn't held up: without an address, as one product.
+  private async getWebshopOrder(gfuOrderId: number): Promise<{ deliveryAddress?: string; products: number }> {
     try {
       const url = `${WEBSHOP_SERVICE_URL}/orders/${gfuOrderId}`;
       const response = await fetch(url, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
       const json = (await response.json().catch(() => undefined)) as
-        | { data?: { deliveryAddress?: string | null }; error?: { message?: string } }
+        | { data?: { deliveryAddress?: string | null; orderParts?: { quantity: number }[] }; error?: { message?: string } }
         | undefined;
       if (!response.ok) throw new Error(`GET ${url} failed (${response.status}): ${json?.error?.message ?? 'no message'}`);
-      if (!json?.data?.deliveryAddress) throw new Error(`The webshop has no delivery address for order ${gfuOrderId}`);
-      return json.data.deliveryAddress;
+      const { deliveryAddress, orderParts = [] } = json?.data ?? {};
+      if (!deliveryAddress) console.error(`Order ${gfuOrderId} is booked with DHL without a delivery address: the webshop has none`);
+      const products = orderParts.reduce((sum, { quantity }) => sum + quantity, 0);
+      return { deliveryAddress: deliveryAddress ?? undefined, products: Math.max(products, 1) };
     } catch (error) {
-      console.error(`Order ${gfuOrderId} is booked with DHL without a delivery address:`, error);
-      return undefined;
+      console.error(`Order ${gfuOrderId} is booked with DHL without a delivery address, as one product:`, error);
+      return { products: 1 };
     }
   }
 

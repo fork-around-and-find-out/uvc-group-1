@@ -99,9 +99,7 @@
 				{/each}
 			</ul>
 		{/if}
-		<p class="muted">
-			{order.status.delay > 0 ? 'We’ve emailed you the new delivery date.' : 'The expected delivery above already includes this.'}
-		</p>
+		<p class="muted">The expected delivery above already includes this. We’ve emailed you the new date too.</p>
 	</div>
 {/if}
 

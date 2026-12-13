@@ -6,6 +6,9 @@ import type { ApiOrder, ApiProduct, ApiPurchaseOrder, ApiStatus } from './api.ts
 // The exceptions Hong Kong can report on an order
 export const EXCEPTION_TYPES = ['Out of stock', 'Unable to fulfil', 'Incident'];
 
+// The most days of delay the hong-kong-service accepts at once
+export const MAX_DELAY_DAYS = 365;
+
 export interface PurchaseOrder {
 	// Hong Kong's own order number
 	id: number;

@@ -1,11 +1,14 @@
 import { prisma } from '../lib/prisma.js';
 import { cetTimestamp, daysLater } from '../lib/dates.js';
 import { HttpError } from '../middleware/errorHandling.js';
+import { DelayService } from './DelayService.js';
 import { RESTOCK_ACTION, TaskService } from './TaskService.js';
 import type { CreatePurchaseOrderInput, PaginationQuery, PurchaseOrderExceptionInput, PurchaseOrderStatusInput } from '../validation/schemas.js';
 
 const HONG_KONG_SERVICE_URL = process.env.HONG_KONG_SERVICE_URL || 'http://localhost:4002';
 const TIMEOUT_MS = 2000;
+// Hong Kong's name in the seed. Only Hong Kong reports exceptions, so those come without an author
+const HONG_KONG_ORGANIZATION = 'Hong Kong';
 // Hong Kong starts every purchase order at this status
 const FIRST_STATUS = 'Confirmed';
 // The statuses a purchase order has while it is in Hong Kong; after these DHL has it
@@ -14,6 +17,7 @@ const HONG_KONG_STATUSES = [FIRST_STATUS, 'Preparing', 'Ready for pickup'];
 const RECEIVED_STATUS = 'Received';
 
 const taskService = new TaskService();
+const delayService = new DelayService();
 
 export class PurchaseOrderService {
   // Every purchase order with the exceptions Hong Kong reported on it, oldest first (US-020)
@@ -79,12 +83,19 @@ export class PurchaseOrderService {
       where: { id },
       data: { status: input.status, expectedArrival },
     });
+    // The order that waits for this stock is later too
+    if (input.delayDays > 0) {
+      // DHL's statuses say why, e.g. 'Stuck in customs'; Hong Kong's only say how far it is
+      const reason = HONG_KONG_STATUSES.includes(input.status) ? null : input.status.toLowerCase();
+      await delayService.addFromPurchaseOrder(purchaseOrder, { author: organization.name, reason });
+    }
     return this.getById(id);
   }
 
   // Hong Kong reports an exception
   async addException(id: number, input: PurchaseOrderExceptionInput) {
-    this.checkInHongKong(await this.getById(id));
+    const purchaseOrder = await this.getById(id);
+    this.checkInHongKong(purchaseOrder);
     // Save the exception...
     await prisma.purchaseOrderException.create({
       data: {
@@ -97,6 +108,11 @@ export class PurchaseOrderService {
     });
     // ...and keep the new expected arrival on the purchase order
     await prisma.purchaseOrder.update({ where: { id }, data: { expectedArrival: input.expectedArrival } });
+    // The order that waits for this stock is later too
+    if (input.delayDays > 0) {
+      const reason = `${input.type}: ${input.description}`;
+      await delayService.addFromPurchaseOrder(purchaseOrder, { author: HONG_KONG_ORGANIZATION, reason });
+    }
     return this.getById(id);
   }
 

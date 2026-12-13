@@ -102,8 +102,8 @@ PRINTZ has exactly four statuses, in this order: `Received` (pending: waiting to
 - `POST /orders/:id/status` with `{ "statusId": 2 }` changes the status. Only one of the four can be chosen: an unknown id gives 404, the status the order already has gives 409.
 - One exception: a new order is already `Received` while its products are still at the warehouse. When DHL delivers them and sets `Received`, that is stored and sent to the Control Tower as the order's first change, so the Control Tower shows that PRINTZ has the order. After that first change, `Received` on a `Received` order gives 409 too.
 - Every change is stored with its time. `GET /orders/:id/status-changes` gives the history, oldest first, with `changedAt` in CET (Europe/Amsterdam, so CEST in summer), e.g. `2026-12-10T15:03:00+01:00`.
-- Every change is sent to the Control Tower (`POST /status-changes`) as `{ "orderId": <gfuOrderId>, "author": "PRINTZ", "lastStatus", "newStatus" }`, plus `delayDays` when the new status has a delay.
-- When the last PRINTZ order of a GFU order reaches `Ready for Pickup`, DHL is booked (`POST /orders`, route `PRINTZ - customer`) to bring it to the customer.
+- Every change is sent to the Control Tower (`POST /status-changes`) as `{ "orderId": <gfuOrderId>, "author": "PRINTZ", "lastStatus", "newStatus" }`, plus `delayDays` when the new status has a delay. When two PRINTZ orders of one GFU order are delayed at the same time, only the first sends it.
+- When the last PRINTZ order of a GFU order reaches `Ready for Pickup`, DHL is booked (`POST /orders`, route `PRINTZ - customer`) to bring it to the customer. The webshop gives the delivery address and the number of products: the parcel weighs 250 g per product, in a standard box, or on a pallet when there are more than 40 (`src/lib/parcel.ts`).
 - The change is saved first: if the Control Tower or DHL is down or refuses, that is logged and the request still succeeds.
 
 ---

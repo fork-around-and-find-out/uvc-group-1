@@ -22,8 +22,12 @@ const NO_STATUS = 'NONE';
 const DELIVERED_STATUS = 'delivered';
 // The status the warehouse and PRINTZ give an order that has arrived there
 const RECEIVED_STATUS = 'Received';
-// On this route the gfuOrderId is a purchase order id from the Control Tower, not a customer order
+// On this route the gfuOrderId is a purchase order id from the Control Tower, not a customer order.
+// It is also the only route that crosses a border, so the only one that goes through customs
 const PURCHASE_ORDER_ROUTE = 'Hong Kong - warehouse';
+const CUSTOMS_STATUS = 'stuck in customs';
+// The last route: delivered here means that the customer has the order
+const CUSTOMER_ROUTE = 'PRINTZ - customer';
 
 type OrderWithStatus = Awaited<ReturnType<OrderService['getOrderById']>>;
 
@@ -62,13 +66,20 @@ export class OrderService {
 
   // Every status change goes to the Control Tower. The first move to 'in transit' sets the pickup date.
   // Once the order is delivered, it is also handed over to the service at the end of its route.
+  // The status the order already has is refused: the Control Tower would add its delay a second time.
   async changeOrderStatus(id: number, statusId: number) {
     const order = await this.getOrderById(id);
     const status = await this.getStatusById(statusId);
+    if (status.id === order.statusId) throw new HttpError(409, `The order is already '${status.label}'`);
+    if (status.label === CUSTOMS_STATUS && order.route !== PURCHASE_ORDER_ROUTE) {
+      throw new HttpError(409, `Only orders from Hong Kong go through customs; this one is on '${order.route}'`);
+    }
     const pickedUpNow = status.label === PICKED_UP_STATUS_LABEL && !order.pickupDate;
+    // What held the order up before the pickup is in the pickup date already
+    const delayDays = pickedUpNow ? 0 : order.delayDays + status.delayDays;
     const updated = withExpectedDelivery(await prisma.order.update({
       where: { id },
-      data: { statusId, ...(pickedUpNow && { pickupDate: new Date() }) },
+      data: { statusId, delayDays, ...(pickedUpNow && { pickupDate: new Date() }) },
       include: withStatus,
     }));
     await this.notifyControlTower(updated.gfuOrderId, order.orderStatus.label, updated.orderStatus, updated.route);
@@ -94,6 +105,8 @@ export class OrderService {
         lastStatus,
         newStatus: newStatus.label,
         ...(newStatus.delayDays > 0 && { delayDays: newStatus.delayDays }),
+        // Delivering to PRINTZ is 'delivered' too, so the Control Tower can't tell from the status
+        ...(newStatus.label === DELIVERED_STATUS && route === CUSTOMER_ROUTE && { withCustomer: true }),
       });
     } catch (error) {
       console.error(`Status change of order ${gfuOrderId} was saved, but not sent to the Control Tower:`, error);
