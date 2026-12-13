@@ -1,11 +1,19 @@
 import { prisma } from '../lib/prisma.js';
+import { cetTimestamp, daysLater } from '../lib/dates.js';
 import { HttpError } from '../middleware/errorHandling.js';
+import { RESTOCK_ACTION, TaskService } from './TaskService.js';
 import type { CreatePurchaseOrderInput, PaginationQuery, PurchaseOrderExceptionInput, PurchaseOrderStatusInput } from '../validation/schemas.js';
 
 const HONG_KONG_SERVICE_URL = process.env.HONG_KONG_SERVICE_URL || 'http://localhost:4002';
 const TIMEOUT_MS = 2000;
 // Hong Kong starts every purchase order at this status
 const FIRST_STATUS = 'Confirmed';
+// The statuses a purchase order has while it is in Hong Kong; after these DHL has it
+const HONG_KONG_STATUSES = [FIRST_STATUS, 'Preparing', 'Ready for pickup'];
+// The warehouse ends every purchase order at this status
+const RECEIVED_STATUS = 'Received';
+
+const taskService = new TaskService();
 
 export class PurchaseOrderService {
   // Every purchase order with the exceptions Hong Kong reported on it, oldest first (US-020)
@@ -29,8 +37,9 @@ export class PurchaseOrderService {
   }
 
   // The Reorder stock flow: save the purchase order, then send it to Hong Kong
-  async create(input: CreatePurchaseOrderInput) {
+  async create({ shortfall, ...input }: CreatePurchaseOrderInput) {
     const purchaseOrder = await prisma.purchaseOrder.create({ data: input });
+    await this.addRestockTask(purchaseOrder, shortfall ?? purchaseOrder.quantity);
     return this.send(purchaseOrder);
   }
 
@@ -40,9 +49,12 @@ export class PurchaseOrderService {
     return this.send(purchaseOrder);
   }
 
-  // Hong Kong reports every status change
+  // Hong Kong reports every status change, then DHL while it brings the purchase order to the warehouse,
+  // and the warehouse once it has received it
   async changeStatus(id: number, input: PurchaseOrderStatusInput) {
-    await this.getById(id);
+    const purchaseOrder = await this.getById(id);
+    this.checkNotReceived(purchaseOrder);
+    if (HONG_KONG_STATUSES.includes(input.status)) this.checkInHongKong(purchaseOrder);
     // The author must be an organization the Control Tower knows, e.g. 'Hong Kong'
     const organization = await prisma.organization.findUnique({ where: { name: input.author } });
     if (!organization) {
@@ -53,22 +65,26 @@ export class PurchaseOrderService {
       data: {
         purchaseOrderId: id,
         status: input.status,
-        changedAt: input.changedAt,
+        // In CET, whatever time zone it was sent in
+        changedAt: cetTimestamp(new Date(input.changedAt)),
         author: input.author,
         delayDays: input.delayDays,
       },
     });
     // ...and keep the latest status and expected arrival on the purchase order
+    const expectedArrival = input.expectedArrival === undefined
+      ? daysLater(purchaseOrder.expectedArrival, input.delayDays)
+      : input.expectedArrival;
     await prisma.purchaseOrder.update({
       where: { id },
-      data: { status: input.status, expectedArrival: input.expectedArrival },
+      data: { status: input.status, expectedArrival },
     });
     return this.getById(id);
   }
 
   // Hong Kong reports an exception
   async addException(id: number, input: PurchaseOrderExceptionInput) {
-    await this.getById(id);
+    this.checkInHongKong(await this.getById(id));
     // Save the exception...
     await prisma.purchaseOrderException.create({
       data: {
@@ -82,6 +98,33 @@ export class PurchaseOrderService {
     // ...and keep the new expected arrival on the purchase order
     await prisma.purchaseOrder.update({ where: { id }, data: { expectedArrival: input.expectedArrival } });
     return this.getById(id);
+  }
+
+  // Received is the end: the warehouse has added it to its stock. A later change would make it look
+  // as if it is still on its way, and the warehouse could receive it (and add it to its stock) again
+  private checkNotReceived(purchaseOrder: { status: string | null }) {
+    if (purchaseOrder.status === RECEIVED_STATUS) {
+      throw new HttpError(409, 'The warehouse already received this purchase order');
+    }
+  }
+
+  // Hong Kong is done with it once DHL has it. A later report would replace DHL's status and undo its delays
+  private checkInHongKong(purchaseOrder: { status: string | null }) {
+    if (purchaseOrder.status !== null && !HONG_KONG_STATUSES.includes(purchaseOrder.status)) {
+      throw new HttpError(409, 'This purchase order is not in Hong Kong anymore');
+    }
+  }
+
+  // Not enough stock for an order: staff get a task with the SKU, how many are short and the order (US-026).
+  // Nothing when the purchase order only refills the stock, or is for an order the Control Tower doesn't have
+  private async addRestockTask(purchaseOrder: { id: number; sku: string; quantity: number; orderId: number | null }, shortfall: number) {
+    const { id, sku, quantity, orderId } = purchaseOrder;
+    if (orderId === null || !(await prisma.order.findUnique({ where: { id: orderId } }))) return;
+    await taskService.create({
+      orderId,
+      description: `Not enough stock: ${shortfall} × ${sku} short. PO-${id} (${quantity} pieces) is ordered from Hong Kong`,
+      action: RESTOCK_ACTION,
+    });
   }
 
   // Marked sent once Hong Kong has it; when Hong Kong can't be reached it stays "not sent"

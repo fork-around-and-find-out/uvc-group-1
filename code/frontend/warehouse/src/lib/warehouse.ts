@@ -15,7 +15,16 @@ export interface Order {
 	status: string;
 	// Extra days the order's current status takes; 0 when it is on schedule
 	delayDays: number;
+	// false while this product waits for a purchase order from Hong Kong
+	inStock: boolean;
+	// One of the order's products isn't in stock, so it can't be picked yet
+	waitsForStock: boolean;
 }
+
+// The statuses the warehouse-service accepts for an order that waits for stock
+const STATUSES_WHILE_WAITING = ['Received', 'Delayed'];
+export const canHaveStatus = (order: Order, status: string) =>
+	!order.waitsForStock || STATUSES_WHILE_WAITING.includes(status);
 
 export interface StockItem {
 	sku: string;

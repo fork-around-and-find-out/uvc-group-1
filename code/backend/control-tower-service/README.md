@@ -56,12 +56,18 @@ the fields that are sent.
 | POST | `/staff` | Create a staff member: `{ "username": "jdoe", "password": "password123", "role": "operator" }` |
 | PATCH | `/staff/:id` | Update a staff member's `username`, `password` or `role` |
 | GET | `/purchase-orders` | All purchase orders, with `sent: false` for the ones Hong Kong hasn't received |
-| POST | `/purchase-orders` | Start the Reorder stock flow: `{ "sku": "02-L-W-01", "quantity": 100, "orderId": 4 }`. `orderId` is the customer order that waits for the stock; leave it out when the purchase order only refills the stock. The purchase order gets a restock order number and requested date, and is sent to the Hong Kong service (`HONG_KONG_SERVICE_URL`, default `http://localhost:4002`); if that fails it stays `sent: false` |
+| POST | `/purchase-orders` | Start the Reorder stock flow: `{ "sku": "02-L-W-01", "quantity": 100, "orderId": 4, "shortfall": 60 }`. `orderId` is the customer order that waits for the stock; leave it out when the purchase order only refills the stock. That order gets a task (`RESTOCK`) with the SKU, how many it is short (`shortfall`, or else the `quantity`) and the purchase order; the task goes once the warehouse reports `Picking` for the order. The purchase order gets a restock order number and requested date, and is sent to the Hong Kong service (`HONG_KONG_SERVICE_URL`, default `http://localhost:4002`); if that fails it stays `sent: false` |
 | POST | `/purchase-orders/:id/resend` | Send a purchase order that wasn't sent again; `409` if it was already sent |
 | GET | `/purchase-orders/:id` | One purchase order with its `expectedArrival`, its status history in `statusChanges` and the `exceptions` Hong Kong reported, oldest first. The list, `GET /purchase-orders`, has the `exceptions` too |
-| POST | `/purchase-orders/:id/status` | Hong Kong reports a status change or a new expected arrival: `{ "author": "Hong Kong", "status": "Preparing", "delayDays": 0, "changedAt": "2026-12-10T13:20:00+01:00", "expectedArrival": "2026-12-25T13:00:00+01:00" }`. The status must be `Confirmed`, `Preparing`, `Ready for pickup` or `Received` (the warehouse sends `Received` with author `Warehouse` once the purchase order has arrived); the author must be an organization name exactly as in the seed (`404` otherwise) |
-| POST | `/purchase-orders/:id/exceptions` | Hong Kong reports an exception: `{ "type": "Incident", "description": "Fire in the factory", "delayDays": 5, "reportedAt": "2026-12-10T13:20:00+01:00", "expectedArrival": "2026-12-30T13:00:00+01:00" }`. The type must be `Out of stock`, `Unable to fulfil` or `Incident`; the purchase order keeps the new expected arrival |
+| POST | `/purchase-orders/:id/status` | Hong Kong, DHL or the warehouse reports a status change: `{ "author": "Hong Kong", "status": "Preparing", "delayDays": 0, "changedAt": "2026-12-10T13:20:00+01:00", "expectedArrival": "2026-12-25T13:00:00+01:00" }`. The status must be one of Hong Kong's (`Confirmed`, `Preparing`, `Ready for pickup`), DHL's (`Picked up`, `Processing`, `In transit`, `Staff shortage`, `Road accident`, `Stuck in customs`, `Delivered`) or `Received`, which the warehouse sends. `changedAt` is saved in CET. DHL leaves `expectedArrival` out: then `delayDays` is added to the one the purchase order has. `409` for one of Hong Kong's statuses once DHL has it, and for any status once it is `Received`; the author must be an organization name exactly as in the seed (`404` otherwise) |
+| POST | `/purchase-orders/:id/exceptions` | Hong Kong reports an exception: `{ "type": "Incident", "description": "Fire in the factory", "delayDays": 5, "reportedAt": "2026-12-10T13:20:00+01:00", "expectedArrival": "2026-12-30T13:00:00+01:00" }`. The type must be `Out of stock`, `Unable to fulfil` or `Incident`; the purchase order keeps the new expected arrival. `409` once DHL has it |
 
 Errors: `400` for invalid input, `404` for an unknown order, organization, task, status
 change, staff member or purchase order (also when a body refers to one), and `409` when a staff username
-is already taken or a purchase order was already sent.
+is already taken, a purchase order was already sent, or a status doesn't fit a purchase order anymore.
+
+## Sample data
+
+The seed replaces everything, purchase orders included. It has four purchase orders (`100001`–`100004`) that refill the
+products below their re-order threshold in the warehouse seed. Hong Kong's seed has the same ones, and DHL's seed has the
+shipment of `100003`.

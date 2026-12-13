@@ -5,9 +5,9 @@
 	import Pill from '#lib/components/Pill.svelte';
 	import StatCard from '#lib/components/StatCard.svelte';
 	import { setStockThreshold, type ApiStockItem } from '#lib/api.ts';
+	import { formatDay } from '#lib/controlTower.svelte.ts';
+	import { onTheWay } from '#lib/purchaseOrders.ts';
 	import { parseThreshold, stockLevelStatus } from '#lib/stock.ts';
-	// The inbound deliveries are still sample data
-	import { formatDate, inbound } from '#lib/sampleData.ts';
 	import type { StockPageData } from './+page.ts';
 
 	let { data }: { data: StockPageData } = $props();
@@ -17,6 +17,9 @@
 	let stock: ApiStockItem[] = $state(data.stock);
 
 	let belowThreshold = $derived(stock.filter((item) => stockLevelStatus(item) !== 'OK'));
+	// The purchase orders from Hong Kong, the first to arrive first
+	let inbound = $derived(onTheWay(data.purchaseOrders));
+	let nextArrival = $derived(inbound[0]?.expectedArrival);
 	let availableUnits = $derived(stock.reduce((sum, item) => sum + item.quantity, 0));
 
 	let filter = $state('all');
@@ -64,7 +67,7 @@
 		<StatCard
 			label="Inbound deliveries"
 			value={inbound.length}
-			hint="Next arrival: {formatDate(inbound[0].expectedArrival)} →"
+			hint={nextArrival ? `Next arrival: ${formatDay(nextArrival)} →` : 'View deliveries →'}
 			tone="info"
 			icon="truck"
 		/>

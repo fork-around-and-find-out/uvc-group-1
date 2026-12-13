@@ -6,6 +6,9 @@ const TIMEOUT_MS = 2000;
 
 // The webshop's name exactly as the Control Tower seed has it (case-sensitive): the author of its status changes
 export const WEBSHOP_ORGANIZATION = 'Webshop';
+// Hong Kong's name in the Control Tower. Its updates are on purchase orders, not on customer orders, so they only
+// show as a delay of the orders they restock, never as a status (US-042).
+export const HONG_KONG_ORGANIZATION = 'Hong Kong';
 // The status the Control Tower gives an order the webshop creates there
 export const CONTROL_TOWER_NEW_ORDER_STATUS = 'CREATED';
 
@@ -176,15 +179,21 @@ export class OrderTrackingService {
     }
   }
 
-  // The days of delay Hong Kong reported on a purchase order, on its status changes and its exceptions together
-  // (GET /purchase-orders/:id); null when the Control Tower can't be reached
-  async getPurchaseOrderDelay(id: number): Promise<number | null> {
+  // The days of delay reported on a purchase order (GET /purchase-orders/:id), per organization: Hong Kong's on its
+  // status changes and its exceptions together, and DHL's on the way to the warehouse. Empty without a delay;
+  // null when the Control Tower can't be reached
+  async getPurchaseOrderDelays(id: number): Promise<ReportedDelay[] | null> {
     try {
       const res = await fetch(`${CONTROL_TOWER_SERVICE_URL}/purchase-orders/${id}`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
       if (!res.ok) throw new Error(`status ${res.status}`);
-      const { data } = await res.json() as { data?: { statusChanges?: { delayDays?: number }[]; exceptions?: { delayDays?: number }[] } };
-      const days = [...(data?.statusChanges ?? []), ...(data?.exceptions ?? [])].map(({ delayDays }) => delayDays ?? 0);
-      return days.reduce((sum, delay) => sum + delay, 0);
+      const { data } = await res.json() as { data?: { statusChanges?: { author?: string; delayDays?: number }[]; exceptions?: { delayDays?: number }[] } };
+      // Only Hong Kong reports exceptions, so they have no author
+      const reports: { author?: string; delayDays?: number }[] = [...(data?.statusChanges ?? []), ...(data?.exceptions ?? [])];
+      const daysOf = new Map<string, number>();
+      for (const { author = HONG_KONG_ORGANIZATION, delayDays = 0 } of reports) {
+        if (delayDays > 0) daysOf.set(author, (daysOf.get(author) ?? 0) + delayDays);
+      }
+      return [...daysOf].map(([organization, days]) => ({ organization, days }));
     } catch (err) {
       warnUnreadable(`Purchase order ${id}`, err);
       return null;

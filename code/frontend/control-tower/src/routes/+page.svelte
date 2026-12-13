@@ -3,6 +3,7 @@
 	import Card from '#lib/components/Card.svelte';
 	import ContactLinks from '#lib/components/ContactLinks.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
+	import { refreshPurchaseOrders } from '#lib/purchaseOrders.ts';
 	import Pill from '#lib/components/Pill.svelte';
 	import SalesTrends from '#lib/components/SalesTrends.svelte';
 	import ShipmentTracker from '#lib/components/ShipmentTracker.svelte';
@@ -17,6 +18,7 @@
 	// Sales trends from the webshop service (US-031)
 	let { data }: PageProps = $props();
 	let latePOs = $derived(latePurchaseOrders(data.purchaseOrders));
+	$effect(refreshPurchaseOrders);
 
 	let orders = $derived(controlTower.orders);
 	let tasks = $derived(controlTower.tasks);
@@ -94,7 +96,7 @@
 	<StatCard label="Open tasks" value={tasks.length} hint="B2B prioritised" icon="tasks" />
 </div>
 
-<ShipmentTracker poId="PO-101" />
+<ShipmentTracker purchaseOrders={data.purchaseOrders} products={data.salesTrends.trends?.products ?? []} />
 
 <div class="grid-2">
 	<Card title="Needs your attention" link={{ href: '/tasks', label: `View all ${tasks.length} →` }}>

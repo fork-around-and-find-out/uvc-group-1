@@ -86,7 +86,8 @@
 			{#each visible as order (order.id)}
 				<tr>
 					<td>{order.id}</td>
-					<td>{order.gfuOrderId}</td>
+					<!-- From Hong Kong DHL brings a purchase order of GIFTS-4-U, not a customer order -->
+					<td>{isInternational(order) ? `PO-${order.gfuOrderId}` : order.gfuOrderId}</td>
 					<td>{order.route.replace(' - ', ' → ')}</td>
 					<td>
 						{formatDimensions(order)}

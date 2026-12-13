@@ -8,6 +8,8 @@ const TIMEOUT_MS = 2000;
 const HONG_KONG_ORGANIZATION = 'Hong Kong';
 // The DHL route from Hong Kong to the warehouse
 const DHL_ROUTE = 'Hong Kong - warehouse';
+// What one product weighs on average, packaging included
+const GRAMS_PER_PRODUCT = 250;
 
 export class StatusUpdateService {
   // Sends a purchase order's status to the Control Tower, with the time in CET.
@@ -24,18 +26,32 @@ export class StatusUpdateService {
   }
 
   // On the last status Hong Kong hands the order to DHL, which ships it to the warehouse.
-  // Hong Kong doesn't track weight or size, so it sends one standard pallet.
+  // Hong Kong doesn't track weight or size, so it sends a standard pallet with an average weight per product.
   // Fragile comes from the order's SKU in Hong Kong's stock.
-  async passToDhl(gfuOrderId: number, fragile: boolean) {
+  async passToDhl(gfuOrderId: number, quantity: number, fragile: boolean) {
+    // Going back a status and choosing the last one again doesn't book a second shipment
+    if (await this.isBooked(gfuOrderId)) return;
     await this.post(`${DHL_SERVICE_URL}/orders`, {
       gfuOrderId: gfuOrderId,
       route: DHL_ROUTE,
       fragile: fragile,
-      weightGrams: 250000,
+      weightGrams: quantity * GRAMS_PER_PRODUCT,
       heightMillimeters: 1000,
       widthMillimeters: 800,
       depthMillimeters: 1200,
     });
+  }
+
+  // Whether DHL already has a shipment for this order; false when DHL can't be reached
+  private async isBooked(gfuOrderId: number) {
+    try {
+      const query = new URLSearchParams({ route: DHL_ROUTE, gfuOrderId: String(gfuOrderId) });
+      const res = await fetch(`${DHL_SERVICE_URL}/orders?${query}`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+      const body = (await res.json()) as { data?: unknown[] };
+      return res.ok && body.data !== undefined && body.data.length > 0;
+    } catch {
+      return false;
+    }
   }
 
   // Sends an exception to the Control Tower, with the expected arrival that includes its delay

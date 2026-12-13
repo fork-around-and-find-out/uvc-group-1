@@ -46,12 +46,24 @@ function fakeGateway(answers: Record<string, unknown>) {
 	const fetchFn = async (url: RequestInfo | URL) => {
 		const path = String(url).replace(API_URL, '');
 		calls.push(path);
-		return path in answers ? ok(answers[path]) : new Response('Not found', { status: 404 });
+		return answers[path] !== undefined ? ok(answers[path]) : new Response('Not found', { status: 404 });
 	};
 	return { fetchFn, calls };
 }
 
-const everything = { '/hong-kong/orders': orders, '/hong-kong/statuses': statuses, '/webshop/products': products };
+// What the Control Tower knows: the first two are still in Hong Kong, DHL has the third
+const purchaseOrders = [
+	{ id: 100001, status: 'Confirmed' },
+	{ id: 100002, status: 'Preparing' },
+	{ id: 100003, status: 'In transit' }
+];
+
+const everything = {
+	'/hong-kong/orders': orders,
+	'/hong-kong/statuses': statuses,
+	'/webshop/products': products,
+	'/control-tower/purchase-orders': purchaseOrders
+};
 
 async function loadWith(answers: Record<string, unknown>) {
 	const { fetchFn } = fakeGateway(answers);
@@ -61,10 +73,10 @@ async function loadWith(answers: Record<string, unknown>) {
 const renderPage = (data: HongKongData) => render(Orders, { props: { data } }).body;
 
 describe('Loading the orders', () => {
-	it('asks the gateway for the orders, the statuses and the product names', async () => {
+	it('asks the gateway for the orders, the statuses, the product names and where they are now', async () => {
 		const gateway = fakeGateway(everything);
 		await load({ fetch: gateway.fetchFn } as unknown as Parameters<typeof load>[0]);
-		expect(gateway.calls.sort()).toEqual(['/hong-kong/orders', '/hong-kong/statuses', '/webshop/products']);
+		expect(gateway.calls.sort()).toEqual(['/control-tower/purchase-orders', '/hong-kong/orders', '/hong-kong/statuses', '/webshop/products']);
 	});
 
 	it('matches every order with its product name, its delay and its expected arrival', async () => {
@@ -128,6 +140,37 @@ describe('Hong Kong orders page', () => {
 		const html = renderPage(await loadWith(everything));
 		expect(html).toContain('+5 days delay');
 		expect(html.match(/days delay/g)).toHaveLength(1);
+	});
+
+	it('shows where an order is once DHL has it, and that Hong Kong can not change it anymore', async () => {
+		const html = renderPage(await loadWith(everything));
+		expect(html.match(/DHL: /g)).toHaveLength(1);
+		expect(html).toContain('DHL: In transit');
+		// Its status, Report delay and Report exception; the other two orders can still change
+		expect(html.match(/ disabled/g)).toHaveLength(3);
+	});
+
+	it('can not change an order that is ready for pickup, also before DHL has reported it', async () => {
+		const stillInHongKong = [
+			{ id: 100001, status: 'Confirmed' },
+			{ id: 100002, status: 'Preparing' },
+			{ id: 100003, status: 'Ready for pickup' }
+		];
+		const html = renderPage(await loadWith({ ...everything, '/control-tower/purchase-orders': stillInHongKong }));
+		expect(html).not.toContain('DHL: ');
+		expect(html.match(/ disabled/g)).toHaveLength(3);
+	});
+
+	it('shows that GIFTS-4-U received an order', async () => {
+		const html = renderPage(await loadWith({ ...everything, '/control-tower/purchase-orders': [{ id: 100003, status: 'Received' }] }));
+		expect(html).toContain('Received by GIFTS-4-U');
+		expect(html).not.toContain('DHL: ');
+	});
+
+	it('still shows the orders when the Control Tower is down', async () => {
+		const data = await loadWith({ ...everything, '/control-tower/purchase-orders': undefined });
+		expect(data.loadFailed).toBe(false);
+		expect(data.orders.every((order) => order.shipping === null)).toBe(true);
 	});
 
 	it('renders the Hong Kong header around the page', () => {

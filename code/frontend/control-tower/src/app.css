@@ -336,6 +336,7 @@ tr.exception:not(.late) td:first-child { box-shadow: inset 3px 0 0 var(--warning
 .sort-button:hover { color: var(--text); }
 
 /* Status pills: colour + text, never colour alone */
+.nowrap { white-space: nowrap; }
 .pill { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
 .pill.danger { color: var(--danger); background: var(--danger-soft); }
 .pill.warning { color: var(--warning); background: var(--warning-soft); }

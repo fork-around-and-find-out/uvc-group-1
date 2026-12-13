@@ -14,7 +14,8 @@ interface FetchCall {
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
-// Fakes DHL and the Control Tower; every request the service makes is recorded in `calls`
+// Fakes DHL and the Control Tower; every request the service makes is recorded in `calls`.
+// Without an answer of its own, the Control Tower has the purchase orders the warehouse made so far.
 let calls: FetchCall[];
 const mockServices = (answer?: (url: string) => Response | Promise<Response>) => {
   calls = [];
@@ -27,12 +28,16 @@ const mockServices = (answer?: (url: string) => Response | Promise<Response>) =>
     });
 
     if (answer) return answer(url);
+    if (url === `${CONTROL_TOWER_SERVICE_URL}/purchase-orders` && init?.method !== 'POST') {
+      return json(200, { data: purchaseOrders().map((c) => ({ ...c.body, status: 'Confirmed' })) });
+    }
     return json(201, { data: { id: 1 } });
   });
 };
 
 const dhlOrders = () => calls.filter((c) => c.url === `${DHL_SERVICE_URL}/orders`);
-const purchaseOrders = () => calls.filter((c) => c.url === `${CONTROL_TOWER_SERVICE_URL}/purchase-orders`);
+// The purchase orders the warehouse made; it also asks for the list, to see what is already on its way
+const purchaseOrders = () => calls.filter((c) => c.method === 'POST' && c.url === `${CONTROL_TOWER_SERVICE_URL}/purchase-orders`);
 // The status changes sent to the Control Tower
 const statusChanges = () => calls.filter((c) => c.url === `${CONTROL_TOWER_SERVICE_URL}/status-changes`);
 
@@ -50,6 +55,7 @@ beforeEach(async () => {
       { id: 4, label: 'Picking', description: 'Order is being picked', delay: 2 },
       { id: 5, label: 'Packed', description: 'Order has been packed', delay: 0 },
       { id: 6, label: 'Ready for pickup', description: 'Order is now waiting for DHL pickup', delay: 0 },
+      { id: 7, label: 'Delayed', description: 'Order is delayed', delay: 2 },
     ],
   });
   await prisma.stock.createMany({
@@ -100,12 +106,36 @@ describe('creating a warehouse order', () => {
       expect(purchaseOrders().map((c) => c.body)).toEqual([{ sku: 'WITH-THRESHOLD', quantity: 4 }]);
     });
 
-    it('does not reorder again when the stock was already below the threshold', async () => {
+    it('reorders only what is not on its way yet when the stock was already below the threshold', async () => {
+      // 5 left, so 5 are reordered; then 3 left, so 2 more
       await orderService.create(singlePart(100001, 'WITH-THRESHOLD', 20));
       await orderService.create(singlePart(100002, 'WITH-THRESHOLD', 2));
 
-      expect(purchaseOrders()).toHaveLength(1);
+      expect(purchaseOrders().map((c) => c.body)).toEqual([
+        { sku: 'WITH-THRESHOLD', quantity: 5 },
+        { sku: 'WITH-THRESHOLD', quantity: 2 },
+      ]);
       expect(await stockOf('WITH-THRESHOLD')).toBe(3);
+    });
+
+    it('reorders a product that was below its threshold without a purchase order', async () => {
+      // Like the seeded products that are low on stock
+      await prisma.stock.update({ where: { sku: 'WITH-THRESHOLD' }, data: { quantity: 6 } });
+      await orderService.create(singlePart(100001, 'WITH-THRESHOLD', 1));
+
+      expect(purchaseOrders().map((c) => c.body)).toEqual([{ sku: 'WITH-THRESHOLD', quantity: 5 }]);
+    });
+
+    it('reorders a product the order has in two parts once', async () => {
+      await orderService.create({
+        id: 100001,
+        parts: [
+          { id: 1, sku: 'WITH-THRESHOLD', quantity: 10 },
+          { id: 2, sku: 'WITH-THRESHOLD', quantity: 10 },
+        ],
+      });
+
+      expect(purchaseOrders().map((c) => c.body)).toEqual([{ sku: 'WITH-THRESHOLD', quantity: 5 }]);
     });
 
     it('still saves the order, with a 502 error, when the Control Tower cannot be reached for the reorder', async () => {
@@ -133,10 +163,11 @@ describe('creating a warehouse order', () => {
       await orderService.create(singlePart(100010, 'WITH-THRESHOLD', 20));
       await orderService.create(singlePart(100011, 'WITH-THRESHOLD', 20));
 
-      // The first leaves 5, below the threshold of 10; the second is 15 short of the 5 left
+      // The first leaves 5, below the threshold of 10; the second is 15 short of the 5 left. Its 20 are all for that
+      // order, so the 5 that are on their way are still enough for the threshold
       expect(purchaseOrders().map((c) => c.body)).toEqual([
         { sku: 'WITH-THRESHOLD', quantity: 5 },
-        { sku: 'WITH-THRESHOLD', quantity: 20, orderId: 100011 },
+        { sku: 'WITH-THRESHOLD', quantity: 20, orderId: 100011, shortfall: 15 },
       ]);
       expect(await stockOf('WITH-THRESHOLD')).toBe(5);
     });
@@ -149,7 +180,17 @@ describe('creating a warehouse order', () => {
 
       expect(dhlOrders()).toHaveLength(0);
       expect(purchaseOrders()).toHaveLength(1);
-      expect(purchaseOrders()[0]).toMatchObject({ method: 'POST', body: { sku: 'WITH-THRESHOLD', quantity: 26, orderId: 100003 } });
+      expect(purchaseOrders()[0]).toMatchObject({ method: 'POST', body: { sku: 'WITH-THRESHOLD', quantity: 26, orderId: 100003, shortfall: 1 } });
+    });
+
+    it('also refills the stock when that is below its threshold, as the order takes all of its own purchase order', async () => {
+      await prisma.stock.update({ where: { sku: 'WITH-THRESHOLD' }, data: { quantity: 6 } });
+      await orderService.create(singlePart(100003, 'WITH-THRESHOLD', 26));
+
+      expect(purchaseOrders().map((c) => c.body)).toEqual([
+        { sku: 'WITH-THRESHOLD', quantity: 26, orderId: 100003, shortfall: 20 },
+        { sku: 'WITH-THRESHOLD', quantity: 4 },
+      ]);
     });
 
     it('leaves the stock unchanged', async () => {
@@ -185,7 +226,7 @@ describe('creating a warehouse order', () => {
       });
 
       expect(dhlOrders()).toHaveLength(0);
-      expect(purchaseOrders().map((c) => c.body)).toEqual([{ sku: 'NO-THRESHOLD', quantity: 50, orderId: 100021 }]);
+      expect(purchaseOrders().map((c) => c.body)).toEqual([{ sku: 'NO-THRESHOLD', quantity: 50, orderId: 100021, shortfall: 38 }]);
       expect(await stockOf('WITH-THRESHOLD')).toBe(20);
       expect(await stockOf('NO-THRESHOLD')).toBe(12);
     });
@@ -374,6 +415,20 @@ describe('changing the status of a warehouse order', () => {
     expect(dhlOrders()).toHaveLength(1);
   });
 
+  it('only lets an order that waits for stock be delayed: a 409 for picking, packing and shipping it', async () => {
+    await prisma.orderPart.update({ where: { id: 200001 }, data: { inStock: false } });
+
+    for (const statusId of [4, 5, 6]) {
+      await expect(orderService.changeStatus(200001, statusId)).rejects.toMatchObject({ status: 409 });
+    }
+    expect(calls).toHaveLength(0);
+    expect((await orderService.getById(200001)).status.label).toBe('Received');
+
+    await orderService.changeStatus(200001, 7);
+    await orderService.changeStatus(200001, 1);
+    expect((await orderService.getById(200001)).status.label).toBe('Received');
+  });
+
   it('rejects an unknown status with a 404 and sends nothing', async () => {
     await expect(orderService.changeStatus(200001, 99)).rejects.toMatchObject({ status: 404 });
     expect(calls).toHaveLength(0);
@@ -384,16 +439,21 @@ describe('confirming the reception of a purchase order', () => {
   const stockOf = async (sku: string) => (await prisma.stock.findUniqueOrThrow({ where: { sku } })).quantity;
   const receptions = () => calls.filter((c) => c.url === `${CONTROL_TOWER_SERVICE_URL}/purchase-orders/300001/status`);
 
-  // The Control Tower has purchase order 300001; every other request gets a 201
-  const mockControlTower = (purchaseOrder: Record<string, unknown>) =>
-    mockServices((url) =>
-      url === `${CONTROL_TOWER_SERVICE_URL}/purchase-orders/300001`
-        ? json(200, { data: { id: 300001, expectedArrival: '2026-12-20T13:00:00+01:00', ...purchaseOrder } })
-        : json(201, { data: { id: 1 } }),
-    );
+  // The Control Tower has purchase order 300001, and others that are still on their way; every other request gets a 201
+  const mockControlTower = (purchaseOrder: Record<string, unknown>, onTheirWay: Record<string, unknown>[] = []) =>
+    mockServices((url) => {
+      if (url === `${CONTROL_TOWER_SERVICE_URL}/purchase-orders/300001`) {
+        return json(200, { data: { id: 300001, expectedArrival: '2026-12-20T13:00:00+01:00', ...purchaseOrder } });
+      }
+      // By the time the warehouse asks for the list, it has received 300001
+      if (url === `${CONTROL_TOWER_SERVICE_URL}/purchase-orders`) {
+        return json(200, { data: [{ ...purchaseOrder, status: 'Received' }, ...onTheirWay] });
+      }
+      return json(201, { data: { id: 1 } });
+    });
 
   it('sends Received to the Control Tower with Warehouse as the author', async () => {
-    mockControlTower({ sku: 'NO-THRESHOLD', quantity: 30, status: 'Ready for pickup' });
+    mockControlTower({ sku: 'NO-THRESHOLD', quantity: 30, status: 'Delivered' });
 
     await purchaseOrderService.confirmReception(300001);
 
@@ -405,7 +465,7 @@ describe('confirming the reception of a purchase order', () => {
   });
 
   it('adds the full ordered quantity to the stock', async () => {
-    mockControlTower({ sku: 'NO-THRESHOLD', quantity: 30, status: 'Ready for pickup' });
+    mockControlTower({ sku: 'NO-THRESHOLD', quantity: 30, status: 'Delivered' });
 
     const reception = await purchaseOrderService.confirmReception(300001);
 
@@ -417,7 +477,7 @@ describe('confirming the reception of a purchase order', () => {
     // 25 in stock, 26 ordered: the part waits for the purchase order
     await orderService.create(singlePart(300010, 'WITH-THRESHOLD', 26));
     expect(await prisma.orderPart.findUnique({ where: { id: 300010 } })).toMatchObject({ inStock: false });
-    mockControlTower({ sku: 'WITH-THRESHOLD', quantity: 26, status: 'Ready for pickup' });
+    mockControlTower({ sku: 'WITH-THRESHOLD', quantity: 26, status: 'Delivered' });
 
     const reception = await purchaseOrderService.confirmReception(300001);
 
@@ -432,13 +492,56 @@ describe('confirming the reception of a purchase order', () => {
     await orderService.create(singlePart(300011, 'WITH-THRESHOLD', 26));
     await orderService.create(singlePart(300012, 'WITH-THRESHOLD', 26));
     // 25 + 26 = 51: enough for one of the two
-    mockControlTower({ sku: 'WITH-THRESHOLD', quantity: 26, status: 'Ready for pickup' });
+    mockControlTower({ sku: 'WITH-THRESHOLD', quantity: 26, status: 'Delivered' });
 
     const reception = await purchaseOrderService.confirmReception(300001);
 
     expect(reception.startedOrders).toEqual([300011]);
     expect(await stockOf('WITH-THRESHOLD')).toBe(25);
     expect((await orderService.getById(300012)).status.label).toBe('Received');
+  });
+
+  it('reorders up to the threshold when the stock is still below it', async () => {
+    // 2 in stock + 3 received = 5, and the threshold is 10
+    await prisma.stock.update({ where: { sku: 'WITH-THRESHOLD' }, data: { quantity: 2 } });
+    mockControlTower({ sku: 'WITH-THRESHOLD', quantity: 3, status: 'Delivered' });
+
+    await purchaseOrderService.confirmReception(300001);
+
+    expect(purchaseOrders().map((c) => c.body)).toEqual([{ sku: 'WITH-THRESHOLD', quantity: 5 }]);
+  });
+
+  it('does not reorder what is already on its way, or another product', async () => {
+    await prisma.stock.update({ where: { sku: 'WITH-THRESHOLD' }, data: { quantity: 2 } });
+    mockControlTower({ sku: 'WITH-THRESHOLD', quantity: 3, status: 'Delivered' }, [
+      { sku: 'WITH-THRESHOLD', quantity: 4, status: 'Confirmed' },
+      { sku: 'NO-THRESHOLD', quantity: 100, status: 'In transit' },
+    ]);
+
+    await purchaseOrderService.confirmReception(300001);
+
+    // 5 in stock + 4 on their way = 9
+    expect(purchaseOrders().map((c) => c.body)).toEqual([{ sku: 'WITH-THRESHOLD', quantity: 1 }]);
+  });
+
+  it('is still received when the refill can not be reordered', async () => {
+    await prisma.stock.update({ where: { sku: 'WITH-THRESHOLD' }, data: { quantity: 2 } });
+    mockServices((url) => {
+      if (url === `${CONTROL_TOWER_SERVICE_URL}/purchase-orders`) return json(500, { error: { message: 'Something broke' } });
+      return json(200, { data: { id: 300001, sku: 'WITH-THRESHOLD', quantity: 3, status: 'Delivered', expectedArrival: null } });
+    });
+
+    await expect(purchaseOrderService.confirmReception(300001)).resolves.toMatchObject({ stock: { quantity: 5 } });
+  });
+
+  it('rejects a purchase order DHL has not delivered yet with a 409 and changes nothing', async () => {
+    for (const status of [null, 'Confirmed', 'Ready for pickup', 'In transit', 'Stuck in customs']) {
+      mockControlTower({ sku: 'NO-THRESHOLD', quantity: 30, status });
+
+      await expect(purchaseOrderService.confirmReception(300001)).rejects.toMatchObject({ status: 409 });
+      expect(receptions()).toHaveLength(0);
+    }
+    expect(await stockOf('NO-THRESHOLD')).toBe(12);
   });
 
   it('rejects a purchase order that was already received with a 409 and changes nothing', async () => {
@@ -458,8 +561,8 @@ describe('confirming the reception of a purchase order', () => {
   it('adds nothing to stock when the Control Tower does not accept the reception', async () => {
     mockServices((url) =>
       url === `${CONTROL_TOWER_SERVICE_URL}/purchase-orders/300001`
-        ? json(200, { data: { id: 300001, sku: 'NO-THRESHOLD', quantity: 30, status: 'Ready for pickup', expectedArrival: null } })
-        : json(400, { error: { message: 'Status must be Confirmed, Preparing or Ready for pickup' } }),
+        ? json(200, { data: { id: 300001, sku: 'NO-THRESHOLD', quantity: 30, status: 'Delivered', expectedArrival: null } })
+        : json(400, { error: { message: 'Status must be one of: Confirmed, Preparing' } }),
     );
 
     await expect(purchaseOrderService.confirmReception(300001)).rejects.toMatchObject({ status: 502 });

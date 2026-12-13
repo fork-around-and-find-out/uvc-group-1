@@ -147,6 +147,32 @@ export async function getProductTitles(fetchFn: typeof fetch = fetch): Promise<R
 	return Object.fromEntries(products.map(({ sku, title }) => [sku, title]));
 }
 
+// The size and weight of what DHL brings from Hong Kong, by purchase order number: on this route a shipment's
+// gfuOrderId is the number of the purchase order
+export type Parcels = Record<number, { heightMm: number; widthMm: number; depthMm: number; weightGrams: number }>;
+
+export async function getParcelsFromHongKong(fetchFn: typeof fetch = fetch): Promise<Parcels> {
+	const route = encodeURIComponent('Hong Kong - warehouse');
+	const shipments: {
+		gfuOrderId: number;
+		heightMillimeters: number;
+		widthMillimeters: number;
+		depthMillimeters: number;
+		weightGrams: number;
+	}[] = await readData(await fetchFn(`${API_URL}/dhl/orders?route=${route}`));
+	return Object.fromEntries(
+		shipments.map((shipment) => [
+			shipment.gfuOrderId,
+			{
+				heightMm: shipment.heightMillimeters,
+				widthMm: shipment.widthMillimeters,
+				depthMm: shipment.depthMillimeters,
+				weightGrams: shipment.weightGrams
+			}
+		])
+	);
+}
+
 // Saves the re-order threshold of one product. Throws the backend's own message when it is refused,
 // e.g. an unknown SKU or a warehouse that can't be reached.
 export async function setStockThreshold(sku: string, threshold: number, fetchFn: typeof fetch = fetch): Promise<ApiStockItem> {

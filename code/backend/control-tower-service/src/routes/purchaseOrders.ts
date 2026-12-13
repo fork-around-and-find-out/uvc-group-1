@@ -34,7 +34,7 @@ purchaseOrdersRouter.post('/:id/resend', asyncHandler(async (req, res) => {
   sendData(req, res, await purchaseOrderService.resend(id));
 }));
 
-// Hong Kong reports a status change
+// Hong Kong, DHL or the warehouse reports a status change
 purchaseOrdersRouter.post('/:id/status', asyncHandler(async (req, res) => {
   const id = idSchema('Purchase order id').parse(req.params.id);
   const input = purchaseOrderStatusInputSchema.parse(req.body);

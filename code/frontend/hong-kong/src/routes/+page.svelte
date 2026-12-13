@@ -5,6 +5,7 @@
 	import Pill from '#lib/components/Pill.svelte';
 	import {
 		EXCEPTION_TYPES,
+		RECEIVED,
 		formatExpectedArrival,
 		formatLoadedAt,
 		gfuNumber,
@@ -160,6 +161,8 @@
 		</thead>
 		<tbody>
 			{#each visible as order (order.id)}
+				<!-- Once it is ready for pickup DHL has it, so Hong Kong can't change it anymore -->
+				{@const hasLeft = order.status === 'Ready for pickup' || order.shipping !== null}
 				<tr>
 					<td>{hongKongNumber(order)}</td>
 					<td>{gfuNumber(order)}</td>
@@ -175,6 +178,9 @@
 						{#if order.delayDays > 0}
 							<span class="delay">+{order.delayDays} days delay</span>
 						{/if}
+						{#if order.shipping}
+							<span class="sub">{order.shipping === RECEIVED ? 'Received by GIFTS-4-U' : `DHL: ${order.shipping}`}</span>
+						{/if}
 					</td>
 					<td>{formatExpectedArrival(order.expectedArrival)}</td>
 					<td>
@@ -182,14 +188,15 @@
 							<select
 								aria-label="Status of {hongKongNumber(order)}"
 								value={order.statusId}
+								disabled={hasLeft}
 								onchange={(event) => saveStatus(order, Number(event.currentTarget.value))}
 							>
 								{#each data.statuses as status (status.id)}
 									<option value={status.id}>{status.label}</option>
 								{/each}
 							</select>
-							<button onclick={() => askDelay(order)}>Report delay</button>
-							<button onclick={() => openExceptionForm(order)}>Report exception</button>
+							<button disabled={hasLeft} onclick={() => askDelay(order)}>Report delay</button>
+							<button disabled={hasLeft} onclick={() => openExceptionForm(order)}>Report exception</button>
 						</div>
 					</td>
 				</tr>

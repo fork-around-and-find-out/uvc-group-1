@@ -8,7 +8,7 @@ All of this is loaded again every 5 seconds, on every page, so an open page show
 
 The sales trends on the Dashboard come from the webshop service, through the API gateway (`GET /webshop/reports/sales-trends`): one compact row per product with the total and average units sold in the last 4 weeks (per week), the last 3 months and the last 12 months (per month), and a trend (up, down or steady compared with the product's usual week; "Too few sales" below 10 units in the last 12 months, "No sales" without any). It shows the top 5 by units sold in the last 12 months, with a button to show all products. When the service can't be reached, the Dashboard says so instead of showing the table.
 
-The purchase orders to Hong Kong on the Dashboard and the Hong Kong page come from the control-tower-service too (`GET /control-tower/purchase-orders`): Hong Kong reports every status change and its expected arrival (in CET) to the Control Tower. A purchase order is late when its expected arrival has passed and the warehouse hasn't marked it "Received" yet. When they can't be loaded, those pages say so instead of showing the list.
+The purchase orders to Hong Kong on the Dashboard and the Hong Kong page come from the control-tower-service too (`GET /control-tower/purchase-orders`): Hong Kong reports every status change and its expected arrival (in CET) to the Control Tower, and DHL does the same while it brings the purchase order to the warehouse. Every purchase order shows what it is for: the customer order that waits for it, or "Stock". The pages that show purchase orders get them again every 5 seconds. A purchase order is late when its expected arrival has passed and the warehouse hasn't marked it "Received" yet. When they can't be loaded, those pages say so instead of showing the list.
 
 Each purchase order also lists the exceptions Hong Kong reported on it (US-020): type, description, delay and time reported, in CET. An exception stays open until Hong Kong has the order ready for pickup; a purchase order with an open exception is highlighted.
 
@@ -46,7 +46,7 @@ The frontend calls the gateway at `http://localhost:3000`. To use another addres
 | `/orders` | All orders with their customer (and email and phone links), SKU, product, current owner, status and expected delivery (and how many days late), with filters (B2B, B2C, needs attention, each status); the search box in the header opens `/orders?q=...` |
 | `/tasks` | Tasks & exceptions, business (B2B) customers first, then late orders,, each with a Resolve button |
 | `/stock` | Blank product inventory |
-| `/stock/inbound` | Purchase orders on their way from Hong Kong |
+| `/stock/inbound` | The purchase orders the warehouse hasn't received yet, the first to arrive first: number, SKU, quantity, what it is for, latest status and expected arrival, and the dimensions and weight once DHL has it (`GET /dhl/orders`) |
 | `/organisations/hong-kong` | Hong Kong Novelty Goods Inc.: every purchase order with its number, SKU, quantity, latest status, expected arrival and supplier exceptions; late ones and ones with an open exception highlighted, sortable by expected arrival |
 | `/organisations/printz` | PRINTZ: every production order with its order number, products (quantity, name and SKU), expected delivery date and latest PRINTZ status, filterable on in production and needs attention (delayed) |
 | `/organisations/dhl` | DHL shipments on all three routes (Hong Kong → Warehouse, Warehouse → PRINTZ, PRINTZ → Customer), filterable by route, with the order number, route, latest DHL status, expected delivery date and whether the shipment is international |
@@ -73,6 +73,7 @@ src/
   salesTrends.test.ts       the sales trend tests (US-031), with salesTrends.fixtures.ts as API data
   purchaseOrders.test.ts    the purchase order tests (US-017), with purchaseOrders.fixtures.ts as API data
   supplierExceptions.test.ts the supplier exception tests (US-020)
+  reorderFlow.test.ts       the tests that follow a purchase order from Hong Kong to the warehouse
 ```
 
 `AlertPopup.svelte` is the template for alerts: they always appear in the same place, top right under the page title (at the top of the page on small screens).

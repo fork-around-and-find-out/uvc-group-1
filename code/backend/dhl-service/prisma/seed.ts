@@ -18,15 +18,15 @@ const statuses = [
   { id: 7, label: "delivered",  description: "Order delivered to the customer",         delayDays: 0 },
 ];
 
-// The same orders as the Control Tower seed (its order ids are the GFU order ids), so every DHL status
-// change shows up in the Control Tower. Each is on the route leg DHL drives for it next.
+// Orders 1 and 2 and purchase order 100003 of the Control Tower seed (its ids are the GFU order ids), so every DHL
+// status change shows up in the Control Tower. Each is on the route leg DHL drives for it next.
 const orders = [
   // Control Tower: PICKING at the warehouse; DHL takes it to PRINTZ once it is packed
   { gfuOrderId: 1, route: "warehouse - PRINTZ", statusId: 1, weightGrams: 2400, heightMillimeters: 300, widthMillimeters: 250, depthMillimeters: 200, fragile: false },
   // Control Tower: IN_TRANSIT with DHL, on its way to the customer
   { gfuOrderId: 2, route: "PRINTZ - customer", statusId: 3, weightGrams: 1200, heightMillimeters: 300, widthMillimeters: 200, depthMillimeters: 150, fragile: true },
-  // Control Tower: IN_PRODUCTION in Hong Kong; DHL ships the goods to the warehouse once they are made
-  { gfuOrderId: 3, route: "Hong Kong - warehouse", statusId: 1, weightGrams: 18000, heightMillimeters: 800, widthMillimeters: 600, depthMillimeters: 600, fragile: false },
+  // A purchase order that is ready in Hong Kong: 3340 shirts for the warehouse
+  { gfuOrderId: 100003, route: "Hong Kong - warehouse", statusId: 1, weightGrams: 835000, heightMillimeters: 1000, widthMillimeters: 800, depthMillimeters: 1200, fragile: false },
 ];
 
 async function main() {

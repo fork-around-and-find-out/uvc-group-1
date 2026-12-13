@@ -1,7 +1,7 @@
 // The purchase orders GIFTS-4-U sent to Hong Kong Novelty Goods Inc., as the page shows them.
 // Orders and statuses come from the hong-kong-service; product names come from the webshop, matched on SKU.
 // Stock is not shown: as Mike said, we only model what is connected to GIFTS-4-U.
-import type { ApiOrder, ApiProduct, ApiStatus } from './api.ts';
+import type { ApiOrder, ApiProduct, ApiPurchaseOrder, ApiStatus } from './api.ts';
 
 // The exceptions Hong Kong can report on an order
 export const EXCEPTION_TYPES = ['Out of stock', 'Unable to fulfil', 'Incident'];
@@ -17,6 +17,9 @@ export interface PurchaseOrder {
 	quantity: number;
 	statusId: number;
 	status: string;
+	// Where it is after Hong Kong: DHL's status or 'Received' by the warehouse, from the Control Tower.
+	// null while it is still in Hong Kong, or when the Control Tower could not be reached
+	shipping: string | null;
 	// Extra days Hong Kong reported on top of the normal delivery time
 	delayDays: number;
 	// In CET, e.g. "2026-12-25T13:00:00+01:00"; null for orders from before it was calculated
@@ -34,7 +37,17 @@ export interface HongKongData {
 	productsFailed: boolean;
 }
 
-export function toPurchaseOrder(order: ApiOrder, products: ApiProduct[]): PurchaseOrder {
+// The last status GIFTS-4-U gives an order: it has arrived in its warehouse
+export const RECEIVED = 'Received';
+
+export function toPurchaseOrder(
+	order: ApiOrder,
+	products: ApiProduct[],
+	statuses: ApiStatus[],
+	purchaseOrders: ApiPurchaseOrder[]
+): PurchaseOrder {
+	const latest = purchaseOrders.find((purchaseOrder) => purchaseOrder.id === order.gfuOrderId)?.status ?? null;
+	const isOurs = statuses.some((status) => status.label === latest);
 	return {
 		id: order.id,
 		gfuOrderId: order.gfuOrderId,
@@ -43,6 +56,7 @@ export function toPurchaseOrder(order: ApiOrder, products: ApiProduct[]): Purcha
 		quantity: order.quantity,
 		statusId: order.statusId,
 		status: order.status.label,
+		shipping: isOurs ? null : latest,
 		delayDays: order.delayDays,
 		expectedArrival: order.expectedArrival
 	};

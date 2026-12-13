@@ -2,6 +2,9 @@ import { prisma } from '../lib/prisma.js';
 import { HttpError } from '../middleware/errorHandling.js';
 import type { CreateTaskInput, UpdateTaskInput, PaginationQuery } from '../validation/schemas.js';
 
+// The action of the task an order gets while it waits for stock (US-026)
+export const RESTOCK_ACTION = 'RESTOCK';
+
 export class TaskService {
   async getAll({ limit, offset }: PaginationQuery = { offset: 0 }) {
     return prisma.task.findMany({ orderBy: { id: 'asc' }, skip: offset, take: limit });
@@ -28,6 +31,11 @@ export class TaskService {
   async delete(id: number) {
     await this.getById(id);
     return prisma.task.delete({ where: { id } });
+  }
+
+  // The order has all its stock, so there is nothing left to do; staff may have resolved the tasks already
+  async removeRestockTasks(orderId: number) {
+    await prisma.task.deleteMany({ where: { orderId, action: RESTOCK_ACTION } });
   }
 
   private async ensureOrderExists(orderId: number) {

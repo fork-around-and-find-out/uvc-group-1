@@ -30,11 +30,20 @@ with the delay of the new status). At Ready for pickup the order is sent to DHL.
 set at any point; its delay is added to the order's expected delivery in the Control Tower.
 
 When the stock doesn't cover a part of a new order, the part is reordered through the Control Tower, with the
-order's id as `orderId`, and waits (`inStock: false`). A reorder that only brings the stock back to its threshold
-has no `orderId`: no customer waits for it. Once the purchase order has arrived, `POST /purchase-orders/:id/receive` confirms
-the reception: the Control Tower gets the status `Received` (author `Warehouse`), the full quantity is added
-to stock, and the waiting parts take it, oldest order first. An order whose parts are all in stock again
-moves to Picking. The purchase orders themselves live in the Control Tower (`GET /purchase-orders` there).
+order's id as `orderId` and how many are short as `shortfall`, and waits (`inStock: false`). Until all its parts are
+in stock, an order can only be Received or Delayed (`409` for the other statuses). Once DHL has delivered the purchase
+order, `POST /purchase-orders/:id/receive` confirms the reception (`409` before that, or when it was already received):
+the Control Tower gets the status `Received` (author `Warehouse`), the full quantity is added to stock, and the waiting
+parts take it, oldest order first. An order whose parts are all in stock again moves to Picking. The purchase orders
+themselves live in the Control Tower (`GET /purchase-orders` there).
+
+A product below its re-order threshold is reordered up to the threshold. The warehouse checks this for the products of
+every new order, after every reception and when a threshold is set. It counts the purchase orders that are still on
+their way, except what waiting orders will take of them, so nothing is reordered twice. Such a reorder has no
+`orderId`: no customer waits for it.
+
+The seed replaces all orders and resets the stock, so no order from before it still waits for stock. Four products are
+below their threshold; the Control Tower and Hong Kong seeds have a purchase order for each of them.
 
 Run `npm run build` for a production build. With the service running, `npm run test:api`
 checks its health and not-found responses.
