@@ -150,6 +150,17 @@ describe('Hong Kong orders page', () => {
 		expect(html.match(/ disabled/g)).toHaveLength(3);
 	});
 
+	it('can not change an order that is ready for pickup, also before DHL has reported it', async () => {
+		const stillInHongKong = [
+			{ id: 100001, status: 'Confirmed' },
+			{ id: 100002, status: 'Preparing' },
+			{ id: 100003, status: 'Ready for pickup' }
+		];
+		const html = renderPage(await loadWith({ ...everything, '/control-tower/purchase-orders': stillInHongKong }));
+		expect(html).not.toContain('DHL: ');
+		expect(html.match(/ disabled/g)).toHaveLength(3);
+	});
+
 	it('shows that GIFTS-4-U received an order', async () => {
 		const html = renderPage(await loadWith({ ...everything, '/control-tower/purchase-orders': [{ id: 100003, status: 'Received' }] }));
 		expect(html).toContain('Received by GIFTS-4-U');

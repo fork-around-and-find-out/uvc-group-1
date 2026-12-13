@@ -162,8 +162,8 @@
 		</thead>
 		<tbody>
 			{#each visible as order (order.id)}
-				<!-- Once DHL has it, Hong Kong can't change it anymore -->
-				{@const hasLeft = order.shipping !== null}
+				<!-- Once it is ready for pickup DHL has it, so Hong Kong can't change it anymore -->
+				{@const hasLeft = order.status === 'Ready for pickup' || order.shipping !== null}
 				<tr>
 					<td>{hongKongNumber(order)}</td>
 					<td>{gfuNumber(order)}</td>
