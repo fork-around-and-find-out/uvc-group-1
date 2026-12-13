@@ -25,4 +25,4 @@
 	};
 </script>
 
-<span class="pill {tones[text] ?? 'neutral'}">{text}</span>
+<span class="pill {tones[text] ?? 'neutral'}"><span class="pill-dot" aria-hidden="true"></span>{text}</span>
