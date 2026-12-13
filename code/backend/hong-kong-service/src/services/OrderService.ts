@@ -67,6 +67,7 @@ export class OrderService {
   // to the delay already reported and the expected arrival is worked out again
   async changeStatus(id: number, statusId: number, delayDays = 0) {
     const existingOrder = await this.getById(id);
+    this.checkNotWithDhl(existingOrder);
     await this.checkStatusExists(statusId);
     const totalDelay = existingOrder.delayDays + delayDays;
 
@@ -94,6 +95,7 @@ export class OrderService {
   // Hong Kong reports an exception: save it and add its delay to the order, so the expected arrival moves too
   async reportException(id: number, input: OrderExceptionInput) {
     const existingOrder = await this.getById(id);
+    this.checkNotWithDhl(existingOrder);
 
     const exception = await prisma.orderException.create({
       data: { orderId: id, ...input, reportedAt: cetTimestamp() },
@@ -108,6 +110,14 @@ export class OrderService {
     statusUpdateService.reportException(order.gfuOrderId, exception, order.expectedArrival);
 
     return exception;
+  }
+
+  // Once an order is ready for pickup, DHL has it: Hong Kong can't change it anymore,
+  // just like the Control Tower refuses it, so both always show the same status
+  checkNotWithDhl(order: { status: { label: string } }) {
+    if (order.status.label === LAST_STATUS) {
+      throw new HttpError(409, 'This order is ready for pickup, so DHL has it and it can no longer be changed');
+    }
   }
 
   // Get all order statuses

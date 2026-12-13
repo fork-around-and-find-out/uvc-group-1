@@ -43,7 +43,8 @@ List routes accept `?limit=` (at most 100) and `?offset=`.
 | GET | `/stock/:sku` | One stock item, e.g. `/stock/02-L-W-00` |
 
 Errors: `400` for invalid input, `404` for an unknown order, status or SKU, and `409`
-when an order with the same `gfuOrderId` already exists.
+when an order with the same `gfuOrderId` already exists, or when an order is changed or gets an exception once it is
+`Ready for pickup` (DHL has it then, and the Control Tower refuses the change too).
 
 Every order has an `expectedArrival` in CET: the requested date + 14 days shipping + 1 day turnaround + the reported `delayDays`.
 
