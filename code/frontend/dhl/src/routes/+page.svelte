@@ -10,6 +10,7 @@
 		formatWeight,
 		isInternational,
 		ordersFor,
+		statusesFor,
 		statusOptionLabel,
 		type DhlOrder
 	} from '#lib/dhl.ts';
@@ -101,7 +102,7 @@
 							disabled={savingId !== null}
 							onchange={(event) => changeStatus(order, event.currentTarget)}
 						>
-							{#each data.statuses as status (status.id)}
+							{#each statusesFor(order, data.statuses) as status (status.id)}
 								<option value={String(status.id)}>{statusOptionLabel(status)}</option>
 							{/each}
 						</select>

@@ -61,6 +61,12 @@ async function main() {
   const invalidDelay = await post('/orders/1/status', { statusId: currentStatusId, delayDays: 0 });
   check('Delay of 0 days returns 400', invalidDelay.status === 400, invalidDelay);
 
+  const tooLongDelay = await post('/orders/1/status', { statusId: currentStatusId, delayDays: 366 });
+  check('Delay of more than a year returns 400', tooLongDelay.status === 400, tooLongDelay);
+
+  const tooLongException = await post('/orders/1/exceptions', { type: 'Incident', description: 'Test incident', delayDays: 366 });
+  check('Exception with a delay of more than a year returns 400', tooLongException.status === 400, tooLongException);
+
   const unknownDelay = await post('/orders/999999/status', { statusId: currentStatusId, delayDays: 1 });
   check('Delay on an unknown order returns 404', unknownDelay.status === 404, unknownDelay);
 

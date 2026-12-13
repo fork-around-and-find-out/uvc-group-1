@@ -26,8 +26,9 @@ An order goes through Received → Picking → Packed → Ready for pickup. A ne
 sent to the Control Tower too, so it shows that the warehouse has the order; if that fails it is logged and the
 order is still saved. `POST /orders/:id/status`
 with `{ "statusId": 5 }` changes the status and sends it to the Control Tower (author `Warehouse`,
-with the delay of the new status). At Ready for pickup the order is sent to DHL. `Delayed` (2 days) can be
-set at any point; its delay is added to the order's expected delivery in the Control Tower.
+with the delay of the new status). The status an order already has is refused (`409`). At Ready for pickup the order is
+sent to DHL: 250 g per product, in a standard box, or on a pallet when there are more than 40 (`src/lib/parcel.ts`).
+`Delayed` (2 days) can be set at any point; its delay is added to the order's expected delivery in the Control Tower.
 
 When the stock doesn't cover a part of a new order, the part is reordered through the Control Tower, with the
 order's id as `orderId` and how many are short as `shortfall`, and waits (`inStock: false`). Until all its parts are

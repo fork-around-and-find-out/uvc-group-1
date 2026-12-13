@@ -13,6 +13,7 @@ import { ordersRouter } from './routes/orders.js';
 import { orderStatusesRouter } from './routes/orderStatuses.js';
 import { productsRouter } from './routes/products.js';
 import { reportsRouter } from './routes/reports.js';
+import { orderSyncService } from './services/OrderSyncService.js';
 
 const PORT = process.env.PORT || 4008;
 const NODE_ENV = process.env.NODE_ENV || 'development';
@@ -47,4 +48,5 @@ app.use(errorHandler);
 app.listen(PORT, () => {
   console.log(`Webshop service running at http://localhost:${PORT}`);
   console.log(`Environment: ${NODE_ENV}`);
+  orderSyncService.start();
 });

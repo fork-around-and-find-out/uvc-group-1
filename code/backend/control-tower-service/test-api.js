@@ -10,7 +10,7 @@
  *
  * The checks leave the seeded data unchanged: PATCH requests send back the values a
  * record already has, and POST requests only send invalid bodies, which are rejected.
- * The one exception are new purchase orders with their status changes and exception, which aren't part of the seed.
+ * The exceptions are one new order, with its status changes and delays, and new purchase orders for it.
  */
 
 import 'dotenv/config';
@@ -186,31 +186,40 @@ async function main() {
   const negativeDelay = await post('/status-changes', { orderId: orderId, author: orgName, lastStatus: 'CREATED', newStatus: 'PICKING', delayDays: -1 });
   check('Negative delay returns 400', negativeDelay.status === 400, negativeDelay);
 
-  const expectedDelivery = new Date(order.body.data.estimatedDeliveryTime);
-  expectedDelivery.setDate(expectedDelivery.getDate() + 2);
-  const delayed = await post('/status-changes', {
-    orderId: orderId,
-    author: orgName,
-    lastStatus: order.body.data.status,
-    newStatus: order.body.data.status,
-    delayDays: 2,
-  });
+  const tooLongDelay = await post('/status-changes', { orderId: orderId, author: orgName, lastStatus: 'CREATED', newStatus: 'PICKING', delayDays: 366 });
+  check('Delay of more than a year returns 400', tooLongDelay.status === 400, tooLongDelay);
+
+  // --- Delays ---
+  // On an order of the test itself. Its id is far above the webshop's, so it never takes the id of a real order
+  const testOrderId = 1_000_000_000 + Date.now() % 1_000_000_000;
+  const testOrder = await post('/orders', { id: testOrderId, customer: 1, status: 'CREATED', estimatedDeliveryTime: '2027-01-15T10:30:00.000Z' });
+  check('Create an order', testOrder.status === 201 && testOrder.body.data.id === testOrderId, testOrder);
+
+  const report = (change) => post('/status-changes', { orderId: testOrderId, lastStatus: 'CREATED', ...change });
+  const expectedDelivery = async () => (await get(`/orders/${testOrderId}`)).body.data.estimatedDeliveryTime;
+  const contactTasks = async () => (await get('/tasks')).body.data.filter((item) => item.orderId === testOrderId && item.action === 'CONTACT');
+  // The order's delays in one line: 'DHL 1 road accident, Warehouse 2 null'
+  const delays = async () => (await get('/delays')).body.data.filter((item) => item.orderId === testOrderId)
+    .map(({ author, days, reason }) => `${author} ${days} ${reason}`).join(', ');
+
+  const delayed = await report({ author: 'DHL', newStatus: 'road accident', delayDays: 1 });
   check('Status change with a delay', delayed.status === 201, delayed);
+  check('Delay moves the delivery time', await expectedDelivery() === '2027-01-16T10:30:00.000Z', await expectedDelivery());
+  const [delayTask] = await contactTasks();
+  check('Delay creates a task, with the reason and the new date',
+    delayTask?.description === 'DHL reported a delay of 1 day (road accident). Now expected on 16 January 2027', delayTask);
 
-  const delayedOrder = await get(`/orders/${orderId}`);
-  check('Delay moves the delivery time', delayedOrder.body.data.estimatedDeliveryTime === expectedDelivery.toISOString(), delayedOrder);
+  await report({ author: 'Warehouse', newStatus: 'Delayed', delayDays: 2 });
+  check('A second delay is added to the first', await expectedDelivery() === '2027-01-18T10:30:00.000Z', await expectedDelivery());
+  check("'Delayed' is not shown as a reason",
+    (await contactTasks())[1]?.description === 'Warehouse reported a delay of 2 days. Now expected on 18 January 2027', await contactTasks());
 
-  const tasksAfterDelay = await get('/tasks');
-  const delayTask = tasksAfterDelay.body.data.find((item) => item.orderId === orderId && item.action === 'CONTACT');
-  check('Delay creates a task', delayTask !== undefined, tasksAfterDelay);
+  const resolved = await del(`/tasks/${delayTask.id}`);
+  check('Resolve the first task', resolved.status === 200 && (await contactTasks()).length === 1, resolved);
+  check('The delay stays after its task is resolved', await delays() === 'DHL 1 road accident, Warehouse 2 null', await delays());
 
-  // Deletes the task the delay made, so the seeded data stays the same
-  const deletedDelayTask = await del(`/tasks/${delayTask.id}`);
-  check('Delete the delay task', deletedDelayTask.status === 200, deletedDelayTask);
-
-  // Sends the original delivery time back, so the seeded data stays the same
-  const restoredOrder = await patch(`/orders/${orderId}`, { estimatedDeliveryTime: order.body.data.estimatedDeliveryTime });
-  check('Restore delivery time', restoredOrder.status === 200, restoredOrder);
+  await report({ author: 'DHL', newStatus: 'delivered' });
+  check('Delivered to PRINTZ is not the end: the task stays', (await contactTasks()).length === 1, await contactTasks());
 
   // --- Staff ---
   const staff = await get('/staff');
@@ -246,24 +255,25 @@ async function main() {
   check('Purchase order without an order id has none', purchaseOrder.body.data.orderId === null, purchaseOrder);
 
   // The warehouse adds the id of the customer order that waits for the stock
-  const forOrder = await post('/purchase-orders', { sku: '02-L-W-01', quantity: 100, orderId, shortfall: 60 });
-  check('Create purchase order for a customer order', forOrder.status === 201 && forOrder.body.data.orderId === orderId, forOrder);
+  const forTestOrder = { sku: '02-L-W-01', quantity: 100, orderId: testOrderId };
+  const forOrder = await post('/purchase-orders', { ...forTestOrder, shortfall: 60 });
+  check('Create purchase order for a customer order', forOrder.status === 201 && forOrder.body.data.orderId === testOrderId, forOrder);
   const listed = await get('/purchase-orders');
-  check('The list has the order id', listed.body.data?.find(({ id }) => id === forOrder.body.data.id)?.orderId === orderId, listed);
+  check('The list has the order id', listed.body.data?.find(({ id }) => id === forOrder.body.data.id)?.orderId === testOrderId, listed);
 
   // That order gets a task with what is short, until the warehouse can pick it (US-026)
   const restockTasks = async () => {
     const tasks = await get('/tasks');
-    return tasks.body.data.filter((task) => task.description.includes(`PO-${forOrder.body.data.id} (`));
+    return tasks.body.data.filter((task) => task.action === 'RESTOCK' && task.description.includes(`PO-${forOrder.body.data.id} (`));
   };
   const restockTask = (await restockTasks())[0];
-  check('The order that waits for stock gets a task', restockTask?.orderId === orderId && restockTask.action === 'RESTOCK'
+  check('The order that waits for stock gets a task', restockTask?.orderId === testOrderId && restockTask.action === 'RESTOCK'
     && restockTask.description.includes('60 × 02-L-W-01'), restockTask);
 
   const forUnknownOrder = await post('/purchase-orders', { sku: '02-L-W-01', quantity: 100, orderId: 999999 });
   check('A purchase order for an unknown order is still created', forUnknownOrder.status === 201, forUnknownOrder);
 
-  const wrongShortfall = await post('/purchase-orders', { sku: '02-L-W-01', quantity: 100, orderId, shortfall: 0 });
+  const wrongShortfall = await post('/purchase-orders', { ...forTestOrder, shortfall: 0 });
   check('Purchase order with an invalid shortfall returns 400', wrongShortfall.status === 400, wrongShortfall);
 
   const wrongOrderId = await post('/purchase-orders', { sku: '02-L-W-01', quantity: 100, orderId: 0 });
@@ -320,6 +330,11 @@ async function main() {
   const unknownException = await post('/purchase-orders/999999/exceptions', exception);
   check('Exception on an unknown purchase order returns 404', unknownException.status === 404, unknownException);
 
+  check('A purchase order that only refills the stock delays no order', await expectedDelivery() === '2027-01-18T10:30:00.000Z', await expectedDelivery());
+
+  const tooLongException = await post(`/purchase-orders/${purchaseOrder.body.data.id}/exceptions`, { ...exception, delayDays: 366 });
+  check('Exception with a delay of more than a year returns 400', tooLongException.status === 400, tooLongException);
+
   // DHL brings the other purchase order to the warehouse. It sends no expected arrival, so its delay is added to the one
   // the purchase order has, and its time is in UTC
   const statusPath = `/purchase-orders/${forOrder.body.data.id}/status`;
@@ -334,6 +349,21 @@ async function main() {
   check('A delay of DHL moves the expected arrival', inCustoms.status === 200
     && inCustoms.body.data.expectedArrival === '2026-12-27T13:00:00+01:00', inCustoms);
 
+  // The order waits for this stock, so it is later too
+  check('The order that waits for it is later too', await expectedDelivery() === '2027-01-20T10:30:00.000Z', await expectedDelivery());
+  check('Its task names the purchase order', (await contactTasks()).at(-1).description
+    === `DHL reported a delay of 2 days on PO-${forOrder.body.data.id} (stuck in customs). Now expected on 20 January 2027`, await contactTasks());
+
+  // The order waits for a second product too. It leaves when the slowest one is in, so only what is longer than the
+  // 2 days it already waits counts
+  const second = await post('/purchase-orders', forTestOrder);
+  const secondStatus = { ...purchaseOrderUpdate, delayDays: 2 };
+  await post(`/purchase-orders/${second.body.data.id}/status`, secondStatus);
+  check('A delay that is not longer changes nothing', await expectedDelivery() === '2027-01-20T10:30:00.000Z', await expectedDelivery());
+  await post(`/purchase-orders/${second.body.data.id}/exceptions`, exception);
+  check('A longer one adds the difference', await expectedDelivery() === '2027-01-25T10:30:00.000Z', await expectedDelivery());
+  check('The delays have who reported them and why', (await delays()).endsWith(', DHL 2 stuck in customs, Hong Kong 5 Incident: Fire in the factory'), await delays());
+
   const backInHongKong = await post(statusPath, purchaseOrderUpdate);
   check('Hong Kong can not change a purchase order DHL has', backInHongKong.status === 409, backInHongKong);
   const lateException = await post(`/purchase-orders/${forOrder.body.data.id}/exceptions`, exception);
@@ -345,11 +375,15 @@ async function main() {
 
   // The stock can go to an order that has waited longer, so the task stays until the warehouse picks this order
   check('The order keeps its task', (await restockTasks()).length === 1, await restockTasks());
-  await post('/status-changes', { orderId, author: 'Warehouse', lastStatus: order.body.data.status, newStatus: 'Picking' });
+  await report({ author: 'Warehouse', newStatus: 'Picking' });
   check('The task is gone once the order is picked', (await restockTasks()).length === 0, await restockTasks());
-  // Puts the status of the order back, so the seeded data stays the same
-  const restoredStatus = await post('/status-changes', { orderId, author: orgName, lastStatus: 'Picking', newStatus: order.body.data.status });
-  check('Restore the status', restoredStatus.status === 201, restoredStatus);
+
+  await post(`/purchase-orders/${second.body.data.id}/status`, { ...secondStatus, delayDays: 9 });
+  check('An order that got its stock is not delayed by a purchase order anymore', await expectedDelivery() === '2027-01-25T10:30:00.000Z', await expectedDelivery());
+
+  await report({ author: 'DHL', newStatus: 'delivered', withCustomer: true });
+  check('The tasks about the delays are gone once the customer has the order', (await contactTasks()).length === 0, await contactTasks());
+  check('The delays stay', (await delays()).split(', ').length === 4, await delays());
 
   const afterReception = await post(statusPath, { ...dhlUpdate, status: 'In transit' });
   check('A received purchase order can not change anymore', afterReception.status === 409, afterReception);

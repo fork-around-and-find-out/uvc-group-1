@@ -1,3 +1,6 @@
+import type { ReportedDelay } from '../lib/delays.js';
+import { ORDER_STATUS, hasLabel } from './OrderStatusService.js';
+
 // The webshop tells the Control Tower about each new order and about every status change of an order,
 // and reads the expected delivery back from it, with the delays the other services reported
 const CONTROL_TOWER_SERVICE_URL = process.env.CONTROL_TOWER_SERVICE_URL || 'http://localhost:4000';
@@ -7,7 +10,7 @@ const TIMEOUT_MS = 2000;
 // The webshop's name exactly as the Control Tower seed has it (case-sensitive): the author of its status changes
 export const WEBSHOP_ORGANIZATION = 'Webshop';
 // Hong Kong's name in the Control Tower. Its updates are on purchase orders, not on customer orders, so they only
-// show as a delay of the orders they restock, never as a status (US-042).
+// show as a delay of the orders that wait for them, never as a status (US-042).
 export const HONG_KONG_ORGANIZATION = 'Hong Kong';
 // The status the Control Tower gives an order the webshop creates there
 export const CONTROL_TOWER_NEW_ORDER_STATUS = 'CREATED';
@@ -32,31 +35,23 @@ export interface ControlTowerStatusChange {
   changedAt: Date;
 }
 
-// A delay a service reported on an order
-export interface ReportedDelay {
-  organization: string;
+// A delay as the Control Tower's GET /delays lists it
+interface ControlTowerDelay {
+  orderId: number;
+  // The organization's name
+  author: string;
   days: number;
-}
-
-// A purchase order the Control Tower sent to Hong Kong. orderId is the order the warehouse had too few products for;
-// null when the purchase order only refills the warehouse's stock, as no customer waits for that
-export interface PurchaseOrder {
-  id: number;
-  orderId: number | null;
-  requestedDate: Date;
+  reason: string | null;
+  reportedAt: string;
 }
 
 // What the Control Tower knows about every order, besides its expected delivery
 export interface ControlTowerHistory {
   // By order id, oldest first
   statusChanges: Map<number, ControlTowerStatusChange[]>;
-  // By order id: the delays the Control Tower put on its task list ("DHL reported a delay of 1 days")
+  // By order id, in the order they were reported
   delays: Map<number, ReportedDelay[]>;
-  purchaseOrders: PurchaseOrder[];
 }
-
-// The task the Control Tower adds for every reported delay (control-tower-service OrderService.createStatusChange)
-const DELAY_TASK = /^(.+) reported a delay of (\d+) days?$/;
 
 // Whether reading from the Control Tower failed last time, so that is logged once, not on every page view
 let controlTowerUnreadable = false;
@@ -93,6 +88,8 @@ export class OrderTrackingService {
       lastStatus,
       newStatus: newStatus.label,
       ...(newStatus.delay > 0 && { delayDays: newStatus.delay }),
+      // Once the customer confirms that the order arrived, the Control Tower closes the tasks about its delays
+      ...(hasLabel(newStatus, ORDER_STATUS.received) && { withCustomer: true }),
     });
   }
 
@@ -135,21 +132,19 @@ export class OrderTrackingService {
     return dates;
   }
 
-  // US-042: the status changes, delays and purchase orders of every order, from the Control Tower's existing lists
-  // (GET /status-changes, /tasks, /purchase-orders and /organizations for the authors' names), read at the same time.
-  // null when the Control Tower can't be reached.
+  // US-042: the status changes and delays of every order, from the Control Tower's lists (GET /status-changes, /delays and
+  // /organizations for the authors' names), read at the same time. null when the Control Tower can't be reached.
   async getHistory(): Promise<ControlTowerHistory | null> {
     try {
-      const [organizations, statusChanges, tasks, purchaseOrders] = await Promise.all([
+      const [organizations, statusChanges, delays] = await Promise.all([
         this.readList<{ id: number; name: string }>('/organizations'),
         this.readList<{ orderId: number; author: number; lastStatus: string; newStatus: string; changedAt: string }>('/status-changes'),
-        this.readList<{ orderId: number; description: string }>('/tasks'),
-        this.readList<{ id: number; orderId?: number | null; requestedDate: string }>('/purchase-orders'),
+        this.readDelays(),
       ]);
       controlTowerUnreadable = false;
       const names = new Map(organizations.map(({ id, name }) => [id, name]));
 
-      const history: ControlTowerHistory = { statusChanges: new Map(), delays: new Map(), purchaseOrders: [] };
+      const history: ControlTowerHistory = { statusChanges: new Map(), delays };
       for (const change of statusChanges) {
         const list = history.statusChanges.get(change.orderId) ?? [];
         list.push({
@@ -163,15 +158,6 @@ export class OrderTrackingService {
       // The Control Tower lists them by id; the seed's history isn't in time order, so they are sorted by time
       for (const list of history.statusChanges.values()) list.sort((a, b) => a.changedAt.getTime() - b.changedAt.getTime());
 
-      for (const task of tasks) {
-        const match = DELAY_TASK.exec(task.description ?? '');
-        if (!match) continue;
-        const list = history.delays.get(task.orderId) ?? [];
-        list.push({ organization: match[1], days: Number(match[2]) });
-        history.delays.set(task.orderId, list);
-      }
-
-      history.purchaseOrders = purchaseOrders.map(({ id, orderId, requestedDate }) => ({ id, orderId: orderId ?? null, requestedDate: new Date(requestedDate) }));
       return history;
     } catch (err) {
       warnUnreadable('The orders\' history', err);
@@ -179,25 +165,28 @@ export class OrderTrackingService {
     }
   }
 
-  // The days of delay reported on a purchase order (GET /purchase-orders/:id), per organization: Hong Kong's on its
-  // status changes and its exceptions together, and DHL's on the way to the warehouse. Empty without a delay;
-  // null when the Control Tower can't be reached
-  async getPurchaseOrderDelays(id: number): Promise<ReportedDelay[] | null> {
+  // The delays of every order, by order id; null when the Control Tower can't be reached
+  async getDelays(): Promise<Map<number, ReportedDelay[]> | null> {
     try {
-      const res = await fetch(`${CONTROL_TOWER_SERVICE_URL}/purchase-orders/${id}`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
-      if (!res.ok) throw new Error(`status ${res.status}`);
-      const { data } = await res.json() as { data?: { statusChanges?: { author?: string; delayDays?: number }[]; exceptions?: { delayDays?: number }[] } };
-      // Only Hong Kong reports exceptions, so they have no author
-      const reports: { author?: string; delayDays?: number }[] = [...(data?.statusChanges ?? []), ...(data?.exceptions ?? [])];
-      const daysOf = new Map<string, number>();
-      for (const { author = HONG_KONG_ORGANIZATION, delayDays = 0 } of reports) {
-        if (delayDays > 0) daysOf.set(author, (daysOf.get(author) ?? 0) + delayDays);
-      }
-      return [...daysOf].map(([organization, days]) => ({ organization, days }));
+      const delays = await this.readDelays();
+      controlTowerUnreadable = false;
+      return delays;
     } catch (err) {
-      warnUnreadable(`Purchase order ${id}`, err);
+      warnUnreadable('The delays', err);
       return null;
     }
+  }
+
+  // GET /delays at the Control Tower. It has the delays reported on an order, and those Hong Kong and DHL reported on
+  // a purchase order the order waits for
+  private async readDelays(): Promise<Map<number, ReportedDelay[]>> {
+    const delays = new Map<number, ReportedDelay[]>();
+    for (const { orderId, author, days, reason, reportedAt } of await this.readList<ControlTowerDelay>('/delays')) {
+      const list = delays.get(orderId) ?? [];
+      list.push({ organization: author, days, reason, reportedAt: new Date(reportedAt) });
+      delays.set(orderId, list);
+    }
+    return delays;
   }
 
   // A list endpoint of the Control Tower without ?limit, so it answers everything

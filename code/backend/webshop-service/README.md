@@ -177,12 +177,13 @@ src/
 │   ├── StockService.ts          # Reads stock levels from the warehouse-service
 │   ├── SalesTrendService.ts     # Sales trends per product from the orders (US-031)
 │   ├── ShipmentService.ts       # Reads in transit and delivered from the dhl-service
-│   ├── OrderSyncService.ts      # Brings orders up to date from DHL and the Control Tower when they are read
+│   ├── OrderSyncService.ts      # Brings orders up to date from DHL and the Control Tower when they are read and every 30 seconds, and emails the customer about a delay
 │   └── NotificationService.ts   # Delay emails and B2B alerts (written to the log for now)
 ├── generated/
 │   └── prisma/            # Generated Prisma client (git-ignored, do not edit)
 ├── lib/
 │   ├── apiResponse.ts     # sendData / sendError: the { meta, data } and { meta, error } envelopes
+│   ├── delays.ts          # The text of a delay, and which delays moved an order's date (tests/delays.test.ts)
 │   ├── salesTrends.ts     # Units sold per product in the last 4 weeks, 3 months and 12 months (tests/salesTrends.test.ts: npm test)
 │   └── prisma.ts          # Shared Prisma client (SQLite adapter)
 ├── middleware/
@@ -360,32 +361,33 @@ Statuses are changed with `POST /orders/:id/status` (or `statusId` in `PATCH /or
 - These changes aren't sent to the Control Tower: DHL already sent them there, and sent again with the webshop as the author they would make the Control Tower think the webshop has the order.
 - When DHL can't be reached, the orders keep their status and a warning is logged once.
 
-**The expected delivery comes from the Control Tower.** The other services report their delays (e.g. DHL's road accident, PRINTZ's delay) to the Control Tower, which moves its expected delivery; they don't tell the webshop. So at the same reads as above, the webshop asks the Control Tower for the expected delivery of the orders that aren't delivered yet (`src/services/OrderSyncService.ts`, at the same time as DHL):
+**The expected delivery comes from the Control Tower.** The other services report their delays (e.g. DHL's road accident, PRINTZ's delay, Hong Kong's on the stock an order waits for) to the Control Tower, which moves its expected delivery; they don't tell the webshop. So at the same reads as above, and every 30 seconds for all the orders that are on their way, the webshop asks the Control Tower for the expected delivery of the orders that aren't delivered yet (`src/services/OrderSyncService.ts`, at the same time as DHL):
 
 - One request: `GET /orders/:id` for a single order, `GET /orders` for several.
 - The Control Tower only moves dates later, so the later of the two dates is kept, and saved in the webshop. A delay that the Control Tower missed while it was down isn't undone.
 - The Control Tower's order must be for the same customer, so an order it kept from before the webshop was seeded again is ignored.
 - When the Control Tower can't be reached, the webshop's own date is shown and a warning is logged once.
+- **When the date moves to a later day, the customer gets one email (FR21)** with the old and new date and the reason: the newest delays that together make up the days it moved, e.g. "DHL reported a delay of 1 day (stuck in customs)". The webshop's own delays aren't in it: those are emailed when the webshop moves the date itself. A date that moved without a delay sends no email.
 
-**The latest status and delays come from the Control Tower too (US-042).** `GET /orders/:id` and `GET /customers/:id/orders` also give each order its `tracking`, read at the same time from the Control Tower's existing lists (`GET /status-changes`, `/tasks`, `/purchase-orders`, `/organizations`):
+**The latest status and delays come from the Control Tower too (US-042).** `GET /orders/:id` and `GET /customers/:id/orders` also give each order its `tracking`, read at the same time from the Control Tower's lists (`GET /status-changes`, `/delays`, `/organizations`):
 
 ```json
 "tracking": {
   "latest": { "status": "road accident", "organization": "DHL", "changedAt": "2026-12-14T09:32:00.000Z" },
-  "delays": [{ "organization": "DHL", "days": 1 }, { "organization": "Hong Kong", "days": 3 }]
+  "delays": [
+    { "organization": "Hong Kong", "days": 3, "reason": "Incident: Fire in the factory", "reportedAt": "2026-12-11T08:00:00.000Z" },
+    { "organization": "DHL", "days": 1, "reason": "road accident", "reportedAt": "2026-12-14T09:32:00.000Z" }
+  ]
 }
 ```
 
 - `latest` is the newest status change any service reported on the order (the webshop, the warehouse, DHL or PRINTZ), as that service names it; `null` when there is none yet.
-- `delays` are the delays reported on it, from the Control Tower's tasks "`<organization>` reported a delay of `<n>` days".
+- `delays` are all its delays, oldest first, with who reported them and why; `reason` is `null` when the service didn't say. They stay when the Control Tower's staff resolve the task about a delay. One from before the order was placed is skipped: it is for an older order with the same id, from before the webshop was seeded again.
 - `tracking` is `null` when the Control Tower can't be reached.
 
-**Delays in the restocking show as a delay of the order.** Hong Kong, and DHL while it brings the products to the warehouse, report on the purchase orders the warehouse makes when it has too few of a product (`POST /purchase-orders { sku, quantity, orderId }` at the Control Tower), not on customer orders. The purchase order's `orderId` says which order waits for it. A purchase order without one only refills the warehouse's stock, so its delays aren't shown to a customer. A purchase order from before the order was placed is skipped: it is for an older order with the same id, from before the webshop was seeded again.
+**Delays in the restocking are delays of the order.** Hong Kong, and DHL while it brings the products to the warehouse, report on the purchase orders the warehouse makes when it has too few of a product, not on customer orders. The Control Tower knows which order waits for them and adds them to that order's delays (see its README), so the webshop reads them like any other delay. Hong Kong's status changes aren't shown as the order's status.
 
-- The delays reported on it (`GET /purchase-orders/:id`: the `delayDays` of its status changes and exceptions) move the order's expected delivery that many days later, once, and show in `tracking.delays` per organization: `{ "organization": "Hong Kong", "days": … }` and, e.g. for customs, `{ "organization": "DHL", "days": … }`. An order waits for its slowest restock, so it gets the longest of them.
-- A status change or delay that Hong Kong reported on the customer order itself isn't shown as the order's status or delay.
-
-Every status change the webshop's staff or the customer make (see below; not the ones read from DHL) is sent to the Control Tower as `POST /status-changes { orderId, author: "Webshop", lastStatus, newStatus }`, with `delayDays` when the new status has a delay; the Control Tower then moves its expected delivery too and adds a task for its staff. A Control Tower that can't be reached only gets the change logged: the webshop keeps the new status.
+Every status change the webshop's staff or the customer make (see below; not the ones read from DHL) is sent to the Control Tower as `POST /status-changes { orderId, author: "Webshop", lastStatus, newStatus }`, with `delayDays` when the new status has a delay; the Control Tower then moves its expected delivery too and adds a task for its staff. `received` goes with `withCustomer: true`, so the Control Tower closes the tasks about the order's delays. A Control Tower that can't be reached only gets the change logged: the webshop keeps the new status.
 
 Reaching `processed` also creates the order's production order at PRINTZ, as `POST /orders { gfuOrderId, sku }` at the printz-service:
 
@@ -432,7 +434,7 @@ GET /reports/sales-trends
 | FR20 delivery time of an order | `/orders/:id`, `/customers/:id/orders` | |
 | US-007 customer type on every order | `customerType` on `/orders` | |
 | US-008, US-042 latest status, delays and expected delivery from the Control Tower | `tracking` and `estimatedDelivery` on `/orders/:id`, `/customers/:id/orders` | |
-| FR21 delay email | `PATCH /orders/:id` | Emails go to the log until a mail transport is added |
+| FR21 delay email | `PATCH /orders/:id`, and every delay the Control Tower has | Emails go to the log until a mail transport is added |
 | FR22 register as Consumer or Business | `POST /customers` | Login returns the customer, not a token: only the staff have one, from the auth-service |
 | FR23 delivery time per product | `/products` | Supplier delay is a setting; busy periods are fixed in code |
 | FR24 stock per product | `/products` | Read from the warehouse-service's `GET /stock/:sku`. Its sample data has no SKUs in common with this service's yet, so seeded products show stock as `unknown` |

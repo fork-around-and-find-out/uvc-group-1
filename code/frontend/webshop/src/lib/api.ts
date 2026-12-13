@@ -209,6 +209,8 @@ export interface OrderPart {
 export interface ReportedDelay {
 	organization: string;
 	days: number;
+	// Why, e.g. 'stuck in customs'; null when the service didn't say
+	reason: string | null;
 }
 
 // What the Control Tower knows about an order (US-042): the webshop-service asks it each time My orders or the

@@ -1,5 +1,5 @@
 // The expected delivery date is not stored: it is calculated from the pickup date every time an order is read.
-// expected delivery = pickup date + transit days of the route + the delay days of the current status
+// expected delivery = pickup date + transit days of the route + all the delays since the pickup
 
 // How many days DHL needs for each route leg. Hong Kong - warehouse is 2 weeks of transport (FR32, UVC-Requirements.md);
 // the 1 day of turnaround in Hong Kong is before DHL picks the order up, so it isn't part of the transit
@@ -24,15 +24,14 @@ const addDays = (date: Date, days: number) => {
 export function expectedDeliveryDate(
   pickupDate: Date | null,
   route: string,
-  status: { delayDays: number },
+  delayDays: number,
 ): Date | null {
   const transitDays = TRANSIT_DAYS[route];
   if (!pickupDate || transitDays === undefined) return null;
-  // A delay is a status (staff shortage, road accident, stuck in customs): while an order has it, it arrives its delayDays later
-  return addDays(pickupDate, transitDays + status.delayDays);
+  return addDays(pickupDate, transitDays + delayDays);
 }
 
 // Adds expectedDeliveryDate to an order read from the database
-export const withExpectedDelivery = <T extends { pickupDate: Date | null; route: string; orderStatus: { delayDays: number } }>(
+export const withExpectedDelivery = <T extends { pickupDate: Date | null; route: string; delayDays: number }>(
   order: T,
-) => ({ ...order, expectedDeliveryDate: expectedDeliveryDate(order.pickupDate, order.route, order.orderStatus) });
+) => ({ ...order, expectedDeliveryDate: expectedDeliveryDate(order.pickupDate, order.route, order.delayDays) });

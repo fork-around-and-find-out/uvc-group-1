@@ -22,10 +22,10 @@ const json = (status: number, body: unknown) =>
 
 const DELIVERY_ADDRESS = 'Jan Jansen, Dorpsstraat 1, 1234 AB Amsterdam, Netherlands';
 
-// The webshop answers with the order and its delivery address; the Control Tower and DHL accept everything
+// The webshop answers with the order, its delivery address and its products; the Control Tower and DHL accept everything
 const answerAll = (url: string) =>
   url.startsWith(WEBSHOP_SERVICE_URL)
-    ? json(200, { data: { id: 7, deliveryAddress: DELIVERY_ADDRESS } })
+    ? json(200, { data: { id: 7, deliveryAddress: DELIVERY_ADDRESS, orderParts: [{ quantity: 2 }, { quantity: 1 }] } })
     : json(201, { data: { id: 1 } });
 
 // Fakes the Control Tower, DHL and the webshop; every request PRINTZ makes is recorded in `calls`
@@ -227,6 +227,16 @@ describe('sending the status change to the Control Tower', () => {
     expect(controlTowerCalls()[0].body).toMatchObject({ newStatus: 'Delayed', delayDays: 2 });
   });
 
+  it('counts the delay once when two products of one GFU order are delayed at the same time', async () => {
+    const shirt = await createOrder(7, IN_PRODUCTION);
+    const mug = await createOrder(7, IN_PRODUCTION);
+    const otherOrder = await createOrder(8, IN_PRODUCTION);
+
+    for (const { id } of [shirt, mug, otherOrder]) await orderService.changeOrderStatus(id, DELAYED);
+
+    expect(controlTowerCalls().map((c) => [c.body.orderId, c.body.delayDays])).toEqual([[7, 2], [7, undefined], [8, 2]]);
+  });
+
   it('still saves the change when the Control Tower rejects it', async () => {
     mockServices(() => json(404, { error: { message: 'Order not found' } }));
     const order = await createOrder(7);
@@ -305,6 +315,14 @@ describe('booking DHL', () => {
     expect(dhlCalls()[0].body).toMatchObject({ gfuOrderId: 7, deliveryAddress: DELIVERY_ADDRESS });
   });
 
+  it('books a parcel that weighs 250 g per product of the order', async () => {
+    const order = await createOrder(7, IN_PRODUCTION);
+
+    await orderService.changeOrderStatus(order.id, READY_FOR_PICKUP);
+
+    expect(dhlCalls()[0].body).toMatchObject({ weightGrams: 750, heightMillimeters: 400, widthMillimeters: 600, depthMillimeters: 400 });
+  });
+
   it('still books DHL, without an address, when the webshop cannot give one', async () => {
     mockServices((url) => (url.startsWith(WEBSHOP_SERVICE_URL) ? json(404, { error: { message: 'Order not found' } }) : answerAll(url)));
     const order = await createOrder(7, IN_PRODUCTION);
@@ -313,6 +331,7 @@ describe('booking DHL', () => {
 
     expect(dhlCalls()).toHaveLength(1);
     expect(dhlCalls()[0].body).not.toHaveProperty('deliveryAddress');
+    expect(dhlCalls()[0].body).toMatchObject({ weightGrams: 250 });
   });
 
   it('still saves the change when DHL cannot be booked', async () => {

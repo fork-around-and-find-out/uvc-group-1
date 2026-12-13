@@ -46,8 +46,8 @@ export function orderAt(label: string, id = 12): Order {
 export const tracking: OrderTracking = {
 	latest: { organization: 'DHL', status: 'road accident', changedAt: '2026-12-14T09:32:00.000Z' },
 	delays: [
-		{ organization: 'Webshop', days: 2 },
-		{ organization: 'DHL', days: 1 },
-		{ organization: 'Hong Kong', days: 3 }
+		{ organization: 'Webshop', days: 2, reason: 'payment delayed' },
+		{ organization: 'DHL', days: 1, reason: 'stuck in customs' },
+		{ organization: 'Hong Kong', days: 3, reason: null }
 	]
 };

@@ -5,6 +5,7 @@
 	import Pill from '#lib/components/Pill.svelte';
 	import {
 		EXCEPTION_TYPES,
+		MAX_DELAY_DAYS,
 		RECEIVED,
 		formatExpectedArrival,
 		formatLoadedAt,
@@ -49,8 +50,8 @@
 			return;
 		}
 		const days = Number(answer);
-		if (!Number.isInteger(days) || days < 1) {
-			saveError = 'A delay must be a whole number of days, at least 1.';
+		if (!Number.isInteger(days) || days < 1 || days > MAX_DELAY_DAYS) {
+			saveError = `A delay must be a whole number of days, from 1 to ${MAX_DELAY_DAYS}.`;
 			return;
 		}
 		// The delay is a status change that keeps the current status
@@ -135,7 +136,7 @@
 		</label>
 		<label>
 			Expected delay in days
-			<input type="number" min="0" step="1" bind:value={exceptionDelay} required />
+			<input type="number" min="0" max={MAX_DELAY_DAYS} step="1" bind:value={exceptionDelay} required />
 		</label>
 		<div class="actions">
 			<button type="submit">Send exception</button>
@@ -176,7 +177,7 @@
 					<td>
 						<Pill text={order.status} />
 						{#if order.delayDays > 0}
-							<span class="delay">+{order.delayDays} days delay</span>
+							<span class="delay">+{order.delayDays} {order.delayDays === 1 ? 'day' : 'days'} delay</span>
 						{/if}
 						{#if order.shipping}
 							<span class="sub">{order.shipping === RECEIVED ? 'Received by GIFTS-4-U' : `DHL: ${order.shipping}`}</span>
