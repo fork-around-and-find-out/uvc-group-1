@@ -33,11 +33,12 @@ async function main() {
   // Processing (2) and Shipped (3) are not part of the chain anymore
   await prisma.orderStatus.deleteMany({ where: { id: { in: [2, 3] } } });
 
-  // The webshop's three seeded orders (an order has the same GFU id in every service), each with its order part
+  // The webshop's three seeded orders (an order has the same GFU id in every service), each with its order part.
+  // Order 1 is a business order in the webshop, so it takes arriving stock before B2C orders (US-014)
   const orders = [
-    { id: 1, statusId: 6, parts: [{ id: 1, sku: '02-L-W-00', quantity: 20000 }] },
-    { id: 2, statusId: 5, parts: [{ id: 2, sku: '03-M-B-00', quantity: 1 }] },
-    { id: 3, statusId: 4, parts: [{ id: 3, sku: '01-S-P-00', quantity: 5 }] },
+    { id: 1, customerType: 'B2B', statusId: 6, parts: [{ id: 1, sku: '02-L-W-00', quantity: 20000 }] },
+    { id: 2, customerType: 'B2C', statusId: 5, parts: [{ id: 2, sku: '03-M-B-00', quantity: 1 }] },
+    { id: 3, customerType: 'B2C', statusId: 4, parts: [{ id: 3, sku: '01-S-P-00', quantity: 5 }] },
   ];
   for (const { parts, ...order } of orders) {
     await prisma.order.create({ data: { ...order, parts: { create: parts } } });

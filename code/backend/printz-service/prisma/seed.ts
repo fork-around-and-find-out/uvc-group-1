@@ -31,12 +31,13 @@ async function main() {
   // haven't reached PRINTZ yet start at 'Delayed', so DHL delivering them visibly moves them to 'Received'.
   await prisma.printzOrder.createMany({
     data: [
-      // Control Tower: PICKING at the warehouse; DHL still has to bring it to PRINTZ (Delayed)
-      { gfuOrderId: 1, sku: '02-L-W-00', statusId: 3 },
+      // Control Tower: PICKING at the warehouse; DHL still has to bring it to PRINTZ (Delayed).
+      // A business order in the webshop, so it is produced before B2C orders (US-014)
+      { gfuOrderId: 1, sku: '02-L-W-00', customerType: 'B2B', statusId: 3 },
       // Control Tower: IN_TRANSIT with DHL to the customer, so PRINTZ is done with it (Ready for Pickup)
-      { gfuOrderId: 2, sku: '03-M-B-00', statusId: 4 },
+      { gfuOrderId: 2, sku: '03-M-B-00', customerType: 'B2C', statusId: 4 },
       // Control Tower: IN_PRODUCTION in Hong Kong; it comes to PRINTZ after the warehouse (Delayed)
-      { gfuOrderId: 3, sku: '01-S-P-00', statusId: 3 },
+      { gfuOrderId: 3, sku: '01-S-P-00', customerType: 'B2C', statusId: 3 },
     ],
   });
 
