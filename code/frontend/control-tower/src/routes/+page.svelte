@@ -2,6 +2,7 @@
 	import AlertPopup from '#lib/components/AlertPopup.svelte';
 	import Card from '#lib/components/Card.svelte';
 	import ContactLinks from '#lib/components/ContactLinks.svelte';
+	import DeadStock from '#lib/components/DeadStock.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import { refreshPurchaseOrders } from '#lib/purchaseOrders.ts';
 	import Pill from '#lib/components/Pill.svelte';
@@ -181,6 +182,10 @@
 
 <div class="section">
 	<SalesTrends result={data.salesTrends} />
+</div>
+
+<div class="section">
+	<DeadStock stock={controlTower.stock} stockFailed={controlTower.stockFailed} sales={data.salesTrends} />
 </div>
 
 <div class="grid-2">
