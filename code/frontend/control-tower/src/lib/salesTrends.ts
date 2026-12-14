@@ -23,6 +23,8 @@ export interface ProductSales {
 	last3Months: PeriodSales;
 	last12Months: PeriodSales;
 	trend: Trend;
+	// When it was last ordered (US-032); null when it didn't sell in the last 12 months
+	lastSoldAt: string | null;
 }
 
 export interface SalesTrends {

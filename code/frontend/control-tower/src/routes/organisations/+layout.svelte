@@ -1,6 +1,9 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import AlertPopup from '#lib/components/AlertPopup.svelte';
 	import Icon, { partnerIcons } from '#lib/components/Icon.svelte';
+	import { controlTower } from '#lib/controlTower.svelte.ts';
+	import { delayAlerts } from '#lib/delays.ts';
 	import { partners } from '#lib/sampleData.ts';
 
 	// A banner in the organisation's own colour, with tabs to switch to the other organisations.
@@ -8,7 +11,12 @@
 	let { children } = $props();
 
 	let current = $derived(Object.values(partners).find((p) => page.url.pathname === `/organisations/${p.id}`));
+
+	// The delays this organisation reported (US-026)
+	let alerts = $derived(current ? delayAlerts(controlTower.delays, controlTower.orders, current.id) : []);
 </script>
+
+<AlertPopup {alerts} />
 
 <section class="org-banner" aria-label="Organisation">
 	{#if current}

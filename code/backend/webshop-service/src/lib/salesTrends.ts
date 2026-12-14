@@ -30,6 +30,8 @@ export interface ProductSales extends ProductInfo {
   last3Months: PeriodSales;
   last12Months: PeriodSales;
   trend: Trend;
+  // When it was last ordered, for the dead stock (US-032); null when it didn't sell in the last 12 months
+  lastSoldAt: string | null;
 }
 
 const WEEKS_PER_YEAR = 52;
@@ -77,12 +79,16 @@ export function calculateSalesTrends(products: ProductInfo[], parts: SoldPart[],
 
   // Units sold per product per period; a product that didn't sell stays at 0
   const totals = new Map(products.map(({ sku }) => [sku, { last4Weeks: 0, last3Months: 0, last12Months: 0 }]));
+  // The newest order of each product in the last 12 months
+  const lastSold = new Map<string, Date>();
   for (const { sku, quantity, orderedAt } of parts) {
     const productTotals = totals.get(sku);
     if (!productTotals || orderedAt > now) continue;
     for (const name of names) {
       if (orderedAt >= periods[name].from) productTotals[name] += quantity;
     }
+    const last = lastSold.get(sku);
+    if (orderedAt >= periods.last12Months.from && (!last || orderedAt > last)) lastSold.set(sku, orderedAt);
   }
 
   const summary = (total: number, name: PeriodName): PeriodSales => ({ total, average: round1(total / periods[name].units) });
@@ -104,6 +110,7 @@ export function calculateSalesTrends(products: ProductInfo[], parts: SoldPart[],
           last3Months: summary(t.last3Months, 'last3Months'),
           last12Months: summary(t.last12Months, 'last12Months'),
           trend: trendOf(t.last4Weeks, t.last12Months),
+          lastSoldAt: lastSold.get(sku)?.toISOString() ?? null,
         };
       })
       .sort((a, b) =>

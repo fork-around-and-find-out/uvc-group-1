@@ -10,7 +10,9 @@ const smallSellers: ProductSales[] = Array.from({ length: 9 }, (_, i) => ({
 	last4Weeks: zero,
 	last3Months: zero,
 	last12Months: { total: 9 - i, average: Math.round(((9 - i) / 12) * 10) / 10 },
-	trend: 'too-few'
+	trend: 'too-few',
+	// Last sold i + 1 months ago: 9 Nov, 9 Oct, ...
+	lastSoldAt: new Date(Date.UTC(2026, 10 - i, 9, 12)).toISOString()
 }));
 
 export const trends: SalesTrends = {
@@ -27,7 +29,8 @@ export const trends: SalesTrends = {
 			last4Weeks: { total: 30, average: 7.5 },
 			last3Months: { total: 36, average: 12 },
 			last12Months: { total: 1234, average: 102.8 },
-			trend: 'up'
+			trend: 'up',
+			lastSoldAt: '2026-12-08T09:00:00.000Z'
 		},
 		{
 			sku: '03-M-B-01',
@@ -35,7 +38,8 @@ export const trends: SalesTrends = {
 			last4Weeks: { total: 8, average: 2 },
 			last3Months: { total: 30, average: 10 },
 			last12Months: { total: 520, average: 43.3 },
-			trend: 'down'
+			trend: 'down',
+			lastSoldAt: '2026-08-01T09:00:00.000Z'
 		},
 		...smallSellers,
 		{
@@ -44,7 +48,8 @@ export const trends: SalesTrends = {
 			last4Weeks: zero,
 			last3Months: zero,
 			last12Months: zero,
-			trend: 'none'
+			trend: 'none',
+			lastSoldAt: null
 		}
 	]
 };

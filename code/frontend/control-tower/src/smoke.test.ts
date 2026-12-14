@@ -94,7 +94,8 @@ const controlTowerAnswers = {
 	'/control-tower/organizations': { data: backendData.organizations },
 	'/control-tower/orders': { data: backendData.orders },
 	'/control-tower/tasks': { data: backendData.tasks },
-	'/control-tower/status-changes': { data: backendData.statusChanges }
+	'/control-tower/status-changes': { data: backendData.statusChanges },
+	'/control-tower/delays': { data: [] }
 };
 
 // What the dhl-service sends: a shipment on each route; order 99 is not in the Control Tower

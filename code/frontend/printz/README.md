@@ -32,7 +32,7 @@ The frontend calls the gateway at `http://localhost:3000`. To use another addres
 
 | URL | Page |
 | --- | --- |
-| `/` | Orders sent to PRINTZ: PRINTZ and GFU order number, SKU and product, quantity, customisation and status, a dropdown to change the status, and filters for to do, ready for pickup, and customised |
+| `/` | Tiles with the number of orders, to do, delayed and ready for pickup; then the orders sent to PRINTZ: PRINTZ and GFU order number, SKU and product, quantity, customisation and status, a dropdown to change the status, and filters for to do, ready for pickup, and customised |
 
 - PRINTZ prints every product of an order: a GFU order with several products has one row per product, all with the same PRINTZ order number and status.
 - Ready-made products are sent too, shown as "No customisation (ready-made)".
@@ -45,10 +45,10 @@ The frontend calls the gateway at `http://localhost:3000`. To use another addres
 ```text
 src/
   routes/            +page.ts loads the orders from the backend, +page.svelte is the orders page;
-                     +layout.svelte is the PRINTZ header
+                     +layout.svelte is the PRINTZ sidebar
   lib/components/    Pill (status label) and FilterChips
   lib/api.ts         the requests to the printz- and webshop-service, through the API gateway (orders, statuses, status change)
   lib/printz.ts      the rows the page shows (one per product) and the filter function
-  app.css            the styles in PRINTZ's purple
+  app.css            the styles in PRINTZ's purple: a dashboard layout with a sidebar, tiles and one table card
   smoke.test.ts      the smoke tests
 ```

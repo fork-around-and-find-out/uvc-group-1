@@ -8,11 +8,15 @@ All of this is loaded again every 5 seconds, on every page, so an open page show
 
 The sales trends on the Dashboard come from the webshop service, through the API gateway (`GET /webshop/reports/sales-trends`): one compact row per product with the total and average units sold in the last 4 weeks (per week), the last 3 months and the last 12 months (per month), and a trend (up, down or steady compared with the product's usual week; "Too few sales" below 10 units in the last 12 months, "No sales" without any). It shows the top 5 by units sold in the last 12 months, with a button to show all products. When the service can't be reached, the Dashboard says so instead of showing the table.
 
+Under it, the dead stock (US-032) lists the products in the warehouse that haven't sold in the last 90 days, so the CEO can stop re-ordering them: SKU, product name, quantity in stock and date of last sale, the most stock first. The period can be set from 1 to 365 days (the sales trends give the last sale of the last 12 months). Products with nothing in stock are left out, as they take up no space. The stock comes from the warehouse, the last sale from the sales trends.
+
 The purchase orders to Hong Kong on the Dashboard and the Hong Kong page come from the control-tower-service too (`GET /control-tower/purchase-orders`): Hong Kong reports every status change and its expected arrival (in CET) to the Control Tower, and DHL does the same while it brings the purchase order to the warehouse. Every purchase order shows what it is for: the customer order that waits for it, or "Stock". The pages that show purchase orders get them again every 5 seconds. A purchase order is late when its expected arrival has passed and the warehouse hasn't marked it "Received" yet. When they can't be loaded, those pages say so instead of showing the list.
 
 Each purchase order also lists the exceptions Hong Kong reported on it (US-020): type, description, delay and time reported, in CET. An exception stays open until Hong Kong has the order ready for pickup; a purchase order with an open exception is highlighted.
 
 The Dashboard's stock watch shows the four products that are the emptiest compared to their re-order threshold, with the purchase order that restocks them, and the alert popup lists every product that is out of stock or below its threshold. Their names come from the sales trends.
+
+As soon as an organisation reports a delay (US-026), the Dashboard pops up an alert with the order number, its owner, status, B2B or B2C, who reported it and why, how many days and the new expected delivery; the page of the organisation that reported it (Hong Kong, PRINTZ or DHL) shows the same alert. The delays come from the control-tower-service (`GET /control-tower/delays`) and refresh every 5 seconds with the rest. It is one alert for all the delays, so it doesn't cover the page: the newest delay in full, and the other delayed orders ("+2 more delayed orders: #115, #117"). Only orders the customer doesn't have yet count; with a B2B order among them the alert is red, and the next delay pops it up again. Every delay also has a task on the Tasks page.
 
 The inbound shipments and the organisations' contact details are still the sample data from the prototype (`src/lib/sampleData.ts`): they belong to the other services.
 
@@ -42,7 +46,7 @@ The frontend calls the gateway at `http://localhost:3000`. To use another addres
 
 | URL | Page |
 | --- | --- |
-| `/` | Dashboard: open, late and delivered orders, the late purchase orders to Hong Kong, the sales trends (the top 5 products with the total and average units sold in the last 4 weeks, 3 months and 12 months and their trend; "Show all" lists every product), orders by status (click a status to see its orders and their current owner), open tasks, the stock watch and the latest status changes, with the alert popup for products that run low |
+| `/` | Dashboard: open, late and delivered orders, the late purchase orders to Hong Kong, the sales trends (the top 5 products with the total and average units sold in the last 4 weeks, 3 months and 12 months and their trend; "Show all" lists every product), the dead stock (products in stock not sold in a period you set, 90 days to start), orders by status (click a status to see its orders and their current owner), open tasks, the stock watch and the latest status changes, with the alert popup for products that run low |
 | `/orders` | All orders with their customer (and email and phone links), SKU, product, current owner, status and expected delivery (and how many days late), with filters (B2B, B2C, needs attention, each status); the search box in the header opens `/orders?q=...` |
 | `/tasks` | Tasks & exceptions, business (B2B) customers first, then late orders,, each with a Resolve button |
 | `/stock` | Blank product inventory |
@@ -61,11 +65,13 @@ An order is delivered once DHL delivered it or the customer confirmed that it ar
 src/
   routes/                   one folder per page (+page.svelte); +layout.svelte is the sidebar around every page
                             and refreshes the data, +layout.ts loads it from the backend
+  lib/delays.ts             turns the reported delays into the delay alerts (US-026)
   lib/components/           small reusable parts: Card, Pill, StatCard, Icon, ShipmentTracker, FilterChips, AlertPopup, ...
   lib/api.ts                the requests to the control-tower-, webshop-, dhl- and printz-service, through the API gateway
   lib/controlTower.svelte.ts the orders, tasks, status changes, shipments, production orders and stock, shared by
                             every page; resolving a task deletes it in the backend and removes it on every page
   lib/salesTrends.ts        loads the sales summary from the webshop service API, and formats totals and averages
+  lib/deadStock.ts          picks the dead stock: products in stock not sold in the chosen period (US-032)
   lib/purchaseOrders.ts     loads the purchase orders from the control-tower-service, works out which are late, sorts them
   lib/sampleData.ts         the sample data from the prototype, for what isn't connected yet
   app.css                   the styles: a soft, card-based dashboard with a sidebar, one accent colour per organisation

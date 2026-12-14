@@ -2,6 +2,7 @@
 	import AlertPopup from '#lib/components/AlertPopup.svelte';
 	import Card from '#lib/components/Card.svelte';
 	import ContactLinks from '#lib/components/ContactLinks.svelte';
+	import DeadStock from '#lib/components/DeadStock.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import { refreshPurchaseOrders } from '#lib/purchaseOrders.ts';
 	import Pill from '#lib/components/Pill.svelte';
@@ -10,6 +11,7 @@
 	import StatCard from '#lib/components/StatCard.svelte';
 	import type { ApiStockItem } from '#lib/api.ts';
 	import { controlTower, formatDay, formatDayAndTime, type TaskView } from '#lib/controlTower.svelte.ts';
+	import { delayAlerts } from '#lib/delays.ts';
 	import { latePurchaseOrders, poNumber, RECEIVED, statusOf } from '#lib/purchaseOrders.ts';
 	import { lowStock, stockLevelStatus, stockShare } from '#lib/stock.ts';
 	import type { PageProps } from './$types';
@@ -64,7 +66,7 @@
 	}
 
 	// One alert for all of them. Its id has their SKUs, so a closed alert comes back when another product runs low
-	let alerts = $derived.by(() => {
+	let stockAlerts = $derived.by(() => {
 		if (lowItems.length === 0) return [];
 		const skus = lowItems.map((item) => item.sku);
 		const products = skus.length === 1 ? '1 product is' : `${skus.length} products are`;
@@ -78,6 +80,9 @@
 			}
 		];
 	});
+
+	// The delay alert first (US-026), then the stock
+	let alerts = $derived([...delayAlerts(controlTower.delays, orders), ...stockAlerts]);
 
 	// Tasks of late orders and of business customers come first in the list, so they are the urgent ones
 	const urgency = (task: TaskView) => (task.orderLate || task.customer?.type === 'B2B' ? 'High' : 'Medium');
@@ -181,6 +186,10 @@
 
 <div class="section">
 	<SalesTrends result={data.salesTrends} />
+</div>
+
+<div class="section">
+	<DeadStock stock={controlTower.stock} stockFailed={controlTower.stockFailed} sales={data.salesTrends} />
 </div>
 
 <div class="grid-2">
