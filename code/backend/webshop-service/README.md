@@ -178,7 +178,7 @@ src/
 │   ├── SalesTrendService.ts     # Sales trends per product from the orders (US-031)
 │   ├── ShipmentService.ts       # Reads in transit and delivered from the dhl-service
 │   ├── OrderSyncService.ts      # Brings orders up to date from DHL and the Control Tower when they are read and every 30 seconds, and emails the customer about a delay
-│   └── NotificationService.ts   # Delay emails and B2B alerts (written to the log for now)
+│   └── NotificationService.ts   # Delay emails and B2B alerts for reports and delays (written to the log for now)
 ├── generated/
 │   └── prisma/            # Generated Prisma client (git-ignored, do not edit)
 ├── lib/
@@ -368,6 +368,7 @@ Statuses are changed with `POST /orders/:id/status` (or `statusId` in `PATCH /or
 - The Control Tower's order must be for the same customer, so an order it kept from before the webshop was seeded again is ignored.
 - When the Control Tower can't be reached, the webshop's own date is shown and a warning is logged once.
 - **When the date moves to a later day, the customer gets one email (FR21)** with the old and new date and the reason: the newest delays that together make up the days it moved, e.g. "DHL reported a delay of 1 day (stuck in customs)". The webshop's own delays aren't in it: those are emailed when the webshop moves the date itself. A date that moved without a delay sends no email.
+- **A delayed B2B order also emails GIFTS-4-U's staff (US-026, NFR1)** at `STAFF_EMAIL`, with the order number, the customer, its status, the reason, the days and the new and old date.
 
 **The latest status and delays come from the Control Tower too (US-042).** `GET /orders/:id` and `GET /customers/:id/orders` also give each order its `tracking`, read at the same time from the Control Tower's lists (`GET /status-changes`, `/delays`, `/organizations`):
 
@@ -686,7 +687,7 @@ These are optional and not in `.env.example`:
 | `PRINTZ_SERVICE_URL` | `http://localhost:4005` | Where an order's production orders are read (`GET /orders?gfuOrderId=`) and created (`POST /orders`) when the order reaches `processed`. In Docker Compose: `http://printz-service:4005` |
 | `CONTROL_TOWER_SERVICE_URL` | `http://localhost:4000` | Where new orders (`POST /orders`), every status change (`POST /status-changes`) and new expected deliveries (`PATCH /orders/:id`) are sent, and where the expected delivery is read (`GET /orders`). In Docker Compose: `http://control-tower-service:4000` |
 | `SUPPLIER_DELAY_DAYS` | `0` | Days Hong Kong is running late, added to the restocking time |
-| `STAFF_EMAIL` | `hello@gifts-4-u.com` | Where alerts about reports on B2B orders go |
+| `STAFF_EMAIL` | `hello@gifts-4-u.com` | Where alerts about reports on and delays of B2B orders go |
 
 ---
 

@@ -116,8 +116,17 @@ export class OrderSyncService {
     const reasons = delaysBehind(delays.filter(({ organization }) => organization !== WEBSHOP_ORGANIZATION), daysMoved);
     if (reasons.length === 0) return;
 
-    const customer = await prisma.customer.findUniqueOrThrow({ where: { id: order.customerId } });
-    await notificationService.sendDelay(customer, order.id, reasons.map(delayText).join('; '), next, previous);
+    const { customer, customerType, status } = await prisma.order.findUniqueOrThrow({
+      where: { id: order.id },
+      include: { customer: true, status: true },
+    });
+    const reason = reasons.map(delayText).join('; ');
+    await notificationService.sendDelay(customer, order.id, reason, next, previous);
+
+    // A B2B order is priority, so GIFTS-4-U's staff hear about its delay by email too (US-026, NFR1)
+    if (customerType === 'B2B') {
+      await notificationService.sendPriorityDelay({ id: order.id, status: status.label, customer }, reason, daysMoved, next, previous);
+    }
   }
 
   // The Control Tower keeps its delays when the webshop is seeded again, so one from before the order was placed is

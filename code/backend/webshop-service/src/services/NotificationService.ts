@@ -40,6 +40,27 @@ export class NotificationService {
     });
   }
 
+  // A delay on a B2B order is priority: GIFTS-4-U's staff get an email too, with what the Control Tower's alert
+  // shows (US-026, NFR1)
+  async sendPriorityDelay(
+    order: { id: number; status: string; customer: { username: string } },
+    reason: string,
+    daysLate: number,
+    newDate: Date,
+    oldDate: Date,
+  ) {
+    await this.send({
+      to: STAFF_EMAIL,
+      subject: `Priority: B2B order #${order.id} is delayed`,
+      text: [
+        `Order #${order.id} of ${order.customer.username} (Business account) is delayed by ${daysLate} ${daysLate === 1 ? 'day' : 'days'}.`,
+        `Status: ${order.status}`,
+        `Reason: ${reason}`,
+        `It is now expected on ${formatDate(newDate)}, instead of ${formatDate(oldDate)}.`,
+      ].join('\n'),
+    });
+  }
+
   // Reports on B2B orders are priority: GIFTS-4-U is alerted by email straight away (NFR1)
   async sendPriorityReport(
     order: { id: number; customer: { username: string } },

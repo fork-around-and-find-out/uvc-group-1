@@ -7,10 +7,12 @@
 import {
 	deleteTask,
 	getControlTowerData,
+	getDelays,
 	getDhlShipments,
 	getPrintzOrders,
 	getStock,
 	getWebshopData,
+	type ApiDelay,
 	type ApiDhlShipment,
 	type ApiPrintzOrder,
 	type ApiStockItem,
@@ -122,7 +124,9 @@ export const controlTower = $state({
 	// Every product's stock level and re-order threshold
 	stock: [] as ApiStockItem[],
 	// The warehouse couldn't be reached, so the Dashboard has no stock to watch
-	stockFailed: false
+	stockFailed: false,
+	// Every delay an organisation reported, newest first, for the delay alerts (US-026)
+	delays: [] as ApiDelay[]
 });
 
 // How often an open page gets the latest data
@@ -332,12 +336,25 @@ export async function loadControlTower(fetchFn: typeof fetch = fetch) {
 		console.error('Could not load the stock from the warehouse:', err);
 		return null;
 	});
+	// Without the delays the pages still work, they just have no delay alerts
+	const delaysRequest = getDelays(fetchFn).catch((err) => {
+		console.error('Could not load the delays:', err);
+		return [];
+	});
 	try {
 		const data = await getControlTowerData(fetchFn);
-		const [webshop, dhl, printz, stock] = await Promise.all([webshopRequest, dhlRequest, printzRequest, stockRequest]);
+		const [webshop, dhl, printz, stock, delays] = await Promise.all([
+			webshopRequest,
+			dhlRequest,
+			printzRequest,
+			stockRequest,
+			delaysRequest
+		]);
 		// A task was resolved while this was loading, so it may still be in this data: the next refresh has the right list
 		if (resolvedTasks !== resolvedBefore) return;
 		showData(data, webshop, dhl, printz, stock);
+		// The control-tower-service sends them oldest first
+		controlTower.delays = [...delays].reverse();
 	} catch (err) {
 		console.error('Could not load the Control Tower data:', err);
 		Object.assign(controlTower, {
@@ -353,6 +370,7 @@ export async function loadControlTower(fetchFn: typeof fetch = fetch) {
 			stock: [],
 			// The stock comes through the control tower, so it is missing too
 			stockFailed: true,
+			delays: [],
 			error: 'The control tower backend could not be reached, so no orders or tasks are shown. Is the backend running?'
 		});
 	}
