@@ -32,79 +32,79 @@ Sprint 2 was the first build sprint. Every organisation got its own microservice
 |---|---|---|---|---|
 | #92 Set up control tower microservice | Dari | 3 hours | 3 hours | Done (PR #103) |
 | #93 Set up webshop microservice | Lukas | 3 hours | 6 hours | Done (PR #123) |
-| #94 Set up warehouse microservice | Andries | 3 hours | Not logged | Done (PR #126) |
+| #94 Set up warehouse microservice | Andries | 3 hours | 2 days (PR #126) | Done (PR #126) |
 | #95 Set up DHL microservice | Dari | 2 hours | 2 hours | Done (PR #117) |
-| #96 Set up hong kong microservice | Ula | 2 hours | Not logged | Done (PR #100) |
+| #96 Set up hong kong microservice | Ula | 2 hours | 3 hours (PR #100) | Done (PR #100) |
 | #97 Set up PRINTZ microservice | Tyrone | 2 hours | Not logged | Done (PR #125) |
 | #98 improve sprint report | Lukas | 20 minutes | 30 minutes | Done (PR #104) |
 | #110 control tower route setup | Dari | 2 hours | 3 hours | Done (PR #129) |
 | #112 webshop route setup | Lukas | 4 hours | 2 hours | Done (PR #128) |
-| #113 dhl route setup | Tyrone | 2 hours | Not logged | Done (PR #131) |
-| #114 printz routes setup | Tyrone | 2 hours | Not logged | Done (PR #130) |
-| #115 hong kong route setup | Ula | 2 hours | Not logged | Done (PR #116) |
+| #113 dhl route setup | Tyrone | 2 hours | 2 hours (PR #131) | Done (PR #131) |
+| #114 printz routes setup | Tyrone | 2 hours | 2 hours (PR #130) | Done (PR #130) |
+| #115 hong kong route setup | Ula | 2 hours | 5 hours (PR #116) | Done (PR #116) |
 | #124 route testing workflow | Lukas | 30 minutes | Not logged | Open |
 | #133 must-have user stories wiki | Dari | 4 hours | Not logged | Done (no linked PR) |
 | #134 US-001 — Set a re-order threshold per product | Dari | 15 minutes | Not logged | Done (no linked PR) |
 | #135 US-002 — See the stock level of a product | Lukas | 10 minutes | 1 hour | Done (PR #196) |
 | #136 US-003 — See the delivery time for the quantity I order | Lukas | 15 minutes | 1 hour | Done (PR #200) |
 | #137 US-004 — Order a customized product | Lukas | 20 minutes | 1 hour | Done (PR #232, #203) |
-| #138 US-005 — Order a pre-made product | Lukas | 10 minutes | Not logged | Done (PR #232, #203) |
-| #139 US-006 — Order several products at once | Lukas | 15 minutes | Not logged | Done (PR #240) |
-| #140 US-007 — Register as a consumer or a business | Lukas | 20 minutes | Not logged | Done (PR #240) |
-| #141 US-008 — See the delivery time of my order | Lukas | 25 minutes | Not logged | Done (PR #240) |
-| #142 US-009 — See all open orders grouped by status | Ula | 10 minutes | Not logged | Done (PR #218) |
+| #138 US-005 — Order a pre-made product | Lukas | 10 minutes | 1 hour (PR #232); 1 hour (PR #203) | Done (PR #232, #203) |
+| #139 US-006 — Order several products at once | Lukas | 15 minutes | 4 hours for all of PR #240 (shared by 5 issues) | Done (PR #240) |
+| #140 US-007 — Register as a consumer or a business | Lukas | 20 minutes | 4 hours for all of PR #240 (shared by 5 issues) | Done (PR #240) |
+| #141 US-008 — See the delivery time of my order | Lukas | 25 minutes | 4 hours for all of PR #240 (shared by 5 issues) | Done (PR #240) |
+| #142 US-009 — See all open orders grouped by status | Ula | 10 minutes | 2 hours (PR #218) | Done (PR #218) |
 | #143 US-010 — Receive production requests automatically | Unassigned | 10 minutes | Not logged | Done (no linked PR) |
 | #144 US-011 — See all customization details | Dari | 20 minutes | Not logged | Done (PR #227) |
 | #145 US-012 — Link a production order to its customer order and SKU | Ula | 20 minutes | Not logged | Done (PR #195) |
 | #146 US-013 — View our active production orders | Unassigned | 20 minutes | Not logged | Done (no linked PR) |
 | #147 US-014 — Produce B2B orders first | Tyrone | 20 minutes | Not logged | In review (PR #252) |
-| #148 US-015 — Receive purchase orders digitally | Ula | 20 minutes | Not logged | Done (PR #219) |
-| #149 US-016 — Record and send the status of a purchase order | Ula | 30 minutes | Not logged | Done (PR #220) |
+| #148 US-015 — Receive purchase orders digitally | Ula | 20 minutes | 20 minutes (PR #219) | Done (PR #219) |
+| #149 US-016 — Record and send the status of a purchase order | Ula | 30 minutes | 30 minutes (PR #220) | Done (PR #220) |
 | #150 US-017 — See all purchase orders and their statuses in the Hong Kong s | Tyrone | 20 minutes | Not logged | Done (PR #197) |
-| #151 US-018 — Calculate the expected arrival of a purchase order | Ula | 15 minutes | Not logged | Done (PR #221) |
-| #152 US-019 — Report an exception on a purchase order | Ula | 20 minutes | Not logged | Done (PR #229) |
+| #151 US-018 — Calculate the expected arrival of a purchase order | Ula | 15 minutes | 40 minutes (PR #221) | Done (PR #221) |
+| #152 US-019 — Report an exception on a purchase order | Ula | 20 minutes | 2 hours (PR #229) | Done (PR #229) |
 | #153 US-020 — See supplier exceptions in the Control Tower | Tyrone | 20 minutes | Not logged | Done (PR #235) |
 | #154 US-021 — Send inbound shipment details from Hong Kong to DHL | Dari | 25 minutes | Not logged | Done (no linked PR) |
 | #155 US-022 — Send blank-item shipment details from the warehouse to DHL | Dari | 20 minutes | Not logged | Done (no linked PR) |
 | #156 US-023 — Send customer shipment details from PRINTZ to DHL | Dari | 20 minutes | Not logged | Done (no linked PR) |
 | #157 US-024 — Send real-time transport status updates | Dari | 35 minutes | Not logged | Done (PR #224) |
-| #158 US-025 — Add delays to the expected delivery time | Andries | 10 minutes | Not logged | Done (PR #201) |
-| #159 US-026 — Get an alert when an order is delayed | Ula | 1 hour | Not logged | Done (PR #260) |
-| #160 US-027 — Get a new task when an order is delayed | Andries | 20 minutes | Not logged | Done (PR #222) |
+| #158 US-025 — Add delays to the expected delivery time | Andries | 10 minutes | 1 hour (PR #201) | Done (PR #201) |
+| #159 US-026 — Get an alert when an order is delayed | Ula | 1 hour | 15 minutes (PR #260) | Done (PR #260) |
+| #160 US-027 — Get a new task when an order is delayed | Andries | 20 minutes | 30 minutes (PR #222) | Done (PR #222) |
 | #161 US-028 — See orders in transit | Dari | 15 minutes | Not logged | Done (PR #226) |
 | #162 US-029 — Update the production status of an order | Tyrone | 15 minutes | Not logged | Done (PR #230) |
 | #163 US-030 — Record the estimated completion date | Unassigned | 20 minutes | Not logged | Done (no linked PR) |
 | #164 US-031 — See sales trends per product | Tyrone | 15 minutes | Not logged | Done (PR #204) |
-| #165 US-032 — Identify dead stock | Ula | 10 minutes | Not logged | Done (PR #264) |
-| #166 US-033 — Send order details to the warehouse | Andries | 10 minutes | Not logged | Done (PR #223) |
+| #165 US-032 — Identify dead stock | Ula | 10 minutes | 15 minutes (PR #264) | Done (PR #264) |
+| #166 US-033 — Send order details to the warehouse | Andries | 10 minutes | 35 minutes (PR #223) | Done (PR #223) |
 | #167 US-034 — Send stock changes to the Control Tower | Andries | 20 minutes | Not logged | Done (no linked PR) |
 | #168 US-035 — Start the right flow after a stock change | Dari | 25 minutes | Not logged | Done (PR #190) |
 | #169 US-036 — Get a task when stock crosses the threshold | Andries | 20 minutes | Not logged | Open |
-| #170 US-037 — Confirm reception of a purchase order at the warehouse | Andries | 15 minutes | Not logged | Done (PR #243) |
-| #171 US-038 — Send preparation updates from the warehouse | Andries | 20 minutes | Not logged | Done (PR #199) |
+| #170 US-037 — Confirm reception of a purchase order at the warehouse | Andries | 15 minutes | 3 hours (PR #243) | Done (PR #243) |
+| #171 US-038 — Send preparation updates from the warehouse | Andries | 20 minutes | 7 hours (PR #199) | Done (PR #199) |
 | #172 US-039 — Know when blank items are on their way to PRINTZ | Tyrone | 20 minutes | Not logged | Done (PR #192) |
 | #173 US-040 — Confirm reception of blank items at PRINTZ | Tyrone | 30 minutes | Not logged | Done (PR #193) |
-| #174 US-042 — Get the latest order status from the Control Tower | Lukas | 10 minutes | Not logged | Done (PR #240) |
-| #175 Control tower frontend | Ula | 1 hour | Not logged | Done (PR #183) |
-| #176 Webshop frontend | Ula | 1 hour | Not logged | Done (PR #184) |
+| #174 US-042 — Get the latest order status from the Control Tower | Lukas | 10 minutes | 4 hours for all of PR #240 (shared by 5 issues) | Done (PR #240) |
+| #175 Control tower frontend | Ula | 1 hour | 1 hour (PR #183) | Done (PR #183) |
+| #176 Webshop frontend | Ula | 1 hour | 20 minutes (PR #184) | Done (PR #184) |
 | #177 US-041 — Keep track of who owns an order | Dari | 1 hour | Not logged | Done (PR #202) |
-| #178 Warehourse frontend | Ula | 20 minutes | Not logged | Done (PR #185) |
-| #179 DHL frontend | Ula | 10 minutes | Not logged | Done (PR #186) |
-| #180 PRINTZ frontend | Ula | 20 minutes | Not logged | Done (PR #187) |
-| #181 Hong Kong company frontend | Ula | 20 minutes | Not logged | Done (PR #188) |
+| #178 Warehourse frontend | Ula | 20 minutes | 20 minutes (PR #185) | Done (PR #185) |
+| #179 DHL frontend | Ula | 10 minutes | 15 minutes (PR #186) | Done (PR #186) |
+| #180 PRINTZ frontend | Ula | 20 minutes | 15 minutes (PR #187) | Done (PR #187) |
+| #181 Hong Kong company frontend | Ula | 20 minutes | 15 minutes (PR #188) | Done (PR #188) |
 | #205 wire frontends to backends | Dari | 1 hour | Not logged | Done (PRs #206–#210, no "Closes") |
 | #211 make all servers start up with 1 command | Dari | 10 minutes | Not logged | Done (PR #212, no "Closes") |
 | #213 dhl checklist | Dari | 2 hours | 2 hours | Done (PR #224) |
-| #214 hong kong checklist | Ula | 2 hours | Not logged | Done (PR #233) |
+| #214 hong kong checklist | Ula | 2 hours | 30 minutes (PR #233) | Done (PR #233) |
 | #215 printz checklist | Tyrone | 2 hours | Not logged | Done (PR #231) |
-| #216 warehouse checklist | Andries | 2 hours | Not logged | Done (PR #225) |
-| #217 webshop checklist | Lukas | 2 hours | Not logged | Done (PR #240) |
-| #244 test basic order flow | Unassigned (PR by Lukas) | Not set | Not logged | Done (PR #248) |
-| #245 test reorder flow | Unassigned (PR by Lukas) | Not set | Not logged | Done (PR #249) |
-| #246 test exception flows | Unassigned (PR by Lukas) | Not set | Not logged | Done (PR #250) |
+| #216 warehouse checklist | Andries | 2 hours | 2 hours (PR #225) | Done (PR #225) |
+| #217 webshop checklist | Lukas | 2 hours | 4 hours for all of PR #240 (shared by 5 issues) | Done (PR #240) |
+| #244 test basic order flow | Unassigned (PR by Lukas) | Not set | 30 minutes (PR #248) | Done (PR #248) |
+| #245 test reorder flow | Unassigned (PR by Lukas) | Not set | 30 minutes (PR #249) | Done (PR #249) |
+| #246 test exception flows | Unassigned (PR by Lukas) | Not set | 30 minutes (PR #250) | Done (PR #250) |
 | #247 test return flow | Tyrone | Not set | Not logged | Open |
 
-Note: estimated hours come from the "Estimated time" field of each issue. The "Time taken" field is filled in on only 10 of the 73 issues, so the others are marked "Not logged". Several pull requests do give the time in their description instead (for example "This took 30min." on #248 – #250), as agreed in the sprint 1 retrospective.
+Note: estimated hours come from the "Estimated time" field of each issue. Spent hours come from the "Time taken" field of the issue (10 of the 73 issues) or, when that is empty, from the time the merged pull request gives in its description, as agreed in the sprint 1 retrospective (for example "This took 30min." on #248); the pull request is named next to the time. When one pull request closes several issues, its time is for all of them together. "Not logged" means neither the issue nor its pull request gives a time (29 issues).
 
 Open at the end of sprint 2:
 
@@ -116,7 +116,7 @@ Open at the end of sprint 2:
 
 ## Retrospective summary
 
-> To do: fill in after the sprint 2 retrospective. The wiki page "Retrospective Summaries" only has the sprint 1 retrospective (27-11-2026) so far.
+> To do: everyone fills in their own row after the sprint 2 retrospective. Tyrone's row is filled in. The wiki page "Retrospective Summaries" only has the sprint 1 retrospective (27-11-2026) so far.
 
 |                 | Individual |      |      | Team  |      |      |
 | --------------- | ---------- | ---- | ---- | ----- | ---- | ---- |
@@ -124,7 +124,7 @@ Open at the end of sprint 2:
 | Andrei          |            |      |      |       |      |      |
 | Darina          |            |      |      |       |      |      |
 | Lukas           |            |      |      |       |      |      |
-| Tyrone          |            |      |      |       |      |      |
+| Tyrone          | Filling in "Time taken" on my issues and in every PR description: I gave a time in only 2 of my 11 merged PRs (#130, #131). | Leaving pull requests to the end of the sprint: six of mine (#192, #193, #197, #204, #235, #236) were only merged on 12-12, just before the demo. | Building a user story across every service it touches, with tests for each part (for example the PRINTZ checklist #215 and B2B orders first #147). | Telling the team which files a pull request changes, so two of us don't change the same page at once (PR #252 conflicted with the restyle in PR #251). | Closing issues without a pull request that says "Closes #…" (for example #134, #143, #154 – #156), so the work can't be found from the issue. | Testing whole flows end to end before the demo (#244 – #246) and reviewing pull requests quickly. |
 | Ula             |            |      |      |       |      |      |
 
 ## Test (for sprint 2 and 3 only)
