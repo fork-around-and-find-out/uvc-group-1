@@ -80,7 +80,7 @@ export class OrderService {
     const receivedStatus = await this.getStatusByLabel(RECEIVED_STATUS_LABEL);
 
     const order = await prisma.order.create({
-      data: { id: input.id, statusId: receivedStatus.id, parts: { create: input.parts } },
+      data: { id: input.id, customerType: input.customerType, statusId: receivedStatus.id, parts: { create: input.parts } },
       include: { status: true, parts: true },
     });
 
@@ -135,13 +135,14 @@ export class OrderService {
     return this.getById(order.id);
   }
 
-  // Called when stock of a SKU arrives: the waiting parts take it, oldest order first
+  // Called when stock of a SKU arrives: the waiting parts take it, B2B orders before B2C orders (US-014,
+  // 'B2B' sorts before 'B2C'), then oldest order first
   // An order that has all its parts in stock again starts the warehouse flow at Picking
   // Returns the ids of those orders
   async continueWaitingOrders(sku: string) {
     const waitingParts = await prisma.orderPart.findMany({
       where: { sku: sku, inStock: false },
-      orderBy: [{ orderId: 'asc' }, { id: 'asc' }],
+      orderBy: [{ order: { customerType: 'asc' } }, { orderId: 'asc' }, { id: 'asc' }],
     });
 
     const startedOrders: number[] = [];

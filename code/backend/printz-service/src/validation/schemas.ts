@@ -31,10 +31,16 @@ export const orderFilterQuerySchema = z.object({
 });
 
 // Order validation schemas
-// New orders always start at the initial status, so only the webshop order and the product are given
+// US-014: the webshop says whether the customer is a business (B2B) or a consumer (B2C), and when they ordered
+export const CUSTOMER_TYPES = ['B2B', 'B2C'] as const;
+
+// New orders always start at the initial status, so only the webshop order, the product and its customer are given.
+// Without a customer type the order counts as B2C, and without an order date it is ordered now.
 export const createOrderInputSchema = z.object({
   gfuOrderId: z.number().int().min(1, 'Setting the webshop order is mandatory'),
   sku: z.string().trim().min(1, 'Setting the SKU is mandatory'),
+  customerType: z.enum(CUSTOMER_TYPES, { errorMap: () => ({ message: 'Customer type must be B2B or B2C' }) }).optional(),
+  orderedAt: z.coerce.date({ invalid_type_error: 'Order date must be a date' }).optional(),
 });
 
 // Body of POST /orders/:id/status

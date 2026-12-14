@@ -17,6 +17,8 @@ export interface ApiPrintzStatus {
 export interface ApiPrintzOrder {
 	id: number;
 	gfuOrderId: number;
+	// US-014: B2B orders come first in the list the printz-service gives; older orders count as B2C
+	customerType?: 'B2B' | 'B2C';
 	status: ApiPrintzStatus;
 }
 

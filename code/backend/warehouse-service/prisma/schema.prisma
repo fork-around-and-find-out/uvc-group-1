@@ -24,6 +24,8 @@ model Order {
   id       Int         @id @default(autoincrement())
   statusId Int         @map("status_id")
   status   OrderStatus @relation(fields: [statusId], references: [id])
+  // US-014: 'B2B' orders take arriving stock before 'B2C' orders
+  customerType String @default("B2C") @map("customer_type")
   // One part per product in the webshop order
   parts    OrderPart[]
 

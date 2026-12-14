@@ -29,6 +29,9 @@ model PrintzOrder {
   // Handle with care: DHL passes the tag on when it delivers the order here, and gets it back when it
   // picks the finished order up
   fragile       Boolean              @default(false)
+  // US-014: 'B2B' orders come before 'B2C' orders with the same status, then by the date the customer ordered
+  customerType  String               @default("B2C") @map("customer_type")
+  orderedAt     DateTime             @default(now()) @map("ordered_at")
   statusId      Int                  @map("status")
   status        PrintzStatus         @relation(fields: [statusId], references: [id])
   statusChanges PrintzStatusChange[]

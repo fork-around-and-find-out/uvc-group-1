@@ -73,7 +73,12 @@
 			{#each visible as row, i (`${row.id}-${row.sku}-${i}`)}
 				<tr>
 					<td>{row.id}</td>
-					<td>{row.gfuOrderId}</td>
+					<td>
+						{row.gfuOrderId}
+						{#if row.customerType === 'B2B'}
+							<span class="sub">B2B · produced first</span>
+						{/if}
+					</td>
 					<td>
 						{#if row.sku}
 							{row.sku}

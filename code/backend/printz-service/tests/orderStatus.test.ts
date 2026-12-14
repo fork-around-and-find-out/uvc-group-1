@@ -3,7 +3,7 @@ import { prisma } from '../src/lib/prisma.js';
 import { toCet } from '../src/lib/cet.js';
 import { OrderService } from '../src/services/OrderService.js';
 import { HttpError } from '../src/middleware/errorHandling.js';
-import { changeOrderStatusInputSchema, updateOrderInputSchema } from '../src/validation/schemas.js';
+import { changeOrderStatusInputSchema, createOrderInputSchema, updateOrderInputSchema } from '../src/validation/schemas.js';
 import { CONTROL_TOWER_SERVICE_URL, DHL_SERVICE_URL, WEBSHOP_SERVICE_URL } from './testEnv.js';
 
 // The four statuses of the seed
@@ -341,5 +341,51 @@ describe('booking DHL', () => {
     const updated = await orderService.changeOrderStatus(order.id, READY_FOR_PICKUP);
 
     expect(updated.status.label).toBe('Ready for Pickup');
+  });
+});
+
+describe('the production queue (US-014)', () => {
+  const B2B = 'B2B';
+  const B2C = 'B2C';
+  const queueOrder = (gfuOrderId: number, customerType: string, orderedAt: string, statusId = RECEIVED) =>
+    prisma.printzOrder.create({ data: { gfuOrderId, sku: '02-L-W-00', customerType, orderedAt: new Date(orderedAt), statusId } });
+  const gfuOrderIds = async () => (await orderService.getAllOrders()).map((order) => order.gfuOrderId);
+
+  it('lists B2B orders before B2C orders with the same status, also when the B2C order is older', async () => {
+    await queueOrder(1, B2C, '2026-12-10T09:00:00Z');
+    await queueOrder(2, B2B, '2026-12-10T10:00:00Z');
+
+    expect(await gfuOrderIds()).toEqual([2, 1]);
+  });
+
+  it('lists orders of the same type by order date, oldest first', async () => {
+    await queueOrder(1, B2B, '2026-12-12T09:00:00Z');
+    await queueOrder(2, B2B, '2026-12-10T09:00:00Z');
+    await queueOrder(3, B2C, '2026-12-11T09:00:00Z');
+    await queueOrder(4, B2C, '2026-12-09T09:00:00Z');
+
+    expect(await gfuOrderIds()).toEqual([2, 1, 4, 3]);
+  });
+
+  it('puts B2B first within each status, not over the statuses', async () => {
+    await queueOrder(1, B2C, '2026-12-10T09:00:00Z', RECEIVED);
+    await queueOrder(2, B2B, '2026-12-10T09:00:00Z', IN_PRODUCTION);
+    await queueOrder(3, B2B, '2026-12-10T09:00:00Z', RECEIVED);
+
+    expect(await gfuOrderIds()).toEqual([3, 1, 2]);
+  });
+
+  it('stores the customer type and order date the webshop sends, and counts an order without them as B2C', async () => {
+    const b2b = await orderService.createOrder(
+      createOrderInputSchema.parse({ gfuOrderId: 1, sku: '02-L-W-00', customerType: B2B, orderedAt: '2026-12-10T09:00:00Z' }),
+    );
+    const plain = await orderService.createOrder(createOrderInputSchema.parse({ gfuOrderId: 2, sku: '02-L-W-00' }));
+
+    expect(b2b).toMatchObject({ customerType: B2B, orderedAt: new Date('2026-12-10T09:00:00Z') });
+    expect(plain.customerType).toBe(B2C);
+  });
+
+  it('accepts only B2B or B2C as customer type', () => {
+    expect(createOrderInputSchema.safeParse({ gfuOrderId: 1, sku: '02-L-W-00', customerType: 'VIP' }).success).toBe(false);
   });
 });

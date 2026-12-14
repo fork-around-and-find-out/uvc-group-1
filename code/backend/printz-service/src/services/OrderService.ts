@@ -32,11 +32,13 @@ export const DHL_ROUTE = 'PRINTZ - customer';
 export class OrderService {
   // --- Orders ---
 
+  // US-014: PRINTZ's queue. Within the same status, B2B orders come before B2C orders ('B2B' sorts before 'B2C'),
+  // then the one the customer ordered first
   async getAllOrders({ limit, offset }: PaginationQuery = { offset: 0 }, { gfuOrderId }: OrderFilterQuery = {}) {
     const orders = await prisma.printzOrder.findMany({
       where: { gfuOrderId },
       include: withStatus,
-      orderBy: { id: 'asc' },
+      orderBy: [{ statusId: 'asc' }, { customerType: 'asc' }, { orderedAt: 'asc' }, { id: 'asc' }],
       skip: offset,
       take: limit,
     });
@@ -54,7 +56,13 @@ export class OrderService {
     const initialStatus = await prisma.printzStatus.findFirst({ orderBy: { id: 'asc' } });
     if (!initialStatus) throw new HttpError(409, 'No statuses exist yet, so the order cannot be created');
     const order = await prisma.printzOrder.create({
-      data: { gfuOrderId: input.gfuOrderId, sku: input.sku, statusId: initialStatus.id },
+      data: {
+        gfuOrderId: input.gfuOrderId,
+        sku: input.sku,
+        customerType: input.customerType,
+        orderedAt: input.orderedAt,
+        statusId: initialStatus.id,
+      },
       include: withStatus,
     });
     return withCustomerOrderLink(order);

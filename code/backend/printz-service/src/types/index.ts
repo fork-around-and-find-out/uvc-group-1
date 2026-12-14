@@ -10,6 +10,9 @@ export interface PrintzOrder {
   // Order id in the webshop service
   gfuOrderId: number;
   sku: string;
+  // US-014: B2B orders are produced before B2C orders with the same status, then by order date
+  customerType: 'B2B' | 'B2C';
+  orderedAt: string;
   statusId: number;
 }
 
