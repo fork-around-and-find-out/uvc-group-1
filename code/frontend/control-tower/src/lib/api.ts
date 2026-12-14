@@ -141,6 +141,24 @@ export async function getStock(fetchFn: typeof fetch = fetch): Promise<ApiStockI
 	return readData(await fetchFn(`${CONTROL_TOWER_URL}/stock`));
 }
 
+// A delay an organisation reported on an order, as the control-tower-service saved it
+export interface ApiDelay {
+	id: number;
+	orderId: number;
+	// The purchase order it was reported on, when the order waits for that stock; null for a delay of the order itself
+	purchaseOrderId: number | null;
+	// The organisation that reported it, e.g. "DHL"
+	author: string;
+	days: number;
+	// Why, e.g. "stuck in customs"; null when the organisation didn't say
+	reason: string | null;
+	reportedAt: string;
+}
+
+export async function getDelays(fetchFn: typeof fetch = fetch): Promise<ApiDelay[]> {
+	return readData(await fetchFn(`${CONTROL_TOWER_URL}/delays`));
+}
+
 // The product names of the webshop, by SKU; the warehouse only knows SKUs
 export async function getProductTitles(fetchFn: typeof fetch = fetch): Promise<Record<string, string>> {
 	const products: { sku: string; title: string }[] = await readData(await fetchFn(`${API_URL}/webshop/products`));

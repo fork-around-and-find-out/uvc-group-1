@@ -14,6 +14,8 @@ Each purchase order also lists the exceptions Hong Kong reported on it (US-020):
 
 The Dashboard's stock watch shows the four products that are the emptiest compared to their re-order threshold, with the purchase order that restocks them, and the alert popup lists every product that is out of stock or below its threshold. Their names come from the sales trends.
 
+As soon as an organisation reports a delay (US-026), the Dashboard pops up an alert with the order number, its owner, status, B2B or B2C, who reported it and why, how many days and the new expected delivery; the page of the organisation that reported it (Hong Kong, PRINTZ or DHL) shows the same alert. The delays come from the control-tower-service (`GET /control-tower/delays`) and refresh every 5 seconds with the rest. It is one alert for all the delays, so it doesn't cover the page: the newest delay in full, and the other delayed orders ("+2 more delayed orders: #115, #117"). Only orders the customer doesn't have yet count; with a B2B order among them the alert is red, and the next delay pops it up again. Every delay also has a task on the Tasks page.
+
 The inbound shipments and the organisations' contact details are still the sample data from the prototype (`src/lib/sampleData.ts`): they belong to the other services.
 
 ## Run it
@@ -61,6 +63,7 @@ An order is delivered once DHL delivered it or the customer confirmed that it ar
 src/
   routes/                   one folder per page (+page.svelte); +layout.svelte is the sidebar around every page
                             and refreshes the data, +layout.ts loads it from the backend
+  lib/delays.ts             turns the reported delays into the delay alerts (US-026)
   lib/components/           small reusable parts: Card, Pill, StatCard, Icon, ShipmentTracker, FilterChips, AlertPopup, ...
   lib/api.ts                the requests to the control-tower-, webshop-, dhl- and printz-service, through the API gateway
   lib/controlTower.svelte.ts the orders, tasks, status changes, shipments, production orders and stock, shared by
