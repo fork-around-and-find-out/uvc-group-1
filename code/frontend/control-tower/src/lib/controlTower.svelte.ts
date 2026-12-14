@@ -168,11 +168,14 @@ export function partnerFor(name: string): PartnerId | undefined {
 	return undefined;
 }
 
-// Whether the customer has the order. The customer confirming that it arrived is the webshop's 'received'; the warehouse
-// and PRINTZ have a 'Received' too, but that is for an order that just came in there.
-function isDelivered(status: string, ownerName: string) {
+// The webshop's statuses after the customer has the order: they confirmed it arrived, reported an issue or asked to
+// return it (#247). The warehouse and PRINTZ have a 'Received' too, but that is for an order that just came in there.
+const WITH_CUSTOMER = ['received', 'issue reported', 'return requested'];
+
+// Whether the customer has the order, so it is delivered and can't be late anymore
+export function isDelivered(status: string, ownerName: string) {
 	const label = status.toLowerCase();
-	return label === 'delivered' || (label === 'received' && ownerName === 'Webshop');
+	return label === 'delivered' || (WITH_CUSTOMER.includes(label) && ownerName === 'Webshop');
 }
 
 // DHL's last route, the only one that ends at the customer

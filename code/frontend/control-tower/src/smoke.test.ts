@@ -297,6 +297,19 @@ describe('Control Tower pages', () => {
 		expect(renderAt('/', Dashboard)).toContain('2 open orders');
 	});
 
+	it('counts an order the customer returns or reported an issue with as delivered, not as late (#247)', () => {
+		// Both are past their delivery time; the customer has them, so they are done for the Control Tower
+		const withCustomer = (id: number, status: string) =>
+			({ id, customer: 2, currentOwner: 3, status, estimatedDeliveryTime: '2026-12-08T12:00:00.000Z' });
+		const orders = [withCustomer(21, 'return requested'), withCustomer(22, 'issue reported')];
+		showData({ ...backendData, orders }, webshopData, dhlShipments, printzOrders, warehouseStock, NOW);
+
+		expect(controlTower.orders.map(({ id, delivered, daysLate }) => [id, delivered, daysLate])).toEqual([
+			[21, true, 0],
+			[22, true, 0]
+		]);
+	});
+
 	it('only says what the status was when that tells something', () => {
 		const change = (id: number, author: number, lastStatus: string, newStatus: string) =>
 			({ id, orderId: 2, author, lastStatus, newStatus, changedAt: `2026-12-09T0${id}:00:00.000Z` });

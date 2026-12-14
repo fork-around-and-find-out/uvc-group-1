@@ -1,7 +1,7 @@
 import { prisma } from '../lib/prisma.js';
 import { HttpError } from '../middleware/errorHandling.js';
 import { DelayService } from './DelayService.js';
-import { PICKING_STATUS, TaskService } from './TaskService.js';
+import { PICKING_STATUS, RETURN_REQUESTED_STATUS, TaskService } from './TaskService.js';
 import type {
   CreateOrderInput,
   UpdateOrderInput,
@@ -68,7 +68,8 @@ export class OrderService {
 
   // The order takes on the new status; a delay also moves its expected delivery (DelayService).
   // withCustomer: the service says that the customer has the order now
-  async createStatusChange({ delayDays, withCustomer, author, ...input }: CreateStatusChangeInput) {
+  // note: what staff need to know, e.g. why the customer returns the order; it goes into the task, not the history
+  async createStatusChange({ delayDays, withCustomer, note, author, ...input }: CreateStatusChangeInput) {
     await this.getOrderById(input.orderId);
     const organization = await this.getOrganizationByName(author);
 
@@ -88,6 +89,8 @@ export class OrderService {
     if (withCustomer) await taskService.removeDelayTasks(input.orderId);
     // Not on the arrival of its purchase order: that stock goes to the order that has waited the longest
     if (input.newStatus === PICKING_STATUS) await taskService.removeRestockTasks(input.orderId);
+    // FR28: a return request becomes a task for the staff (#247)
+    if (input.newStatus === RETURN_REQUESTED_STATUS) await taskService.addReturnTask(input.orderId, note);
     return statusChange;
   }
 

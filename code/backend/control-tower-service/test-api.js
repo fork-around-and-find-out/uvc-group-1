@@ -10,7 +10,7 @@
  *
  * The checks leave the seeded data unchanged: PATCH requests send back the values a
  * record already has, and POST requests only send invalid bodies, which are rejected.
- * The exceptions are one new order, with its status changes and delays, and new purchase orders for it.
+ * The exceptions are one new order, with its status changes, delays and return, and new purchase orders for it.
  */
 
 import 'dotenv/config';
@@ -387,6 +387,24 @@ async function main() {
 
   const afterReception = await post(statusPath, { ...dhlUpdate, status: 'In transit' });
   check('A received purchase order can not change anymore', afterReception.status === 409, afterReception);
+
+  // --- Return request (FR28, #247) ---
+  // The webshop reports it as a status change with a note; staff get one task to arrange the return
+  const returnTasks = async () => (await get('/tasks')).body.data.filter((item) => item.orderId === testOrderId && item.action === 'RETURN');
+  const tooLongNote = await report({ author: 'Webshop', lastStatus: 'received', newStatus: 'return requested', note: 'x'.repeat(501) });
+  check('A note of more than 500 characters returns 400', tooLongNote.status === 400, tooLongNote);
+
+  const returnNote = 'Damaged: the print is smudged (returns 1 of 1 × 02-L-W-00)';
+  const returned = await report({ author: 'Webshop', lastStatus: 'received', newStatus: 'return requested', note: returnNote });
+  check('Report a return request', returned.status === 201 && !('note' in returned.body.data), returned);
+  check('The order is return requested', (await get(`/orders/${testOrderId}`)).body.data.status === 'return requested');
+  const [returnTask] = await returnTasks();
+  check('A return request gets a task with the reason and products',
+    returnTask?.description === `The customer requested a return: ${returnNote}`, await returnTasks());
+
+  await report({ author: 'Webshop', lastStatus: 'received', newStatus: 'return requested', note: returnNote });
+  check('Sending it again makes no second task', (await returnTasks()).length === 1, await returnTasks());
+  await del(`/tasks/${returnTask.id}`);
 
   console.log('Control tower service API checks passed.');
 }

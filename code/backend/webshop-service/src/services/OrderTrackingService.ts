@@ -81,7 +81,8 @@ export class OrderTrackingService {
   // POST /status-changes at the Control Tower, with the webshop as the author. A status with a delay sends it
   // along as delayDays: the Control Tower then moves its expected delivery later and adds a task for its staff.
   // The change is already saved in the webshop, so a Control Tower that can't be reached or refuses it is only logged.
-  async reportStatusChange(orderId: number, lastStatus: string, newStatus: { label: string; delay: number }) {
+  // note: what staff need to know about the change, e.g. the reason and products of a return (#247)
+  async reportStatusChange(orderId: number, lastStatus: string, newStatus: { label: string; delay: number }, note?: string) {
     await this.send(`The status change of order ${orderId}`, 'POST', '/status-changes', {
       orderId,
       author: WEBSHOP_ORGANIZATION,
@@ -90,6 +91,7 @@ export class OrderTrackingService {
       ...(newStatus.delay > 0 && { delayDays: newStatus.delay }),
       // Once the customer confirms that the order arrived, the Control Tower closes the tasks about its delays
       ...(hasLabel(newStatus, ORDER_STATUS.received) && { withCustomer: true }),
+      ...(note && { note }),
     });
   }
 

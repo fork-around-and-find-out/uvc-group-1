@@ -309,9 +309,16 @@ export class OrderService {
       }),
       prisma.order.update({ where: { id }, data: { statusId: returnRequested.id } }),
     ]);
-    await orderTrackingService.reportStatusChange(id, order.status.label, returnRequested);
+    // The Control Tower makes a task of it for the staff, so it needs the reason and what comes back (#247)
+    await orderTrackingService.reportStatusChange(id, order.status.label, returnRequested, returnNote(reason, returnedParts));
     return this.getById(id);
   }
+}
+
+// "Damaged: the print is smudged (returns 1 of 2 × 02-L-W-00, 1 of 1 × 03-M-B-00)"
+export function returnNote(reason: string, returned: { part: { sku: string; quantity: number }; quantity: number }[]) {
+  const products = returned.map(({ part, quantity }) => `${quantity} of ${part.quantity} × ${part.sku}`).join(', ');
+  return `${reason} (returns ${products})`;
 }
 
 export const orderService = new OrderService();

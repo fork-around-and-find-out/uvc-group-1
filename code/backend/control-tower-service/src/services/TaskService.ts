@@ -8,6 +8,9 @@ export const RESTOCK_ACTION = 'RESTOCK';
 export const CONTACT_ACTION = 'CONTACT';
 // The warehouse starts an order at this status once all its products are in stock: it doesn't wait for a restock anymore
 export const PICKING_STATUS = 'Picking';
+// The webshop's status when the customer asks to return an order (FR28): staff handle it as a task (#247)
+export const RETURN_REQUESTED_STATUS = 'return requested';
+export const RETURN_ACTION = 'RETURN';
 
 export class TaskService {
   async getAll({ limit, offset }: PaginationQuery = { offset: 0 }) {
@@ -45,6 +48,19 @@ export class TaskService {
   // The customer has the order, so there is nobody left to contact about its delays
   async removeDelayTasks(orderId: number) {
     await prisma.task.deleteMany({ where: { orderId, action: CONTACT_ACTION } });
+  }
+
+  // The customer wants to return the order: staff arrange the return. One task per order, also if the webshop
+  // sends the status change again
+  async addReturnTask(orderId: number, note?: string) {
+    if (await prisma.task.findFirst({ where: { orderId, action: RETURN_ACTION } })) return;
+    await prisma.task.create({
+      data: {
+        orderId,
+        description: `The customer requested a return${note ? `: ${note}` : ''}`,
+        action: RETURN_ACTION,
+      },
+    });
   }
 
   private async ensureOrderExists(orderId: number) {

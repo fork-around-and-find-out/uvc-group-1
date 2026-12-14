@@ -78,6 +78,8 @@ export const createStatusChangeInputSchema = z.object({
   delayDays: delayDaysSchema.optional(),
   // Sent with the last status: the customer has the order, so the tasks about its delays are done
   withCustomer: z.boolean().optional(),
+  // What staff need to know about the change, e.g. the reason and products of a return; it goes into the task
+  note: z.string().trim().max(500, "Note can be at most 500 characters").optional(),
 });
 
 export const updateStatusChangeInputSchema = z.object({
