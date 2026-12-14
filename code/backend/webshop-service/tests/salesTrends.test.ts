@@ -58,7 +58,7 @@ describe('total and average per period', () => {
 
   it('gives a product without sales 0 everywhere, and no trend', () => {
     const zero = { total: 0, average: 0 };
-    expect(rowOf(trends, BEAR.sku)).toEqual({ ...BEAR, last4Weeks: zero, last3Months: zero, last12Months: zero, trend: 'none' });
+    expect(rowOf(trends, BEAR.sku)).toEqual({ ...BEAR, last4Weeks: zero, last3Months: zero, last12Months: zero, trend: 'none', lastSoldAt: null });
   });
 
   it('lists every product, most sold in the last 12 months first', () => {
@@ -104,5 +104,26 @@ describe('trend: the last 4 weeks against the usual week of the last 12 months',
   it('is given for every product', () => {
     const trends = calculateSalesTrends(products, [sold(SHIRT.sku, 20, '2026-12-01T08:00:00Z')], now);
     expect(rowOf(trends, SHIRT.sku).trend).toBe('up');
+  });
+});
+
+describe('date of last sale, for the dead stock (US-032)', () => {
+  it('is the newest order of the product in the last 12 months', () => {
+    const parts = [
+      sold(MUG.sku, 1, '2026-10-01T08:00:00Z'),
+      sold(MUG.sku, 1, '2026-11-20T08:00:00Z'),
+      sold(MUG.sku, 1, '2026-03-05T08:00:00Z'),
+    ];
+    expect(rowOf(calculateSalesTrends(products, parts, now), MUG.sku).lastSoldAt).toBe('2026-11-20T08:00:00.000Z');
+  });
+
+  it('is null when the product did not sell in the last 12 months', () => {
+    const parts = [
+      sold(SHIRT.sku, 3, '2025-12-09T09:59:59Z'), // just before the last 12 months
+      sold(SHIRT.sku, 3, '2026-12-09T10:00:01Z'), // after now
+    ];
+    const trends = calculateSalesTrends(products, parts, now);
+    expect(rowOf(trends, SHIRT.sku).lastSoldAt).toBeNull();
+    expect(rowOf(trends, BEAR.sku).lastSoldAt).toBeNull();
   });
 });

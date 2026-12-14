@@ -292,7 +292,7 @@ List endpoints marked *paged* accept `?limit=` and `?offset=`. Dates are sent as
 | GET | `/order-reports/:orderPartId/:orderDefectId` | One report |
 | POST | `/order-reports` | Report a part as damaged, not received or the wrong quantity (FR26) |
 | PATCH | `/order-reports/:orderPartId/:orderDefectId` | Change a report's `additionalInfo` |
-| GET | `/reports/sales-trends` | Units sold per product in the last 4 weeks, 3 months and 12 months: total, average and trend (FR9) |
+| GET | `/reports/sales-trends` | Units sold per product in the last 4 weeks, 3 months and 12 months: total, average and trend (FR9), and the date of the last sale (US-032) |
 
 ```http
 GET /health
@@ -407,7 +407,7 @@ Customers then move orders on themselves:
 
 All eight statuses come from the seed (see [Sample Data](#sample-data)). The order flow finds them by label, so their label and description can't be changed (`PATCH` returns 409), and if one is missing these actions fail with a 500 until the database is reseeded. The same goes for the four defects `Damaged`, `Not Received`, `Incorrect Quantity` and `Return`: they come from the seed and their label can't be changed (`PATCH` returns 409); returns fail with a 500 if `Return` is missing. Reports and their status change are saved in one transaction, so a failed save leaves the order as it was. Reports on orders placed by a Business account (the order's `customerType`) have `priority: true`, are listed first, and email an alert to `STAFF_EMAIL` (NFR1).
 
-**Sales trends (FR9, US-031).** `GET /reports/sales-trends` is calculated from the orders every time it is called, so there is nothing to enter by hand. Every order line counts as units sold on the day the order was placed (`createdAt`), whatever the order's status. For every product it gives the `total` units sold and the `average` for three periods, counted back from now: the last 4 weeks (28 days, average per week), the last 3 months and the last 12 months (both since the same date that many months ago, average per month). Averages are rounded to 1 decimal. Each product also gets a `trend`: `up` when it sold more per week in the last 4 weeks than its weekly average over the last 12 months (total / 52), `down` when less, `flat` when the same (both rounded to 1 decimal). With fewer than 10 units sold in the last 12 months it is `too-few`, as one order would already turn the trend around, and without any `none`. Every product is listed, also one that didn't sell (0 everywhere), most sold in the last 12 months first:
+**Sales trends (FR9, US-031).** `GET /reports/sales-trends` is calculated from the orders every time it is called, so there is nothing to enter by hand. Every order line counts as units sold on the day the order was placed (`createdAt`), whatever the order's status. For every product it gives the `total` units sold and the `average` for three periods, counted back from now: the last 4 weeks (28 days, average per week), the last 3 months and the last 12 months (both since the same date that many months ago, average per month). Averages are rounded to 1 decimal. Each product also gets a `trend`: `up` when it sold more per week in the last 4 weeks than its weekly average over the last 12 months (total / 52), `down` when less, `flat` when the same (both rounded to 1 decimal). With fewer than 10 units sold in the last 12 months it is `too-few`, as one order would already turn the trend around, and without any `none`. Each product also has `lastSoldAt`, when it was last ordered, for the dead stock on the Control Tower's Dashboard (US-032); `null` when it didn't sell in the last 12 months. Every product is listed, also one that didn't sell (0 everywhere), most sold in the last 12 months first:
 
 ```http
 GET /reports/sales-trends
@@ -419,7 +419,8 @@ GET /reports/sales-trends
       "last4Weeks": { "total": 11, "average": 2.8 },
       "last3Months": { "total": 36, "average": 12 },
       "last12Months": { "total": 140, "average": 11.7 },
-      "trend": "up"
+      "trend": "up",
+      "lastSoldAt": "2026-12-08T09:12:00.000Z"
     }, ...]
   }
 ```
@@ -430,7 +431,7 @@ GET /reports/sales-trends
 
 | Requirement | Where | Open |
 | --- | --- | --- |
-| FR9 sales trends | `GET /reports/sales-trends` | Dead stock (US-004) is not built yet |
+| FR9 sales trends | `GET /reports/sales-trends` | With `lastSoldAt` per product for the dead stock (US-032) |
 | FR19 customizable products | `/order-parts`, `/order-part-texts`, `/images` | Sizes and colors aren't checked against the options a product offers |
 | FR20 delivery time of an order | `/orders/:id`, `/customers/:id/orders` | |
 | US-007 customer type on every order | `customerType` on `/orders` | |
