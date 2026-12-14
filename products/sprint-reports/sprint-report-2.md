@@ -116,11 +116,12 @@ Open at the end of sprint 2:
 
 ## Retrospective summary
 
-> To do: everyone fills in their own row after the sprint 2 retrospective. Tyrone's row is filled in. The wiki page "Retrospective Summaries" only has the sprint 1 retrospective (27-11-2026) so far.
+The team collected these points together after sprint 2; they are in the "Whole team" row. Tyrone also added his own. The other rows stay open for each student to add their own points.
 
 |                 | Individual |      |      | Team  |      |      |
 | --------------- | ---------- | ---- | ---- | ----- | ---- | ---- |
 | **Team Member** | Start      | Stop | Keep | Start | Stop | Keep |
+| **Whole team**  | – | – | – | Communicating more frequently about our progress<br>Dividing tasks more equally between team members<br>Testing our work earlier instead of waiting until the deadline<br>Having short weekly meetings to discuss problems | Leaving important tasks until the last minute<br>Working individually without informing the rest of the team<br>Making changes without discussing them first<br>Assuming everyone understands their responsibilities | Helping each other when someone gets stuck<br>Sharing ideas and giving feedback<br>Using GitHub to manage and track our code<br>Working towards our deadlines and project goals |
 | Andrei          |            |      |      |       |      |      |
 | Darina          |            |      |      |       |      |      |
 | Lukas           |            |      |      |       |      |      |
