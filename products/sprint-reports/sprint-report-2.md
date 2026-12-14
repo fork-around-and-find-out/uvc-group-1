@@ -114,20 +114,6 @@ Open at the end of sprint 2:
 - Some issues were closed without a pull request that says "Closes #…" (for example #134, #143, #146, #154 – #156, #163, #167). Their work was done in other pull requests, so the link between issue and pull request is missing.
 - `dev` has not been merged into `main` yet (PR #265 is open), so release v1.0.2 on `main` does not contain the sprint 2 work.
 
-## Retrospective summary
-
-The team collected these points together after sprint 2; they are in the "Whole team" row. Tyrone also added his own. The other rows stay open for each student to add their own points.
-
-|                 | Individual |      |      | Team  |      |      |
-| --------------- | ---------- | ---- | ---- | ----- | ---- | ---- |
-| **Team Member** | Start      | Stop | Keep | Start | Stop | Keep |
-| **Whole team**  | – | – | – | Communicating more frequently about our progress<br>Dividing tasks more equally between team members<br>Testing our work earlier instead of waiting until the deadline<br>Having short weekly meetings to discuss problems | Leaving important tasks until the last minute<br>Working individually without informing the rest of the team<br>Making changes without discussing them first<br>Assuming everyone understands their responsibilities | Helping each other when someone gets stuck<br>Sharing ideas and giving feedback<br>Using GitHub to manage and track our code<br>Working towards our deadlines and project goals |
-| Andrei          |            |      |      |       |      |      |
-| Darina          |            |      |      |       |      |      |
-| Lukas           |            |      |      |       |      |      |
-| Tyrone          | Filling in "Time taken" on my issues and in every PR description: I gave a time in only 2 of my 11 merged PRs (#130, #131). | Leaving pull requests to the end of the sprint: six of mine (#192, #193, #197, #204, #235, #236) were only merged on 12-12, just before the demo. | Building a user story across every service it touches, with tests for each part (for example the PRINTZ checklist #215 and B2B orders first #147). | Telling the team which files a pull request changes, so two of us don't change the same page at once (PR #252 conflicted with the restyle in PR #251). | Closing issues without a pull request that says "Closes #…" (for example #134, #143, #154 – #156), so the work can't be found from the issue. | Testing whole flows end to end before the demo (#244 – #246) and reviewing pull requests quickly. |
-| Ula             |            |      |      |       |      |      |
-
 ## Test (for sprint 2 and 3 only)
 
 Summary of the test: at the end of the sprint the four main flows of the event flow were tested end to end, each in its own issue. The whole system was started in Docker and every step was followed through the portals and the Control Tower. Every problem found was fixed in the same pull request, with unit tests for the fix:
