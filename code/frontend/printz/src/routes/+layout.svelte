@@ -8,13 +8,30 @@
 	<title>PRINTZ · Production portal</title>
 </svelte:head>
 
-<header class="header">
-	<div class="brand">
-		<div class="brand-name">PRINTZ</div>
-		<div class="brand-portal">Production portal</div>
-	</div>
-</header>
+<div class="shell">
+	<aside class="sidebar">
+		<div class="brand">
+			<div class="brand-mark" aria-hidden="true">PZ</div>
+			<div>
+				<div class="brand-name">PRINTZ</div>
+				<div class="brand-portal">Production portal</div>
+			</div>
+		</div>
 
-<main class="page">
-	{@render children()}
-</main>
+		<nav aria-label="Main">
+			<span class="nav-label">Menu</span>
+			<a class="active" href="/" aria-current="page">
+				<svg viewBox="0 0 24 24" aria-hidden="true"
+					><path d="M4 7h16M4 12h16M4 17h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg
+				>
+				Orders
+			</a>
+		</nav>
+
+		<div class="sidebar-foot">Orders from GIFTS-4-U</div>
+	</aside>
+
+	<main class="page">
+		{@render children()}
+	</main>
+</div>

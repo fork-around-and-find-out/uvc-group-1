@@ -33,17 +33,17 @@ The frontend calls the gateway at `http://localhost:3000`. To use another addres
 
 | URL | Page |
 | --- | --- |
-| `/` | The orders DHL currently has: DHL and GFU order number, route, dimensions and weight, status, and the international/domestic and fragile tags, with filters for each tag |
+| `/` | Tiles with the number of shipments, international, delayed and fragile ones; then the orders DHL currently has: DHL and GFU order number, route, dimensions and weight, status, and the international/domestic and fragile tags, with filters for each tag |
 
 ## Where things are
 
 ```text
 src/
   routes/            +page.ts loads the orders from the backend, +page.svelte is the orders page;
-                     +layout.svelte is the DHL header
+                     +layout.svelte is the DHL sidebar
   lib/components/    Pill (status and tag label) and FilterChips
   lib/api.ts         the request to the dhl-service, through the API gateway
   lib/dhl.ts         the DhlOrder type, and the filter and format functions
-  app.css            the styles in DHL's colours
+  app.css            the styles in DHL's colours: a dashboard layout with a yellow sidebar, tiles and one table card
   smoke.test.ts      the smoke tests
 ```

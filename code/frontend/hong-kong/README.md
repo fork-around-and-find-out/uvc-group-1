@@ -30,7 +30,7 @@ npm run build    # production build into build/
 
 | URL | Page |
 | --- | --- |
-| `/` | Purchase orders from GIFTS-4-U: Hong Kong and GIFTS-4-U order number, SKU and product, quantity, status (with any delay, and DHL's status once DHL has it) and expected arrival, with a filter per status; change the status or report a delay per order |
+| `/` | Tiles with the number of orders, units ordered, delayed orders and orders ready for pickup; then the purchase orders from GIFTS-4-U: Hong Kong and GIFTS-4-U order number, SKU and product, quantity, status (with any delay, and DHL's status once DHL has it) and expected arrival, with a filter per status; change the status or report a delay per order |
 
 The two order numbers get different prefixes so they are never mixed up: `HKN-1` is Hong Kong's own number, `PO-100001` is the GIFTS-4-U purchase order.
 
@@ -38,11 +38,11 @@ The two order numbers get different prefixes so they are never mixed up: `HKN-1`
 
 ```text
 src/
-  routes/            +page.svelte is the orders page; +layout.svelte is the Hong Kong header
+  routes/            +page.svelte is the orders page; +layout.svelte is the Hong Kong sidebar
   lib/components/    Pill (status label) and FilterChips
   routes/+page.ts    loads the orders, statuses and product names
   lib/api.ts         the calls to the API gateway
   lib/hongKong.ts    turns the API data into purchase orders; the number formats and the filter function
-  app.css            the styles in Hong Kong's teal
+  app.css            the styles in Hong Kong's teal: a dashboard layout with a sidebar, tiles and one table card
   smoke.test.ts      the smoke tests
 ```
