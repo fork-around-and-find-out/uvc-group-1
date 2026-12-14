@@ -71,6 +71,14 @@ describe('PRINTZ orders page', () => {
 		expect(html).toContain(`<a href="${API_URL}/webshop/images/02lw00.jpg" target="_blank" rel="noopener noreferrer">02lw00.jpg</a>`);
 	});
 
+	it('marks a B2B order, which PRINTZ produces first (US-014)', async () => {
+		const b2bFirst = { ...everything, '/printz/orders': { data: [{ ...printzOrders[1], customerType: 'B2B' }, printzOrders[0]] } };
+		const html = renderOrders(await loadWith(b2bFirst));
+		expect(html.match(/B2B · produced first/g)).toHaveLength(1);
+		// The rows keep the order of the printz-service: the B2B order first
+		expect(html.indexOf('01-S-P-00')).toBeLessThan(html.indexOf('02-L-W-00'));
+	});
+
 	it('shows ready-made products too, without customisation', async () => {
 		expect(renderOrders(await loadWith(everything))).toContain('No customisation (ready-made)');
 	});

@@ -526,6 +526,28 @@ describe('confirming the reception of a purchase order', () => {
     expect((await orderService.getById(300012)).status.label).toBe('Received');
   });
 
+  it('gives the stock to a waiting B2B order before an older B2C order (US-014)', async () => {
+    await orderService.create({ ...singlePart(300013, 'WITH-THRESHOLD', 26), customerType: 'B2C' });
+    await orderService.create({ ...singlePart(300014, 'WITH-THRESHOLD', 26), customerType: 'B2B' });
+    // 25 + 26 = 51: enough for one of the two
+    mockControlTower({ sku: 'WITH-THRESHOLD', quantity: 26, status: 'Delivered' });
+
+    const reception = await purchaseOrderService.confirmReception(300001);
+
+    expect(reception.startedOrders).toEqual([300014]);
+    expect((await orderService.getById(300013)).status.label).toBe('Received');
+  });
+
+  it('gives the stock to the oldest of two waiting B2B orders first', async () => {
+    await orderService.create({ ...singlePart(300015, 'WITH-THRESHOLD', 26), customerType: 'B2B' });
+    await orderService.create({ ...singlePart(300016, 'WITH-THRESHOLD', 26), customerType: 'B2B' });
+    mockControlTower({ sku: 'WITH-THRESHOLD', quantity: 26, status: 'Delivered' });
+
+    const reception = await purchaseOrderService.confirmReception(300001);
+
+    expect(reception.startedOrders).toEqual([300015]);
+  });
+
   it('reorders up to the threshold when the stock is still below it', async () => {
     // 2 in stock + 3 received = 5, and the threshold is 10
     await prisma.stock.update({ where: { sku: 'WITH-THRESHOLD' }, data: { quantity: 2 } });

@@ -40,8 +40,9 @@ export class ProductionOrderService {
   // - Every order gets one, ready-made products too: the warehouse ships every order to PRINTZ.
   // - PRINTZ takes one SKU: the first personalised product's, or the first product's when nothing is personalised.
   // - It is skipped when PRINTZ already has an order for it, so it is never created twice.
+  // - US-014: it gets the customer type and the order date, so PRINTZ produces B2B orders first, then the oldest.
   // The order is already saved in the webshop, so a PRINTZ that can't be reached or refuses it is logged, not thrown.
-  async send(gfuOrderId: number, parts: ProductionOrderPart[]) {
+  async send(gfuOrderId: number, parts: ProductionOrderPart[], customerType: string, orderedAt: Date) {
     try {
       const sku = (parts.find((part) => part.product.customizable) ?? parts[0])?.sku;
       if (!sku) throw new Error('the order has no products');
@@ -50,7 +51,7 @@ export class ProductionOrderService {
       const res = await fetch(`${PRINTZ_SERVICE_URL}/orders`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ gfuOrderId, sku }),
+        body: JSON.stringify({ gfuOrderId, sku, customerType, orderedAt }),
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
       if (!res.ok) {

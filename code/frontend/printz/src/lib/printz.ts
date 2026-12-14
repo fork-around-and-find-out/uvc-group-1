@@ -18,6 +18,8 @@ export interface PrintzRow {
 	// The PRINTZ order number; a GFU order with several products has several rows with the same number
 	id: number;
 	gfuOrderId: number;
+	// US-014: B2B orders are produced first; the rows keep the order of the printz-service, which puts them first
+	customerType: 'B2B' | 'B2C';
 	// From the webshop; null when the webshop has no such order or can't be reached
 	sku: string | null;
 	product: string | null;
@@ -56,6 +58,7 @@ export function toRows(orders: ApiPrintzOrder[], partsOf: (gfuOrderId: number) =
 		const base = {
 			id: order.id,
 			gfuOrderId: order.gfuOrderId,
+			customerType: order.customerType ?? 'B2C',
 			statusId: order.status.id,
 			status: order.status.label,
 			delay: order.status.delay

@@ -16,8 +16,12 @@ export const paginationQuerySchema = z.object({
 // Order validation schemas
 // The id is the GFU order id; new orders always start at the 'Received' status, so no status is given
 // Every product in the webshop order is a part, with the webshop's order part id
+// US-014: the webshop says whether the customer is a business (B2B) or a consumer (B2C); without it the order is B2C
+export const CUSTOMER_TYPES = ['B2B', 'B2C'] as const;
+
 export const createOrderInputSchema = z.object({
   id: z.number().int().min(1, 'The GFU order id is mandatory'),
+  customerType: z.enum(CUSTOMER_TYPES, { errorMap: () => ({ message: 'Customer type must be B2B or B2C' }) }).optional(),
   parts: z.array(z.object({
     id: z.number().int().min(1, 'The order part id is mandatory'),
     sku: z.string().trim().min(1, 'SKU is mandatory'),

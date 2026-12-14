@@ -11,15 +11,17 @@ export interface WarehouseOrderPart {
 }
 
 export class WarehouseOrderService {
-  // POST /orders { id: GFU order id, parts: [{ id: order part id, sku, quantity }] } on the warehouse.
+  // POST /orders { id: GFU order id, customerType, parts: [{ id: order part id, sku, quantity }] } on the warehouse.
+  // The customer type ('B2B' or 'B2C') lets B2B orders take arriving stock first (US-014).
   // The order is already saved in the webshop, so a warehouse that can't be reached or refuses it is logged, not thrown.
-  async send(gfuOrderId: number, parts: WarehouseOrderPart[]) {
+  async send(gfuOrderId: number, parts: WarehouseOrderPart[], customerType: string) {
     try {
       const res = await fetch(`${WAREHOUSE_SERVICE_URL}/orders`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           id: gfuOrderId,
+          customerType,
           parts: parts.map(({ id, sku, quantity }) => ({ id, sku, quantity })),
         }),
         signal: AbortSignal.timeout(TIMEOUT_MS),

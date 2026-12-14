@@ -209,8 +209,9 @@ export class OrderService {
     await orderTrackingService.reportStatusChange(order.id, order.status.label, status);
     if (hasLabel(status, HANDOVER_STATUS)) {
       await Promise.all([
-        warehouseOrderService.send(order.id, updated.orderParts),
-        productionOrderService.send(order.id, updated.orderParts),
+        // US-014: both put B2B orders first, so they get the order's customer type (and PRINTZ its order date)
+        warehouseOrderService.send(order.id, updated.orderParts, updated.customerType),
+        productionOrderService.send(order.id, updated.orderParts, updated.customerType, updated.createdAt),
       ]);
     }
     return updated;
