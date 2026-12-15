@@ -42,7 +42,7 @@ Sprint 2 was the first build sprint. Every organisation got its own microservice
 | #113 dhl route setup | Tyrone | 2 hours | 2 hours (PR #131) | Done (PR #131) |
 | #114 printz routes setup | Tyrone | 2 hours | 2 hours (PR #130) | Done (PR #130) |
 | #115 hong kong route setup | Ula | 2 hours | 5 hours (PR #116) | Done (PR #116) |
-| #124 route testing workflow | Lukas | 30 minutes | about 30 minutes (estimate, not logged) | Open |
+| #124 route testing workflow | Lukas | 30 minutes | about 30 minutes (estimate, not logged) | Done |
 | #133 must-have user stories wiki | Dari | 4 hours | about 4 hours (estimate, not logged) | Done (no linked PR) |
 | #134 US-001 — Set a re-order threshold per product | Dari | 15 minutes | about 15 minutes (estimate, not logged) | Done (no linked PR) |
 | #135 US-002 — See the stock level of a product | Lukas | 10 minutes | 1 hour | Done (PR #196) |
@@ -108,10 +108,23 @@ Note: estimated hours come from the "Estimated time" field of each issue. Spent 
 
 Open at the end of sprint 2:
 
-- US-036 Get a task when stock crosses the threshold (#169) and the route testing workflow (#124) are still open.
+- US-036 Get a task when stock crosses the threshold (#169)
 - Test return flow (#247) is open; the issue marks it as the last test and optional.
 - Some issues were closed without a pull request that says "Closes #…" (for example #134, #143, #146, #154 – #156, #163, #167). Their work was done in other pull requests, so the link between issue and pull request is missing.
 - `dev` has not been merged into `main` yet (PR #265 is open), so release v1.0.2 on `main` does not contain the sprint 2 work.
+
+## Retrospective summary
+
+The retrospective was held on 12-12-2026. Every student wrote a start, stop and keep for the team and for themselves. The full notes are on the wiki page "Retrospective Summaries".
+
+|                 | Individual | | | Team | | |
+| --------------- | ---------- | --- | --- | ---- | --- | --- |
+| **Team Member** | Start | Stop | Keep | Start | Stop | Keep |
+| Lukas | Paying more attention to what the code does | Browsing the internet while reviewing PRs and writing code | Working on the project every day to keep the rhythm going | Writing SSKs on time | Nothing comes to mind | Having daily standups |
+| Tyrone | Writing "Closes \#x" in every PR so issues close automatically | Stops have already been said by other team members | Detailed reviews that request changes before approving | Celebrating completed milestones | Forgetting to update task statuses | Supporting each other |
+| Andrei | Checking the user story's criteria before I start, so I build exactly what's asked | Approving PRs without testing them myself | Testing the whole app, not just my part. Doing my tasks on time. Reviewing and testing other people's PRs. Helping with merge conflicts | Testing everything together earlier, not the day before the demo. Merging PRs more often so there are fewer conflicts. Replying faster when someone's waiting on a review or needs help. Preparing before the presentation so we don't panic while looking over files | Having too many PRs open at the same time | Reviewing each other's PRs properly. Helping each other when something breaks |
+| Darina | Giving my availability earlier if possible | Procrastinating making issues | Keeping the process organized as much as possible | Telling each other when we're available | Making PRs without issues | Working together so well and helping each other |
+| Ula | Splitting my work into smaller pull requests | Putting too much in one pull request and approving before I've tested everything | Leaving comments on pull requests, testing the flows myself, and taking care of the release | Merging pull requests earlier so they don't pile up before the demo, and setting a date after which we only fix bugs | Making big pull requests that cause conflicts for others | Clear pull request descriptions, reviewers testing the code themselves, testing the full flows, running the order flow together before the demo, and making a release after every demo |
 
 ## Test (for sprint 2 and 3 only)
 
@@ -124,11 +137,11 @@ Summary of the test: at the end of the sprint the four main flows of the event f
 
 The unit tests (Jest for the backend services, Vitest smoke tests for the portals) run in GitHub Actions on every push and pull request, next to the set-up workflow that installs, lints and builds every service.
 
-| Field | Value                                                 |
-| ----- | ----------------------------------------------------- |
-| Start | To do: fill in after the sprint 2 retrospective       |
-| Stop  | To do: fill in after the sprint 2 retrospective       |
-| Keep  | To do: fill in after the sprint 2 retrospective       |
+| Field | Value |
+| ----- | ----- |
+| Start | Testing everything together earlier, not the day before the demo, and setting a date after which we only fix bugs (Andrei, Ula) |
+| Stop  | Approving pull requests without testing them yourself (Andrei, Ula) |
+| Keep  | Reviewers testing the code themselves, testing the full flows, and running the order flow together before the demo (Andrei, Ula) |
 
 ## Demo
 
