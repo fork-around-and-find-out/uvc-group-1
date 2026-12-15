@@ -21,8 +21,9 @@ Every service follows the same setup, and is self-contained so it can be taken o
 - Its own `package.json` + `package-lock.json`, `tsconfig.json`, `.env.example`, `.gitignore`, `.dockerignore` and `Dockerfile`
 - The same npm scripts: `dev`, `build`, `start`, `lint`, `type-check` and `test:api` (plus `prisma:*` for services with a database)
 - Services with a database generate their Prisma client into `src/generated/prisma` on `npm install` and keep their SQLite file in `data/`
+- Tests in a `tests/` folder, run with `npm test` (auth-service and api-gateway-service have none yet)
 
-Besides the service folders, this folder only holds this README and the `docker-compose.yml` that runs the services together.
+Besides the service folders, this folder only holds this README, the `docker-compose.yml` that runs the services together, and `docker-compose.test.yml`, which also publishes every service on its own port for the API tests (see [Tests](#tests)).
 
 ## How requests reach a service
 
@@ -109,3 +110,17 @@ Any other email has to be registered first with `POST /auth/register`, which alw
 ### Checking the stack
 
 Check everything end to end with `npm run test:api` in `api-gateway-service`: it calls every service's health check through its prefix, forwards a query string and a request body, and runs the auth flow. Each service also has its own `npm run test:api`, which calls that service on its own port, so run those with the service started locally (`npm run dev`).
+
+## Tests
+
+A service has two kinds of tests:
+
+- `npm test` runs the tests in its `tests/` folder. They need no running server or other service: those that use a database make their own, and the other services are faked.
+- `npm run test:api` calls every route of the running service on its own port (its `test-api.js`), see [Checking the stack](#checking-the-stack). The webshop-service's is the exception: it starts its own server on a throwaway database, next to fake versions of the other services.
+
+The **Tests** workflow ([`.github/workflows/tests.yml`](../../.github/workflows/tests.yml)) runs both for every service on every push and pull request, one job per service, so each one passes or fails on its own:
+
+- **Unit tests** (e.g. "Unit tests dhl-service") installs the service and runs `npm test`. A service without a `test` script passes with a "No tests" warning.
+- **API tests** (e.g. "API tests dhl-service") starts the whole backend, freshly seeded, with `docker compose -f docker-compose.yml -f docker-compose.test.yml up --build -d --wait`, and runs the service's `npm run test:api` (the webshop-service's needs no backend, see above). Its output, a line per check, is added to the run's summary page, and when the job fails, the backend's logs are printed after it.
+
+Put a new service's tests in its `tests/` folder and add it to both matrices in the workflow, like in `backend-set-up.yaml`.
