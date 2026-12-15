@@ -10,7 +10,7 @@ export const TRANSIT_DAYS: Record<string, number> = {
 };
 
 // The first time an order gets this status, DHL has picked it up and it is on its way.
-// Not 'picked up': that is the status every new order starts at when it is booked (the lowest id in the seed),
+// Not 'pickup planned': that is the status every new order starts at when it is booked (the lowest id in the seed),
 // before DHL has collected it, so it can't tell when the parcel really left.
 export const PICKED_UP_STATUS_LABEL = 'in transit';
 

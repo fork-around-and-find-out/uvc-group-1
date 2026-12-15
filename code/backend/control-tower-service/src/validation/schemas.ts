@@ -108,11 +108,11 @@ export const createPurchaseOrderInputSchema = z.object({
   shortfall: z.number().int().min(1, "Shortfall must be at least 1").optional(),
 });
 
-// The first three come from Hong Kong, the next seven from DHL, which brings the purchase order to the warehouse,
+// The first three come from Hong Kong, the next eight from DHL, which brings the purchase order to the warehouse,
 // and Received from the warehouse once it has it
 const PURCHASE_ORDER_STATUSES = [
   'Confirmed', 'Preparing', 'Ready for pickup',
-  'Picked up', 'Processing', 'In transit', 'Staff shortage', 'Road accident', 'Stuck in customs', 'Delivered',
+  'Pickup planned', 'Picked up', 'Processing', 'In transit', 'Staff shortage', 'Road accident', 'Stuck in customs', 'Delivered',
   'Received',
 ];
 

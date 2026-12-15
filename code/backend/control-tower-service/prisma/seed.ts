@@ -122,7 +122,7 @@ async function main() {
   const purchaseOrders = [
     { id: 100001, sku: '02-L-W-01', quantity: 8216, status: 'Confirmed', author: 'Hong Kong' },
     { id: 100002, sku: '06-M-W-00', quantity: 7140, status: 'Preparing', author: 'Hong Kong' },
-    { id: 100003, sku: '03-M-B-01', quantity: 3340, status: 'Picked up', author: 'DHL' },
+    { id: 100003, sku: '03-M-B-01', quantity: 3340, status: 'Pickup planned', author: 'DHL' },
     { id: 100004, sku: '01-S-P-01', quantity: 8273, status: 'Confirmed', author: 'Hong Kong' },
   ];
   for (const { author, ...purchaseOrder } of purchaseOrders) {
