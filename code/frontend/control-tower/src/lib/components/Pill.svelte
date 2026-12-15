@@ -26,6 +26,8 @@
 		B2B: 'info',
 		// Order statuses from the control-tower-service
 		Late: 'danger',
+		// An order that will arrive after its deadline (#268)
+		'Projected late': 'warning',
 		// Purchase order statuses Hong Kong and the warehouse report
 		Confirmed: 'info',
 		Preparing: 'info',

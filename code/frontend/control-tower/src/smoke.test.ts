@@ -201,7 +201,7 @@ describe('Control Tower pages', () => {
 		const html = renderAt('/orders', Orders);
 		expect(html).toContain('Current owner');
 		expect(html).toContain('In transit');
-		expect(html).toContain('+2 days late');
+		expect(html).toContain('Projected 2 days late');
 		// Delivered orders are never late, even past their delivery time
 		expect(html.match(/days? late/g)).toHaveLength(1);
 		// Owners with an organisation page link to it

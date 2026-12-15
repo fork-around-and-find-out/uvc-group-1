@@ -42,7 +42,8 @@ export interface OrderView {
 	estimatedDelivery: string;
 	// The customer has it: DHL delivered it, or the customer confirmed that it arrived
 	delivered: boolean;
-	// Whole days past the estimated delivery time; 0 when the order is on time or delivered
+	// Projected late (#268): whole days the order will arrive after its deadline, 5 days after it was placed;
+	// 0 when it will be on time or is delivered
 	daysLate: number;
 }
 
@@ -134,6 +135,19 @@ export const REFRESH_MS = 5000;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+// An order should be with the customer 5 days after it was placed (#268)
+export const DELIVERY_DAYS = 5;
+
+// Projected late (#268): how many whole days after its deadline (5 days after it was placed) the order will arrive.
+// It arrives at its estimated delivery time, or later if that has passed and it still isn't there.
+// Without the order date (the webshop can't be reached) it is late once the estimated delivery time has passed.
+export function projectedDaysLate(estimatedDelivery: string, orderedAt: string | undefined, now: Date) {
+	const arrival = Math.max(new Date(estimatedDelivery).getTime(), now.getTime());
+	const deadline = orderedAt ? new Date(orderedAt).getTime() + DELIVERY_DAYS * DAY_MS : new Date(estimatedDelivery).getTime();
+	const lateMs = arrival - deadline;
+	return lateMs <= 0 ? 0 : Math.ceil(lateMs / DAY_MS);
+}
+
 // All times are shown in CET, wherever the browser is
 const TIME_ZONE = 'Europe/Amsterdam';
 
@@ -217,13 +231,13 @@ export function showData(
 	const orders: OrderView[] = data.orders
 		.map((order) => {
 			const ownerName = nameOf(order.currentOwner);
-			const overdueMs = now.getTime() - new Date(order.estimatedDeliveryTime).getTime();
+			const webshopOrder = webshopOrders.get(order.id);
 			const delivered = isDelivered(order.status, ownerName);
 			return {
 				id: order.id,
 				customerId: order.customer,
 				customer: customers.get(order.customer) ?? null,
-				items: (webshopOrders.get(order.id)?.orderParts ?? []).map((part) => ({
+				items: (webshopOrder?.orderParts ?? []).map((part) => ({
 					sku: part.sku,
 					product: part.product.title,
 					quantity: part.quantity
@@ -233,7 +247,7 @@ export function showData(
 				status: formatStatus(order.status),
 				estimatedDelivery: order.estimatedDeliveryTime,
 				delivered,
-				daysLate: delivered || overdueMs <= 0 ? 0 : Math.ceil(overdueMs / DAY_MS)
+				daysLate: delivered ? 0 : projectedDaysLate(order.estimatedDeliveryTime, webshopOrder?.createdAt, now)
 			};
 		})
 		.sort((a, b) => a.estimatedDelivery.localeCompare(b.estimatedDelivery));

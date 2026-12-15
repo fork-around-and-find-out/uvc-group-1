@@ -113,7 +113,7 @@
 					<td>
 						{formatDay(order.estimatedDelivery)}
 						{#if order.daysLate > 0}
-							<span class="delay">+{order.daysLate} {order.daysLate === 1 ? 'day' : 'days'} late</span>
+							<span class="delay">Projected {order.daysLate} {order.daysLate === 1 ? 'day' : 'days'} late</span>
 						{/if}
 					</td>
 				</tr>
