@@ -102,7 +102,7 @@
 	<StatCard label="Open tasks" value={tasks.length} hint="B2B prioritised" icon="tasks" />
 </div>
 
-<SupplyChainOverview />
+<SupplyChainOverview purchaseOrders={data.purchaseOrders} />
 
 <ShipmentTracker purchaseOrders={data.purchaseOrders} products={data.salesTrends.trends?.products ?? []} />
 

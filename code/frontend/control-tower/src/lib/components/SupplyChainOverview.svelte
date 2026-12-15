@@ -2,11 +2,24 @@
 	import Icon from './Icon.svelte';
 	import LocationNode from './LocationNode.svelte';
 	import StatusLegend from './StatusLegend.svelte';
-	import { supplyChain as chain, type Route } from '#lib/sampleData.ts';
+	import { controlTower } from '#lib/controlTower.svelte.ts';
+	import type { PurchaseOrder } from '#lib/purchaseOrders.ts';
+	import { supplyChainOf, type Route } from '#lib/supplyChain.ts';
 
-	// The whole supply chain as a diagram, with how many orders are at each step (sample data for now).
+	// The whole supply chain as a diagram, with how many orders are at each step right now.
 	// Basic path: customers order in the webshop, the warehouse sends the products to PRINTZ, DHL brings them to the customer.
 	// Reorder path: the warehouse orders new stock from Hong Kong, DHL brings it back.
+	let { purchaseOrders }: { purchaseOrders: PurchaseOrder[] } = $props();
+
+	let chain = $derived(
+		supplyChainOf({
+			orders: controlTower.orders,
+			shipments: controlTower.shipments,
+			productionOrders: controlTower.productionOrders,
+			stock: controlTower.stock,
+			purchaseOrders
+		})
+	);
 </script>
 
 <!-- A DHL route on an arrow: how many orders are on the road, and it opens the DHL page on that route -->
@@ -56,11 +69,13 @@
 			<div class="problems-box">
 				<h3>Problems</h3>
 				<ul>
-					{#each chain.problems as problem (problem.where)}
+					{#each chain.problems as problem, i (i)}
 						<li>
 							<span class="visually-hidden">{problem.tone === 'danger' ? 'Problem' : 'Warning'}:</span>
 							<span class="problem-where {problem.tone}">{problem.where}</span> · {problem.what}
 						</li>
+					{:else}
+						<li class="muted">Nothing is wrong right now.</li>
 					{/each}
 				</ul>
 			</div>

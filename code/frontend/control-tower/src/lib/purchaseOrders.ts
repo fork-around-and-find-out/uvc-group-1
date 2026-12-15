@@ -121,7 +121,7 @@ const STEP_OF_STATUS: Record<string, number> = {
 export const stepOf = ({ status }: PurchaseOrder) => (status === null ? 0 : (STEP_OF_STATUS[status] ?? 2));
 
 // DHL's statuses for something that holds a shipment up
-const DHL_PROBLEMS = ['Staff shortage', 'Road accident', 'Stuck in customs'];
+export const DHL_PROBLEMS = ['Staff shortage', 'Road accident', 'Stuck in customs'];
 
 // What is wrong where the purchase order is now: the last problem Hong Kong reported, or DHL's status when it is held
 // up, e.g. "Stuck in customs". null when nothing is wrong

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Icon from './Icon.svelte';
-	import type { Location } from '#lib/sampleData.ts';
+	import type { Location } from '#lib/supplyChain.ts';
 
 	// One step of the supply chain overview: a box with how many orders are there, that opens its page.
 	// The border has the colour of the status, and the status is written under the number too.

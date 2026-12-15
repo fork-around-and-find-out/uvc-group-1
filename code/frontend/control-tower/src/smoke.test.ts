@@ -20,7 +20,7 @@ import {
 import { lowStock, parseThreshold, stockLevelStatus } from '#lib/stock.ts';
 import { load as loadStock, type StockPageData } from './routes/stock/+page.ts';
 import { controlTower, keepRefreshing, loadControlTower, REFRESH_MS, resolveTask, showData } from '#lib/controlTower.svelte.ts';
-import { formatParcel, supplyChain } from '#lib/sampleData.ts';
+import { formatParcel } from '#lib/sampleData.ts';
 import { loaded } from './purchaseOrders.fixtures.ts';
 import { loaded as salesTrends } from './salesTrends.fixtures.ts';
 import Layout from './routes/+layout.svelte';
@@ -197,9 +197,17 @@ describe('Control Tower pages', () => {
 		expect(b2b.map((order) => order.id)).toEqual([1]);
 	});
 
+	it('shows how many orders are at each step of the supply chain', () => {
+		const html = renderAt('/', Dashboard);
+		// Orders 1 to 5: one at the warehouse, one at PRINTZ, one delivered, the others at DHL and Hong Kong
+		for (const [name, count] of [['Customers', 5], ['Webshop', 0], ['Warehouse', 1], ['PRINTZ', 1], ['Delivered', 1]]) {
+			expect(html).toMatch(new RegExp(`node-name">${name}<.*?node-count">${count} `, 's'));
+		}
+	});
+
 	it('opens the orders and the DHL shipments on the filter of the supply chain overview', () => {
-		expect(renderAt(supplyChain.delivered.href, Orders)).toContain('Showing 1 of 5 orders');
-		const dhl = renderAt(supplyChain.toPrintz.href, Dhl);
+		expect(renderAt('/orders?status=Delivered', Orders)).toContain('Showing 1 of 5 orders');
+		const dhl = renderAt(`/organisations/dhl?route=${encodeURIComponent('Warehouse → PRINTZ')}`, Dhl);
 		expect(dhl).toContain('Shipments · Warehouse → PRINTZ');
 		expect(dhl).toContain('1 records');
 	});
