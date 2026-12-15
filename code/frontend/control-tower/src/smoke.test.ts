@@ -20,7 +20,7 @@ import {
 import { lowStock, parseThreshold, stockLevelStatus } from '#lib/stock.ts';
 import { load as loadStock, type StockPageData } from './routes/stock/+page.ts';
 import { controlTower, keepRefreshing, loadControlTower, REFRESH_MS, resolveTask, showData } from '#lib/controlTower.svelte.ts';
-import { formatParcel } from '#lib/sampleData.ts';
+import { formatParcel, supplyChain } from '#lib/sampleData.ts';
 import { loaded } from './purchaseOrders.fixtures.ts';
 import { loaded as salesTrends } from './salesTrends.fixtures.ts';
 import Layout from './routes/+layout.svelte';
@@ -195,6 +195,13 @@ describe('Control Tower pages', () => {
 		expect(html).toContain('B2C');
 		const b2b = controlTower.orders.filter((order) => order.customer?.type === 'B2B');
 		expect(b2b.map((order) => order.id)).toEqual([1]);
+	});
+
+	it('opens the orders and the DHL shipments on the filter of the supply chain overview', () => {
+		expect(renderAt(supplyChain.delivered.href, Orders)).toContain('Showing 1 of 5 orders');
+		const dhl = renderAt(supplyChain.toPrintz.href, Dhl);
+		expect(dhl).toContain('Shipments · Warehouse → PRINTZ');
+		expect(dhl).toContain('1 records');
 	});
 
 	it('shows the current owner, the status and how late an order is', () => {

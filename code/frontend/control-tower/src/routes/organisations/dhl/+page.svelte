@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import Card from '#lib/components/Card.svelte';
 	import FilterChips from '#lib/components/FilterChips.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
@@ -15,7 +16,8 @@
 	// The shipments come from the dhl-service, on all three routes goods travel
 	const routes = ['Hong Kong → Warehouse', 'Warehouse → PRINTZ', 'PRINTZ → Customer'];
 
-	let route = $state('all');
+	// The supply chain overview on the Dashboard opens this page on one route, as /organisations/dhl?route=...
+	let route = $state(page.url.searchParams.get('route') ?? 'all');
 	let visible = $derived(
 		route === 'all' ? controlTower.shipments : controlTower.shipments.filter((shipment) => shipment.route === route)
 	);

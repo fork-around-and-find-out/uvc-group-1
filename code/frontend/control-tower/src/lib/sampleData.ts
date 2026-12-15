@@ -1,7 +1,9 @@
 // Sample data from the high-fidelity prototype (products/prototype), for what is not connected to a backend yet:
-// the inbound shipments, the product names that go with them and the organisation details.
+// the inbound shipments, the product names that go with them, the organisation details and the supply chain overview.
 // The orders, tasks and status changes come from the control-tower-service, the DHL shipments from the dhl-service,
 // the production orders from the printz-service and the stock from the warehouse (src/lib/controlTower.svelte.ts).
+
+import type { IconName } from './components/Icon.svelte';
 
 export type PartnerId = 'hong-kong' | 'printz' | 'dhl';
 
@@ -88,6 +90,70 @@ export const inbound = [
 	{ poId: 'PO-103', supplierRef: 'HKN-58211', sku: '06 M B', quantity: 100, status: 'Processing', expectedArrival: '2026-12-04', delayDays: 0, parcel: { heightMm: 600, widthMm: 600, depthMm: 400, weightGrams: 9000 } },
 	{ poId: 'PO-102', supplierRef: 'HKN-58210', sku: '03 M P', quantity: 150, status: 'Out of stock', expectedArrival: '2026-12-07', delayDays: 5, parcel: { heightMm: 500, widthMm: 400, depthMm: 400, weightGrams: 15000 } }
 ];
+
+// The supply chain overview on the Dashboard: how many orders are at each step. Sample numbers from the prototype
+// for now. tone is the colour of the box: ok (green), warning (orange) or danger (red); status says the same in words.
+export type Tone = 'ok' | 'warning' | 'danger';
+
+export interface Location {
+	name: string;
+	subtitle: string;
+	orders: number;
+	status: string;
+	tone: Tone;
+	icon: IconName;
+	// The Control Tower page it opens
+	href: string;
+}
+
+// A DHL route between two locations, with the orders on the road
+export interface Route {
+	name: string;
+	onTheRoad: number;
+	inCustoms?: number;
+	href: string;
+}
+
+// Something that goes wrong somewhere in the supply chain
+export interface Problem {
+	where: string;
+	what: string;
+	tone: Tone;
+}
+
+export interface SupplyChain {
+	customers: Location;
+	webshop: Location;
+	warehouse: Location;
+	printz: Location;
+	delivered: Location;
+	noveltyGoods: Location;
+	toPrintz: Route;
+	toCustomers: Route;
+	fromHongKong: Route;
+	problems: Problem[];
+}
+
+// The DHL page, showing only the shipments on this route
+const dhlRoute = (route: string) => `/organisations/dhl?route=${encodeURIComponent(route)}`;
+
+export const supplyChain: SupplyChain = {
+	customers: { name: 'Customers', subtitle: 'B2C and B2B', orders: 182, status: 'OK', tone: 'ok', icon: 'home', href: '/orders' },
+	webshop: { name: 'Webshop', subtitle: 'gifts4u.nl', orders: 40, status: 'OK', tone: 'ok', icon: 'cart', href: '/orders?status=Created' },
+	warehouse: { name: 'Warehouse', subtitle: 'Gifts4U, Middelburg', orders: 22, status: 'Low stock', tone: 'warning', icon: 'warehouse', href: '/stock' },
+	printz: { name: 'PRINTZ', subtitle: 'Print shop, Middelburg', orders: 68, status: 'Problem', tone: 'danger', icon: 'printer', href: '/organisations/printz' },
+	delivered: { name: 'Delivered', subtitle: 'To customers', orders: 214, status: 'OK', tone: 'ok', icon: 'packageCheck', href: '/orders?status=Delivered' },
+	noveltyGoods: { name: 'Novelty Goods', subtitle: 'Supplier, Hong Kong', orders: 1, status: 'Problem', tone: 'danger', icon: 'organisations', href: '/organisations/hong-kong' },
+	toPrintz: { name: 'DHL NL', onTheRoad: 8, href: dhlRoute('Warehouse → PRINTZ') },
+	toCustomers: { name: 'DHL NL', onTheRoad: 36, href: dhlRoute('PRINTZ → Customer') },
+	fromHongKong: { name: 'DHL Int.', onTheRoad: 2, inCustoms: 1, href: dhlRoute('Hong Kong → Warehouse') },
+	problems: [
+		{ where: 'PRINTZ', what: 'printer fault', tone: 'danger' },
+		{ where: 'Novelty Goods', what: '03 M P out of stock', tone: 'danger' },
+		{ where: 'DHL Int.', what: 'customs hold', tone: 'danger' },
+		{ where: 'Warehouse', what: '02 L W low', tone: 'warning' }
+	]
+};
 
 // 600, 400, 400 mm and 24000 g → "60 × 40 × 40 cm · 24 kg"
 export function formatParcel(parcel: Parcel) {

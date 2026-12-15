@@ -120,6 +120,18 @@ const STEP_OF_STATUS: Record<string, number> = {
 };
 export const stepOf = ({ status }: PurchaseOrder) => (status === null ? 0 : (STEP_OF_STATUS[status] ?? 2));
 
+// DHL's statuses for something that holds a shipment up
+const DHL_PROBLEMS = ['Staff shortage', 'Road accident', 'Stuck in customs'];
+
+// What is wrong where the purchase order is now: the last problem Hong Kong reported, or DHL's status when it is held
+// up, e.g. "Stuck in customs". null when nothing is wrong
+export function problemOf(po: PurchaseOrder) {
+	const exceptions = openExceptions(po);
+	if (exceptions.length > 0) return exceptions[exceptions.length - 1].type;
+	if (DHL_PROBLEMS.includes(statusOf(po))) return statusOf(po);
+	return null;
+}
+
 // The one the Dashboard follows: one that a customer order waits for before one that refills the stock, then the
 // furthest on its way, then the first to arrive
 export const toFollow = (purchaseOrders: PurchaseOrder[]): PurchaseOrder | undefined => {

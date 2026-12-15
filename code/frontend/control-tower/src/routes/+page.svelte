@@ -9,6 +9,7 @@
 	import SalesTrends from '#lib/components/SalesTrends.svelte';
 	import ShipmentTracker from '#lib/components/ShipmentTracker.svelte';
 	import StatCard from '#lib/components/StatCard.svelte';
+	import SupplyChainOverview from '#lib/components/SupplyChainOverview.svelte';
 	import type { ApiStockItem } from '#lib/api.ts';
 	import { controlTower, formatDay, formatDayAndTime, type TaskView } from '#lib/controlTower.svelte.ts';
 	import { delayAlerts } from '#lib/delays.ts';
@@ -100,6 +101,8 @@
 	<StatCard label="Delivered" value={deliveredCount} hint="Completed orders" tone="ok" icon="checkCircle" />
 	<StatCard label="Open tasks" value={tasks.length} hint="B2B prioritised" icon="tasks" />
 </div>
+
+<SupplyChainOverview />
 
 <ShipmentTracker purchaseOrders={data.purchaseOrders} products={data.salesTrends.trends?.products ?? []} />
 
