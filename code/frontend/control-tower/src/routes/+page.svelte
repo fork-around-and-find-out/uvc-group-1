@@ -161,37 +161,6 @@
 	</Card>
 </div>
 
-<div class="section">
-	<Card title="Late purchase orders" link={{ href: '/organisations/hong-kong', label: 'View Hong Kong →' }}>
-		<div class="card-body">
-			{#if data.error}
-				<p class="sub" role="alert">Could not load the purchase orders. {data.error}</p>
-			{:else}
-				{#each latePOs as po (po.id)}
-					<div class="list-row">
-						<div>
-							{poNumber(po)} · {po.sku}
-							<span class="sub">{po.quantity} pieces · {statusOf(po)}</span>
-						</div>
-						<span class="sub">Expected {po.expectedArrival ? formatDay(po.expectedArrival) : '–'}</span>
-						<Pill text="Late" />
-					</div>
-				{:else}
-					<p class="sub">No late purchase orders.</p>
-				{/each}
-			{/if}
-		</div>
-	</Card>
-</div>
-
-<div class="section">
-	<SalesTrends result={data.salesTrends} />
-</div>
-
-<div class="section">
-	<DeadStock stock={controlTower.stock} stockFailed={controlTower.stockFailed} sales={data.salesTrends} />
-</div>
-
 <div class="grid-2">
 	<Card title="Orders by status" meta="{openOrders.length} open orders">
 		<div class="card-body">
@@ -236,4 +205,35 @@
 			{/each}
 		</div>
 	</Card>
+</div>
+
+<div class="section">
+	<Card title="Late purchase orders" link={{ href: '/organisations/hong-kong', label: 'View Hong Kong →' }}>
+		<div class="card-body">
+			{#if data.error}
+				<p class="sub" role="alert">Could not load the purchase orders. {data.error}</p>
+			{:else}
+				{#each latePOs as po (po.id)}
+					<div class="list-row">
+						<div>
+							{poNumber(po)} · {po.sku}
+							<span class="sub">{po.quantity} pieces · {statusOf(po)}</span>
+						</div>
+						<span class="sub">Expected {po.expectedArrival ? formatDay(po.expectedArrival) : '–'}</span>
+						<Pill text="Late" />
+					</div>
+				{:else}
+					<p class="sub">No late purchase orders.</p>
+				{/each}
+			{/if}
+		</div>
+	</Card>
+</div>
+
+<div class="section">
+	<SalesTrends result={data.salesTrends} />
+</div>
+
+<div class="section">
+	<DeadStock stock={controlTower.stock} stockFailed={controlTower.stockFailed} sales={data.salesTrends} />
 </div>
