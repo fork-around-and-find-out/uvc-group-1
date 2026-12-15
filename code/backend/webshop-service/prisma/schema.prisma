@@ -1,0 +1,126 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  // Explicit so the output is identical on every platform (no .ts import extensions / CJS surprises)
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model Customer {
+  id           Int     @id @default(autoincrement())
+  username     String  @unique
+  passwordHash String  @map("password_hash")
+  email        String  @unique
+  phone        String
+  type         String
+  orders       Order[]
+
+  @@map("customers")
+}
+
+model Order {
+  id                Int         @id @default(autoincrement())
+  customerId        Int         @map("customer_id")
+  customer          Customer    @relation(fields: [customerId], references: [id])
+  // The customer's type (B2C or B2B) when the order was placed (US-007), so a later change of the account keeps it
+  customerType      String      @map("customer_type")
+  paymentMethod     String      @map("payment_method")
+  priceCents        Int         @map("price_cents")
+  statusId          Int         @map("status_id")
+  status            OrderStatus @relation(fields: [statusId], references: [id])
+  estimatedDelivery DateTime?   @map("estimated_delivery_time")
+  // Where the order is delivered, as filled in at checkout. PRINTZ asks for it when it books DHL.
+  // Empty for orders created before the address was stored.
+  deliveryAddress   String?     @map("delivery_address")
+  orderParts        OrderPart[]
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([customerId])
+  @@index([statusId])
+  @@map("orders")
+}
+
+model OrderStatus {
+  id          Int     @id @default(autoincrement())
+  label       String
+  description String
+  // Days this status adds to the expected delivery; sent to the Control Tower as delayDays
+  delay       Int     @default(0)
+  orders      Order[]
+
+  @@map("order_statuses")
+}
+
+// One product per SKU. Customizable blanks end in -00; pre-made designs are variants of them
+model Product {
+  sku          String      @id
+  title        String
+  summary      String
+  priceCents   Int         @map("price_cents")
+  imagePath    String      @map("image_path")
+  customizable Boolean
+  orderParts   OrderPart[]
+
+  @@map("products")
+}
+
+model OrderPart {
+  id            Int            @id @default(autoincrement())
+  orderId       Int            @map("order_id")
+  order         Order          @relation(fields: [orderId], references: [id])
+  sku           String
+  product       Product        @relation(fields: [sku], references: [sku])
+  quantity      Int
+  image         Image?
+  orderPartText OrderPartText?
+  orderReports  OrderReport[]
+
+  @@index([orderId])
+  @@index([sku])
+  @@map("order_parts")
+}
+
+model Image {
+  id          Int       @id @default(autoincrement())
+  orderPartId Int       @unique @map("order_part_id")
+  orderPart   OrderPart @relation(fields: [orderPartId], references: [id])
+  path        String
+
+  @@map("images")
+}
+
+model OrderPartText {
+  id          Int       @id @default(autoincrement())
+  orderPartId Int       @unique @map("order_part_id")
+  orderPart   OrderPart @relation(fields: [orderPartId], references: [id])
+  color       String
+  size        String
+  text        String
+
+  @@map("order_part_texts")
+}
+
+model OrderReport {
+  orderPartId    Int         @map("order_part_id")
+  orderPart      OrderPart   @relation(fields: [orderPartId], references: [id])
+  orderDefectId  Int         @map("order_defect_id")
+  orderDefect    OrderDefect @relation(fields: [orderDefectId], references: [id])
+  additionalInfo String?     @map("additional_info")
+
+  @@id([orderPartId, orderDefectId])
+  @@index([orderDefectId])
+  @@map("order_report")
+}
+
+model OrderDefect {
+  id           Int           @id @default(autoincrement())
+  label        String
+  orderReports OrderReport[]
+
+  @@map("order_defect")
+}

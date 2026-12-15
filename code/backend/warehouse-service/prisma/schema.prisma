@@ -1,0 +1,56 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model OrderStatus {
+  id          Int     @id @default(autoincrement())
+  label       String   @unique
+  description String
+  delay       Int
+  orders      Order[]
+
+  @@map("order_statuses")
+}
+
+model Order {
+  // The id is the GFU (webshop) order id, so it is the same across services
+  id       Int         @id @default(autoincrement())
+  statusId Int         @map("status_id")
+  status   OrderStatus @relation(fields: [statusId], references: [id])
+  // US-014: 'B2B' orders take arriving stock before 'B2C' orders
+  customerType String @default("B2C") @map("customer_type")
+  // One part per product in the webshop order
+  parts    OrderPart[]
+
+  @@map("orders")
+}
+
+model OrderPart {
+  // The id is the webshop's order part id
+  id       Int    @id
+  orderId  Int    @map("order_id")
+  order    Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  sku      String
+  quantity Int
+  // false while the stock doesn't cover the part; it waits for the purchase order to arrive
+  inStock  Boolean @default(true) @map("in_stock")
+
+  @@map("order_parts")
+}
+
+model Stock {
+  sku       String @id
+  quantity  Int
+  // Re-order threshold, set by the GIFTS-4-U CEO in the Control Tower; 0 until it is set
+  threshold Int    @default(0)
+  // Handle with care, e.g. ceramic mugs; a shipment with a fragile product is sent to DHL as fragile
+  fragile   Boolean @default(false)
+  @@map("stock")
+}

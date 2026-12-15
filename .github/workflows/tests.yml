@@ -1,5 +1,8 @@
 name: Tests
 
+# Runs every backend service's tests on every push and pull request, one job per service:
+# - Unit tests: `npm test`, the tests in the service's tests/ folder
+# - API tests: `npm run test:api`, which calls every route of the running service (its test-api.js)
 on: [push, pull_request]
 
 permissions:
@@ -10,22 +13,102 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test:
+  unit-tests:
+    name: Unit tests ${{ matrix.service }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    defaults:
-      run:
-        working-directory: code/backend/control-tower-service
     strategy:
       fail-fast: false
       matrix:
-        node-version: [22, 24]
+        # The same services as in backend-set-up.yaml
+        service:
+          - auth-service
+          - control-tower-service
+          - api-gateway-service
+          - dhl-service
+          - warehouse-service
+          - webshop-service
+          - hong-kong-service
+          - printz-service
+    defaults:
+      run:
+        working-directory: code/backend/${{ matrix.service }}
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
         with:
-          node-version: ${{ matrix.node-version }}
+          node-version: '24'
           cache: npm
-          cache-dependency-path: code/backend/control-tower-service/package-lock.json
-      - run: npm ci
-      - run: npm test
+          cache-dependency-path: code/backend/${{ matrix.service }}/package-lock.json
+      - name: Install dependencies
+        env:
+          # Only for prisma generate, which runs on install; the tests bring their own database
+          DATABASE_URL: file:./tmp/db.sqlite
+        run: npm ci
+      - name: Run the tests in tests/
+        run: |
+          if jq -e '.scripts.test' package.json > /dev/null; then
+            npm test
+          else
+            echo "::warning title=No tests::${{ matrix.service }} has no tests yet. Put them in its tests/ folder and add a \"test\" script to its package.json."
+          fi
+
+  api-tests:
+    name: API tests ${{ matrix.service }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # The same services as in backend-set-up.yaml
+        service:
+          - auth-service
+          - control-tower-service
+          - api-gateway-service
+          - dhl-service
+          - warehouse-service
+          - webshop-service
+          - hong-kong-service
+          - printz-service
+    defaults:
+      run:
+        working-directory: code/backend/${{ matrix.service }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: code/backend/${{ matrix.service }}/package-lock.json
+      - name: Install dependencies
+        env:
+          DATABASE_URL: file:./tmp/db.sqlite
+        run: npm ci
+      # The services call each other while they are tested, so the whole backend runs, freshly seeded, with every
+      # service on its own port (docker-compose.test.yml). The webshop's test-api.js needs none of it: it starts
+      # its own webshop-service on a throwaway database, next to fake versions of the other services.
+      - name: Start the backend
+        if: matrix.service != 'webshop-service'
+        working-directory: code/backend
+        run: docker compose -f docker-compose.yml -f docker-compose.test.yml up --build -d --wait
+      - name: Run test-api.js
+        run: |
+          set -o pipefail
+          npm run test:api 2>&1 | tee test-api.log
+      # Every check with OK or FAIL on the run's summary page, so a failing route shows without opening the logs
+      - name: Add the results to the summary
+        if: always()
+        run: |
+          [ -f test-api.log ] || exit 0
+          {
+            echo "### API tests ${{ matrix.service }}"
+            echo '```text'
+            cat test-api.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Show the backend's logs
+        if: failure() && matrix.service != 'webshop-service'
+        working-directory: code/backend
+        run: docker compose -f docker-compose.yml -f docker-compose.test.yml logs

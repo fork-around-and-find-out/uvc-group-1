@@ -1,7 +1,7 @@
 {
-  "name": "car-service",
+  "name": "control-tower-service",
   "version": "1.0.0",
-  "description": "Car listing REST API",
+  "description": "Control tower REST API",
   "type": "module",
   "main": "dist/server.js",
   "scripts": {
@@ -19,11 +19,11 @@
     "test": "jest"
   },
   "keywords": [
-    "cars",
-    "auction",
+    "control-tower",
+    "orders",
     "express"
   ],
-  "author": "Frans Blauw, Valeria Stamenova",
+  "author": "HZ 2026/2027 UVC Team One",
   "license": "MIT",
   "dependencies": {
     "@prisma/adapter-better-sqlite3": "^7.4.2",
@@ -44,6 +44,7 @@
     "eslint": "^10.15.0",
     "globals": "^17.14.0",
     "prisma": "^7.0.0",
+    "ts-jest": "^29.4.15",
     "tsx": "^4.23.0",
     "typescript": "^5.3.3",
     "typescript-eslint": "^8.74.0"

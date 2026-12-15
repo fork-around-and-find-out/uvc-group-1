@@ -1,0 +1,64 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model OrderStatus {
+  id          Int     @id @default(autoincrement())
+  label       String  @unique
+  description String
+  delay       Int
+  orders      Order[]
+
+  @@map("order_statuses")
+}
+
+model Order {
+  id         Int         @id @default(autoincrement())
+  gfuOrderId Int         @unique @map("gfu_order_id")
+  sku        String
+  orderSku   Stock       @relation(fields: [sku], references: [sku])
+  quantity   Int
+  requestedDate DateTime   @default(now()) @map("requested_date")
+  // Extra days Hong Kong reported on top of the normal delivery time
+  delayDays       Int         @default(0) @map("delay_days")
+  // In CET, e.g. "2026-12-25T13:20:00+01:00"
+  expectedArrival String?     @map("expected_arrival")
+  statusId   Int         @map("status_id")
+  status     OrderStatus @relation(fields: [statusId], references: [id])
+  exceptions OrderException[]
+
+  @@map("orders")
+}
+
+// A problem Hong Kong reports on an order, e.g. a fire in the factory
+model OrderException {
+  id          Int    @id @default(autoincrement())
+  orderId     Int    @map("order_id")
+  order       Order  @relation(fields: [orderId], references: [id])
+  // Out of stock, Unable to fulfil or Incident
+  type        String
+  description String
+  // How many days later the order will be because of this
+  delayDays   Int    @map("delay_days")
+  // In CET, e.g. "2026-12-10T13:20:00+01:00"
+  reportedAt  String @map("reported_at")
+
+  @@map("order_exceptions")
+}
+
+model Stock {
+  sku      String  @id
+  quantity Int
+  // Handle with care, e.g. ceramic mugs; DHL gets it with every shipment of this SKU
+  fragile  Boolean @default(false)
+  orders   Order[]
+
+  @@map("stock")
+}

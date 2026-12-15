@@ -1,0 +1,53 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+  // Explicit so the output is identical on every platform (no .ts import extensions / CJS surprises)
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model PrintzStatus {
+  id          Int           @id @default(autoincrement())
+  // Other services find a status by its label (DHL hands orders over by setting them to 'Received')
+  label       String        @unique
+  description String
+  delay       Int
+  orders      PrintzOrder[]
+
+  @@map("printz_status")
+}
+
+model PrintzOrder {
+  id            Int                  @id @default(autoincrement())
+  // Order id in the webshop service: a reference across services, not a database relation
+  gfuOrderId    Int                  @map("gfu_order_id")
+  sku           String
+  // Handle with care: DHL passes the tag on when it delivers the order here, and gets it back when it
+  // picks the finished order up
+  fragile       Boolean              @default(false)
+  // US-014: 'B2B' orders come before 'B2C' orders with the same status, then by the date the customer ordered
+  customerType  String               @default("B2C") @map("customer_type")
+  orderedAt     DateTime             @default(now()) @map("ordered_at")
+  statusId      Int                  @map("status")
+  status        PrintzStatus         @relation(fields: [statusId], references: [id])
+  statusChanges PrintzStatusChange[]
+
+  @@map("printz_order")
+}
+
+// The history of an order's status. The labels are copied, so the history stays readable when a status changes.
+model PrintzStatusChange {
+  id         Int         @id @default(autoincrement())
+  orderId    Int         @map("order_id")
+  order      PrintzOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  lastStatus String      @map("previous_status")
+  newStatus  String      @map("new_status")
+  // Stored in UTC like every DateTime; the API shows it in CET (Europe/Amsterdam)
+  changedAt  DateTime    @default(now()) @map("changed_at")
+
+  @@map("printz_status_change")
+}

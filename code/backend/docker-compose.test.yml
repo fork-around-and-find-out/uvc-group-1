@@ -1,0 +1,28 @@
+# Publishes every service on its own port as well, next to the gateway on 3000, so each service's
+# `npm run test:api` reaches it the same way as when the service runs locally with `npm run dev`.
+# The API tests in .github/workflows/tests.yml start the stack with it:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.test.yml up --build -d --wait
+
+services:
+  auth-service:
+    ports:
+      - "4001:4001"
+  control-tower-service:
+    ports:
+      - "4000:4000"
+  hong-kong-service:
+    ports:
+      - "4002:4002"
+  warehouse-service:
+    ports:
+      - "4003:4003"
+  dhl-service:
+    ports:
+      - "4004:4004"
+  printz-service:
+    ports:
+      - "4005:4005"
+  webshop-service:
+    ports:
+      - "4008:4008"

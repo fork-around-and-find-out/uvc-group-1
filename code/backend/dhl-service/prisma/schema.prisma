@@ -1,0 +1,43 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+  // Explicit so the output is identical on every platform (no .ts import extensions / CJS surprises)
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model Order {
+  id                     Int     @id @default(autoincrement())
+  gfuOrderId             Int   @map("gfu_order_id")
+  route                  String
+  statusId               Int @map("status_id")
+  weightGrams            Int @map("weight_grams")
+  heightMillimeters      Int @map("height_millimeters")
+  widthMillimeters       Int @map("width_millimeters")
+  depthMillimeters       Int @map("depth_millimeters")
+  // When DHL picked up the order; the expected delivery date is calculated from it (src/lib/expectedDelivery.ts)
+  pickupDate             DateTime? @map("pickup_date")
+  // All the delays since the pickup, added together: they stay when the order moves on to its next status
+  delayDays              Int     @default(0) @map("delay_days")
+  // Handle with care; shown as a tag in the DHL portal
+  fragile                Boolean @default(false)
+  // Where the parcel goes; only the 'PRINTZ - customer' route has one, sent by PRINTZ from the webshop order
+  deliveryAddress        String? @map("delivery_address")
+  orderStatus            Status  @relation(fields: [statusId], references: [id])
+
+  @@map("orders")
+}
+
+model Status {
+  id          Int     @id @default(autoincrement())
+  label       String
+  description String
+  delayDays   Int     @map("delay_days")
+  orders      Order[]
+
+  @@map("statuses")
+}

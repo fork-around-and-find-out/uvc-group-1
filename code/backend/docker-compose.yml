@@ -1,18 +1,66 @@
-# Runs the full car-auction-starter stack: docker compose up --build
+# Runs the full GIFTS-4-U backend: docker compose up --build
 # Each service builds from its own folder and Dockerfile; nothing here is shared config.
+#
+# Only the API gateway is published on your machine (http://localhost:3000). The other services have
+# no `ports:`, so they are only reachable on the compose network and every client request goes
+# through the gateway, e.g. GET http://localhost:3000/dhl/orders → dhl-service GET /orders.
+#
+# Every service has a health check, and the gateway only starts once all of them pass it, so it never
+# answers 502 while a service is still migrating or seeding. A service that crashes is restarted.
+#
+# init: true runs a tiny init process (Docker's built-in tini) as PID 1, which starts the service and
+# passes stop signals on to Node. Without it, Node is PID 1, ignores SIGTERM, and every stop waits
+# 10 seconds per container before Docker kills it.
+
+# Fixed project name: without it, compose names the stack after this folder ("backend"), and any other
+# project in a folder called backend would share its containers, images and volumes
+name: gifts-4-u
+
+# The same health check for every service: GET /health on the port the service listens on ($PORT).
+# The images have no curl or wget, so it uses Node's fetch. While a service starts (migrations, seed)
+# it is checked every 2 seconds, so it turns healthy as soon as it's ready; after that every 30 seconds.
+x-healthcheck: &healthcheck
+  test: ["CMD", "node", "-e", "fetch('http://localhost:' + process.env.PORT + '/health').then((res) => process.exit(res.ok ? 0 : 1), () => process.exit(1))"]
+  interval: 30s
+  timeout: 5s
+  retries: 3
+  start_period: 60s
+  start_interval: 2s
 
 services:
-  car-service:
-    build: ./car-service
+  api-gateway-service:
+    build: ./api-gateway-service
     environment:
-      DATABASE_URL: file:/data/database.sqlite
-      PORT: 4000
-      # Replaces all cars with the sample data on every start; set to "false" to keep your data
-      SEED_DATABASE: "true"
-    volumes:
-      - car-data:/data
+      PORT: 3000
+      # Service names resolve on the compose network; localhost would point at the gateway container itself
+      AUTH_SERVICE_URL: http://auth-service:4001
+      CONTROL_TOWER_SERVICE_URL: http://control-tower-service:4000
+      HONG_KONG_SERVICE_URL: http://hong-kong-service:4002
+      WAREHOUSE_SERVICE_URL: http://warehouse-service:4003
+      DHL_SERVICE_URL: http://dhl-service:4004
+      PRINTZ_SERVICE_URL: http://printz-service:4005
+      WEBSHOP_SERVICE_URL: http://webshop-service:4008
+    # Start only once every service passes its health check
+    depends_on:
+      auth-service:
+        condition: service_healthy
+      control-tower-service:
+        condition: service_healthy
+      hong-kong-service:
+        condition: service_healthy
+      warehouse-service:
+        condition: service_healthy
+      dhl-service:
+        condition: service_healthy
+      printz-service:
+        condition: service_healthy
+      webshop-service:
+        condition: service_healthy
     ports:
-      - "4000:4000"
+      - "3000:3000"
+    healthcheck: *healthcheck
+    restart: on-failure
+    init: true
 
   auth-service:
     build: ./auth-service
@@ -21,26 +69,134 @@ services:
       PORT: 4001
       JWT_SECRET: ${JWT_SECRET:-dev-secret-change-in-production}
       JWT_EXPIRES_IN: 7d
-      # Creates/resets the demo users (student@ and admin@example.com, password supersecret1); other users are kept
+      # Creates/resets the demo users (student@, staff@ and admin@example.com, password supersecret1); other users are kept
       SEED_DATABASE: "true"
     volumes:
       - auth-data:/data
-    ports:
-      - "4001:4001"
+    healthcheck: *healthcheck
+    restart: on-failure
+    init: true
 
-  api-gateway-service:
-    build: ./api-gateway-service
+  control-tower-service:
+    build: ./control-tower-service
     environment:
-      PORT: 3000
-      # Service names resolve on the compose network; localhost would point at the gateway container itself
-      CAR_SERVICE_URL: http://car-service:4000
-      AUTH_SERVICE_URL: http://auth-service:4001
+      DATABASE_URL: file:/data/database.sqlite
+      PORT: 4000
+      # Purchase orders from the Reorder stock flow are sent to Hong Kong
+      HONG_KONG_SERVICE_URL: http://hong-kong-service:4002
+      # Stock levels and re-order thresholds are read from and saved in the warehouse
+      WAREHOUSE_SERVICE_URL: http://warehouse-service:4003
+      # Replaces all staff, organizations, orders, tasks, status changes and purchase orders with the sample data on every start; set to "false" to keep your data
+      SEED_DATABASE: "true"
+    volumes:
+      - control-tower-data:/data
+    healthcheck: *healthcheck
+    restart: on-failure
+    init: true
+
+  hong-kong-service:
+    build: ./hong-kong-service
+    environment:
+      DATABASE_URL: file:/data/database.sqlite
+      PORT: 4002
+      # Every status change of a purchase order is sent to the Control Tower
+      CONTROL_TOWER_SERVICE_URL: http://control-tower-service:4000
+      # On Ready for pickup Hong Kong creates a normal DHL order
+      DHL_SERVICE_URL: http://dhl-service:4004
+      # Replaces all orders with the sample data and resets the stock on every start; set to "false" to keep your data
+      SEED_DATABASE: "true"
+    volumes:
+      - hong-kong-data:/data
+    healthcheck: *healthcheck
+    restart: on-failure
+    init: true
+
+  warehouse-service:
+    build: ./warehouse-service
+    environment:
+      DATABASE_URL: file:/data/database.sqlite
+      PORT: 4003
+      # Every status change is sent to the Control Tower; without this it would try localhost inside its own container
+      # When stock is short the warehouse asks the Control Tower to reorder it
+      CONTROL_TOWER_SERVICE_URL: http://control-tower-service:4000
+      # DHL is booked to bring an order to PRINTZ once it is ready for pickup
+      DHL_SERVICE_URL: http://dhl-service:4004
+      # Replaces all orders with the sample data and resets the stock on every start; set to "false" to keep your data
+      SEED_DATABASE: "true"
+    volumes:
+      - warehouse-data:/data
+    healthcheck: *healthcheck
+    restart: on-failure
+    init: true
+
+  dhl-service:
+    build: ./dhl-service
+    environment:
+      DATABASE_URL: file:/data/database.sqlite
+      PORT: 4004
+      # Every status change is sent to the Control Tower, directly on the compose network
+      CONTROL_TOWER_SERVICE_URL: http://control-tower-service:4000
+      # A delivered order is handed over to the next service on its route
+      WAREHOUSE_SERVICE_URL: http://warehouse-service:4003
+      PRINTZ_SERVICE_URL: http://printz-service:4005
+      # Replaces all orders and statuses with the sample data on every start; set to "false" to keep your data
+      SEED_DATABASE: "true"
+    volumes:
+      - dhl-data:/data
+    healthcheck: *healthcheck
+    restart: on-failure
+    init: true
+
+  printz-service:
+    build: ./printz-service
+    environment:
+      DATABASE_URL: file:/data/database.sqlite
+      PORT: 4005
+      # Every status change is sent to the Control Tower, and DHL is booked once an order is ready for pickup
+      CONTROL_TOWER_SERVICE_URL: http://control-tower-service:4000
+      DHL_SERVICE_URL: http://dhl-service:4004
+      # Asked for the customer's delivery address when DHL is booked
+      WEBSHOP_SERVICE_URL: http://webshop-service:4008
+      # Replaces all statuses and orders with the sample data on every start; set to "false" to keep your data
+      SEED_DATABASE: "true"
+    volumes:
+      - printz-data:/data
+    healthcheck: *healthcheck
+    restart: on-failure
+    init: true
+
+  webshop-service:
+    build: ./webshop-service
+    environment:
+      DATABASE_URL: file:/data/database.sqlite
+      PORT: 4008
+      # The staff's tokens are signed by the auth-service, so this is the same secret
+      JWT_SECRET: ${JWT_SECRET:-dev-secret-change-in-production}
+      # Stock levels are read from the warehouse directly on the compose network, not through the gateway
+      WAREHOUSE_SERVICE_URL: http://warehouse-service:4003
+      PRINTZ_SERVICE_URL: http://printz-service:4005
+      CONTROL_TOWER_SERVICE_URL: http://control-tower-service:4000
+      # Whether an order is in transit or delivered is read from DHL's shipments
+      DHL_SERVICE_URL: http://dhl-service:4004
+      # Replaces all products, customers, orders and reports with the sample data on every start; set to "false" to keep your data
+      SEED_DATABASE: "true"
+    # Start once the warehouse and PRINTZ are ready, so the first lookups don't come back as unknown
     depends_on:
-      - car-service
-      - auth-service
-    ports:
-      - "3000:3000"
+      warehouse-service:
+        condition: service_healthy
+      printz-service:
+        condition: service_healthy
+    volumes:
+      - webshop-data:/data
+    healthcheck: *healthcheck
+    restart: on-failure
+    init: true
 
 volumes:
-  car-data:
   auth-data:
+  control-tower-data:
+  hong-kong-data:
+  warehouse-data:
+  dhl-data:
+  printz-data:
+  webshop-data:

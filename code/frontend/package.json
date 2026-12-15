@@ -1,0 +1,10 @@
+{
+	"name": "gifts-4-u-frontends",
+	"private": true,
+	"type": "module",
+	"description": "Starts the backends and every frontend at once",
+	"scripts": {
+		"dev": "node dev-all.mjs",
+		"down": "docker compose -f ../backend/docker-compose.yml down"
+	}
+}

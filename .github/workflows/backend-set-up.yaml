@@ -11,11 +11,11 @@ jobs:
           - auth-service
           - control-tower-service
           - api-gateway-service
-          # - warehouse-service
-          # - webshop-service
-          # - hongkong-service
-          # - dhl-service
-          # - printz-service
+          - dhl-service
+          - warehouse-service
+          - webshop-service
+          - hong-kong-service
+          - printz-service
     defaults:
       run:
         working-directory: code/backend/${{ matrix.service }}

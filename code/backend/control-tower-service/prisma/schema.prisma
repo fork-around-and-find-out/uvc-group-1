@@ -10,15 +10,120 @@ datasource db {
   provider = "sqlite"
 }
 
-model Car {
-  id        String   @id @default(uuid())
-  make      String
-  model     String
-  year      Int
-  color     String
-  mileage   Int
-  price     Float
-  createdAt DateTime @default(now()) @map("created_at")
+model ControlTowerStaff {
+  id       Int    @id @default(autoincrement())
+  username String @unique
+  password String
+  role     String
+  @@map("control_tower_staff")
+}
 
-  @@map("cars")
+model Order {
+  id                    Int   @id @default(autoincrement())
+  tasks                 Task[]
+  customer              Int   
+  currentOwner          Int @map("current_owner")
+  ownerOrganization   Organization @relation(fields: [currentOwner], references: [id])
+  status                String
+  statusChanges          StatusChange[]
+  delays                Delay[]
+  estimatedDeliveryTime DateTime @map("estimated_delivery_time")
+  @@map("orders")
+}
+
+model Task {
+  id Int @id @default(autoincrement())
+  orderId Int @map("order_id")
+  order Order @relation(fields: [orderId], references: [id])
+  description String
+  action String
+  @@map("tasks")
+}
+
+// A delay of an order, reported by a service. It stays when staff resolve its task, so the webshop can keep telling
+// the customer why the order is late
+model Delay {
+  id              Int            @id @default(autoincrement())
+  orderId         Int            @map("order_id")
+  order           Order          @relation(fields: [orderId], references: [id])
+  // The purchase order it was reported on, when the order waits for that stock; null for a delay of the order itself
+  purchaseOrderId Int?           @map("purchase_order_id")
+  purchaseOrder   PurchaseOrder? @relation(fields: [purchaseOrderId], references: [id])
+  // The organization that reported it, as named in the seed
+  author          String
+  // How many days later the order arrives
+  days            Int
+  // e.g. 'stuck in customs'; null when the service didn't say why
+  reason          String?
+  reportedAt      DateTime       @default(now()) @map("reported_at")
+  @@map("delays")
+}
+
+model StatusChange {
+  id           Int @id @default(autoincrement())
+  orderId      Int @map("order_id")
+  order        Order @relation(fields: [orderId], references: [id])
+  author       Int
+  organization Organization @relation(fields: [author], references: [id])
+  lastStatus   String @map("previous_status")
+  newStatus    String @map("new_status")
+  changedAt    DateTime @default(now()) @map("changed_at")
+  @@map("status_changes")
+}
+
+model Organization {
+  id   Int    @id @default(autoincrement())
+  // Other services identify themselves by this name when they report a status change
+  name String @unique
+  statusChanges StatusChange[]
+  orders Order[]
+  @@map("organizations")
+}
+
+model PurchaseOrder {
+  // The GIFTS-4-U restock order number Hong Kong gets with the order
+  id            Int      @id @default(autoincrement())
+  sku           String
+  quantity      Int
+  // The customer order that waits for this stock; null when it only refills the stock. Not a relation: the warehouse
+  // can have an order the Control Tower missed while it was down
+  orderId       Int?     @map("order_id")
+  requestedDate DateTime @default(now()) @map("requested_date")
+  // false while Hong Kong hasn't received it, so it can be resent
+  sent          Boolean  @default(false)
+  // The latest status Hong Kong, DHL or the warehouse reported; null until Hong Kong has it
+  status        String?
+  // As Hong Kong calculated it, plus the delays DHL reported, in CET, e.g. "2026-12-25T13:00:00+01:00"
+  expectedArrival String?   @map("expected_arrival")
+  statusChanges PurchaseOrderStatusChange[]
+  exceptions    PurchaseOrderException[]
+  delays        Delay[]
+  @@map("purchase_orders")
+}
+
+// A problem Hong Kong reported on a purchase order
+model PurchaseOrderException {
+  id              Int           @id @default(autoincrement())
+  purchaseOrderId Int           @map("purchase_order_id")
+  purchaseOrder   PurchaseOrder @relation(fields: [purchaseOrderId], references: [id])
+  // Out of stock, Unable to fulfil or Incident
+  type            String
+  description     String
+  delayDays       Int           @map("delay_days")
+  // As Hong Kong sent it, in CET
+  reportedAt      String        @map("reported_at")
+  @@map("purchase_order_exceptions")
+}
+
+model PurchaseOrderStatusChange {
+  id              Int           @id @default(autoincrement())
+  purchaseOrderId Int           @map("purchase_order_id")
+  purchaseOrder   PurchaseOrder @relation(fields: [purchaseOrderId], references: [id])
+  status          String
+  // In CET, e.g. "2026-12-10T13:20:00+01:00"
+  changedAt       String        @map("changed_at")
+  // The organization that changed the status, as named in the seed
+  author          String        @default("Hong Kong")
+  delayDays       Int           @default(0) @map("delay_days")
+  @@map("purchase_order_status_changes")
 }

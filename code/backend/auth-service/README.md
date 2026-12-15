@@ -1,8 +1,8 @@
 # auth-service
 
-A JWT-based authentication microservice — registration, login, and token verification. Built on Node.js, Express, Prisma 7, and TypeScript with a SQLite database. It doesn't hold any domain data (cars, auctions, bids); it only knows about `User` accounts and issuing/verifying JWTs.
+A JWT-based authentication microservice — registration, login, and token verification. Built on Node.js, Express, Prisma 7, and TypeScript with a SQLite database. It doesn't hold any domain data (orders, products, stock); it only knows about `User` accounts and issuing/verifying JWTs.
 
-> Part of the car-auction-starter. Clients reach this service through the [api-gateway-service](../api-gateway-service), which proxies `/auth/*` here. The service is self-contained and also runs on its own.
+> Part of the GIFTS-4-U backend. Clients reach this service through the [api-gateway-service](../api-gateway-service), which proxies `/auth/*` here. The service is self-contained and also runs on its own.
 
 ## Quick Start
 
@@ -33,14 +33,17 @@ The API will be available at `http://localhost:4001`.
 
 ### Demo users
 
-`npm run prisma:seed` creates two accounts you can log in with straight away:
+`npm run prisma:seed` creates three accounts you can log in with straight away:
 
 | Email | Password | Role |
 | --- | --- | --- |
 | `student@example.com` | `supersecret1` | `USER` |
+| `staff@example.com` | `supersecret1` | `STAFF` |
 | `admin@example.com` | `supersecret1` | `ADMIN` |
 
-The seed only creates or resets these two accounts (to the password and role above); users who registered themselves are kept. Any other email has to be registered first with `POST /auth/register`. These credentials are for local development only.
+`STAFF` is the webshop's staff: with its token the [webshop-service](../webshop-service) lets them change orders and the catalog, which an `ADMIN` can do too. Registering always gives `USER`, whatever the request says.
+
+The seed only creates or resets these three accounts (to the password and role above); users who registered themselves are kept. Any other email has to be registered first with `POST /auth/register`. These credentials are for local development only.
 
 ### Build for Production
 
@@ -75,7 +78,7 @@ erDiagram
         int    id
         string email
         string password_hash
-        string role  "USER | ADMIN"
+        string role  "USER | STAFF | ADMIN"
         timestamp created_at
         timestamp updated_at
     }
@@ -229,7 +232,7 @@ In Docker, `SEED_DATABASE=true` additionally creates the demo users on start (se
 - **typescript** — TypeScript compiler
 - **tsx** — TypeScript/ESM runner with watch mode, used for `npm run dev`
 
-This service uses native ESM (`"type": "module"` + `moduleResolution: NodeNext`), like every service in the car-auction-starter. That's why it uses `tsx` for hot reload instead of `ts-node-dev` (which doesn't reliably support ESM).
+This service uses native ESM (`"type": "module"` + `moduleResolution: NodeNext`), like every service in this backend. That's why it uses `tsx` for hot reload instead of `ts-node-dev` (which doesn't reliably support ESM).
 
 ---
 
