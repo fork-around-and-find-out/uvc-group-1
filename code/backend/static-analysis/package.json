@@ -1,0 +1,18 @@
+{
+  "name": "static-analysis",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Static code analysis of the backend services: code smells, cyclomatic complexity and test coverage",
+  "type": "module",
+  "scripts": {
+    "analyse": "node analyse.mjs"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "c8": "^12.0.0",
+    "eslint": "^9.39.5",
+    "eslint-plugin-sonarjs": "^4.2.3",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.76.0"
+  }
+}
