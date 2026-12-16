@@ -1,16 +1,17 @@
 import type { ReportedDelay } from '../lib/delays.js';
 import { ORDER_STATUS, hasLabel } from './OrderStatusService.js';
+import { config } from '../config.js';
 
 // The webshop tells the Control Tower about each new order and about every status change of an order,
 // and reads the expected delivery back from it, with the delays the other services reported
-const CONTROL_TOWER_SERVICE_URL = process.env.CONTROL_TOWER_SERVICE_URL || 'http://localhost:4000';
+const CONTROL_TOWER_SERVICE_URL = config.controlTowerServiceUrl;
 // A slow Control Tower shouldn't hold up the webshop
 const TIMEOUT_MS = 2000;
 
 // The webshop's name exactly as the Control Tower seed has it (case-sensitive): the author of its status changes
 export const WEBSHOP_ORGANIZATION = 'Webshop';
 // Hong Kong's name in the Control Tower. Its updates are on purchase orders, not on customer orders, so they only
-// show as a delay of the orders that wait for them, never as a status (US-042).
+// show as a delay of the orders that wait for them, never as a status.
 export const HONG_KONG_ORGANIZATION = 'Hong Kong';
 // The status the Control Tower gives an order the webshop creates there
 export const CONTROL_TOWER_NEW_ORDER_STATUS = 'CREATED';
@@ -104,7 +105,7 @@ export class OrderTrackingService {
   }
 
   // The expected delivery the Control Tower has for each order, with the delays the other services reported to it
-  // (DHL, PRINTZ, the warehouse) added (US-008, US-042), and the customer it has for the order. One request:
+  // (DHL, PRINTZ, the warehouse) added, and the customer it has for the order. One request:
   // GET /orders/:id for one order, GET /orders for several. Orders it doesn't know are left out. When it can't be
   // reached the map is empty, which is logged once until it answers again.
   async getExpectedDeliveries(orderIds: number[]): Promise<Map<number, ControlTowerDate>> {
@@ -134,7 +135,7 @@ export class OrderTrackingService {
     return dates;
   }
 
-  // US-042: the status changes and delays of every order, from the Control Tower's lists (GET /status-changes, /delays and
+  // The status changes and delays of every order, from the Control Tower's lists (GET /status-changes, /delays and
   // /organizations for the authors' names), read at the same time. null when the Control Tower can't be reached.
   async getHistory(): Promise<ControlTowerHistory | null> {
     try {

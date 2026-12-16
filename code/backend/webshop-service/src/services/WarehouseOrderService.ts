@@ -1,5 +1,7 @@
+import { config } from '../config.js';
+
 // The Warehouse service takes each part of a placed order out of stock, or orders it from Hong Kong (Order Custom Product, step 8)
-const WAREHOUSE_SERVICE_URL = process.env.WAREHOUSE_SERVICE_URL || 'http://localhost:4003';
+const WAREHOUSE_SERVICE_URL = config.warehouseServiceUrl;
 // The warehouse passes the order on to DHL or Hong Kong before it answers, each with its own 5-second limit
 const TIMEOUT_MS = 15000;
 
@@ -12,7 +14,7 @@ export interface WarehouseOrderPart {
 
 export class WarehouseOrderService {
   // POST /orders { id: GFU order id, customerType, parts: [{ id: order part id, sku, quantity }] } on the warehouse.
-  // The customer type ('B2B' or 'B2C') lets B2B orders take arriving stock first (US-014).
+  // The customer type ('B2B' or 'B2C') lets B2B orders take arriving stock first.
   // The order is already saved in the webshop, so a warehouse that can't be reached or refuses it is logged, not thrown.
   async send(gfuOrderId: number, parts: WarehouseOrderPart[], customerType: string) {
     try {

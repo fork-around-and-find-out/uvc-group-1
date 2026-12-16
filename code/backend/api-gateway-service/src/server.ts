@@ -1,14 +1,9 @@
-// Load .env before the route modules are evaluated: they read the *_SERVICE_URL variables at import time
-import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
 import { authProxy, AUTH_PATHS } from './routes/auth.js';
 import { serviceProxies, SERVICE_ROUTES } from './routes/services.js';
 import { errorHandler } from './middleware/errorHandling.js';
-
-const PORT = process.env.PORT || 3000;
-const NODE_ENV = process.env.NODE_ENV || 'development';
-const AUTH_SERVICE_URL = process.env.AUTH_SERVICE_URL || 'http://localhost:4001';
+import { config } from './config.js';
 
 const app = express();
 
@@ -20,9 +15,9 @@ app.get('/health', (_req, res) => {
   res.json({
     status: 'ok',
     service: 'api-gateway-service',
-    environment: NODE_ENV,
+    environment: config.nodeEnv,
     upstreams: {
-      'auth-service': AUTH_SERVICE_URL,
+      'auth-service': config.authServiceUrl,
       ...Object.fromEntries(SERVICE_ROUTES.map(({ name, target }) => [name, target])),
     },
   });
@@ -37,9 +32,9 @@ app.use((_req, res) => {
 
 app.use(errorHandler);
 
-app.listen(PORT, () => {
-  console.log(`API gateway running at http://localhost:${PORT}`);
-  console.log(`Environment: ${NODE_ENV}`);
-  AUTH_PATHS.forEach((path) => console.log(`→ ${path.padEnd(16)} → ${AUTH_SERVICE_URL}`));
+app.listen(config.port, () => {
+  console.log(`API gateway running at http://localhost:${config.port}`);
+  console.log(`Environment: ${config.nodeEnv}`);
+  AUTH_PATHS.forEach((path) => console.log(`→ ${path.padEnd(16)} → ${config.authServiceUrl}`));
   SERVICE_ROUTES.forEach(({ prefix, target }) => console.log(`→ ${`${prefix}/*`.padEnd(16)} → ${target}`));
 });

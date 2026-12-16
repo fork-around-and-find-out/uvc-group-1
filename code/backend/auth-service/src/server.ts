@@ -1,13 +1,8 @@
 import express from 'express';
 import cors from 'cors';
-import dotenv from 'dotenv';
 import { authRouter } from './routes/auth.js';
 import { errorHandler } from './middleware/errorHandling.js';
-
-dotenv.config();
-
-const PORT = process.env.PORT || 4001;
-const NODE_ENV = process.env.NODE_ENV || 'development';
+import { config } from './config.js';
 
 const app = express();
 
@@ -15,14 +10,14 @@ app.use(express.json());
 app.use(cors());
 
 app.get('/health', (_req, res) => {
-  res.json({ status: 'ok', service: 'auth-service', environment: NODE_ENV });
+  res.json({ status: 'ok', service: 'auth-service', environment: config.nodeEnv });
 });
 
 app.use('/auth', authRouter);
 
 app.use(errorHandler);
 
-app.listen(PORT, () => {
-  console.log(`Server running at http://localhost:${PORT}`);
-  console.log(`Environment: ${NODE_ENV}`);
+app.listen(config.port, () => {
+  console.log(`Server running at http://localhost:${config.port}`);
+  console.log(`Environment: ${config.nodeEnv}`);
 });

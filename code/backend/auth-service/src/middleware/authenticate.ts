@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import type { JwtPayload } from '../types/index.js';
+import { config } from '../config.js';
 
 declare global {
   namespace Express {
@@ -19,7 +20,7 @@ export const authenticate = (req: Request, res: Response, next: NextFunction): v
 
   const token = authHeader.slice(7);
   try {
-    const payload = jwt.verify(token, process.env.JWT_SECRET!) as unknown as JwtPayload;
+    const payload = jwt.verify(token, config.jwtSecret) as unknown as JwtPayload;
     req.user = payload;
     next();
   } catch {

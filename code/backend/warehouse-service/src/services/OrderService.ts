@@ -3,8 +3,9 @@ import { parcelFor } from '../lib/parcel.js';
 import { HttpError } from '../middleware/errorHandling.js';
 import { CreateOrderInput, PaginationQuery } from '../validation/schemas.js';
 import { stockService } from './StockService.js';
+import { config } from '../config.js';
 
-const DHL_SERVICE_URL = process.env.DHL_SERVICE_URL || 'http://localhost:3000/dhl';
+const DHL_SERVICE_URL = config.dhlServiceUrl;
 const REQUEST_TIMEOUT_MS = 5000;
 
 // New orders are 'Received' in the warehouse; the chain is Received → Picking → Packed → Ready for pickup
@@ -20,7 +21,7 @@ const DELAYED_STATUS_LABEL = 'Delayed';
 const DHL_ROUTE = 'warehouse - PRINTZ';
 
 // The Control Tower keeps the history of every order, the warehouse sends it its status changes
-const CONTROL_TOWER_SERVICE_URL = process.env.CONTROL_TOWER_SERVICE_URL || 'http://localhost:4000';
+const CONTROL_TOWER_SERVICE_URL = config.controlTowerServiceUrl;
 const WAREHOUSE_ORGANIZATION = 'Warehouse';
 
 export class OrderService {
@@ -135,8 +136,8 @@ export class OrderService {
     return this.getById(order.id);
   }
 
-  // Called when stock of a SKU arrives: the waiting parts take it, B2B orders before B2C orders (US-014,
-  // 'B2B' sorts before 'B2C'), then oldest order first
+  // Called when stock of a SKU arrives: the waiting parts take it, B2B orders before B2C orders
+  // ('B2B' sorts before 'B2C'), then oldest order first
   // An order that has all its parts in stock again starts the warehouse flow at Picking
   // Returns the ids of those orders
   async continueWaitingOrders(sku: string) {
@@ -185,7 +186,7 @@ export class OrderService {
   }
 
   // Not enough stock: the Control Tower starts the Reorder stock flow and sends the purchase order to Hong Kong.
-  // orderId is the customer order that waits for it, and shortfall how many that order is short (US-026)
+  // orderId is the customer order that waits for it, and shortfall how many that order is short
   async reorderStock(reorder: { sku: string; quantity: number; orderId: number; shortfall: number }) {
     await this.postJson(`${CONTROL_TOWER_SERVICE_URL}/purchase-orders`, reorder);
   }

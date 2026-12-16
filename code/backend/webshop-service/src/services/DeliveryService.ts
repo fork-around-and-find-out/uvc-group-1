@@ -1,14 +1,15 @@
 import { stockService } from './StockService.js';
+import { config } from '../config.js';
 
 // NFR3: the warehouse dispatches an order within 5 working days
 const DISPATCH_WORKING_DAYS = 5;
 // FR32: restocking from Hong Kong takes 2 weeks' transport plus 1 day
 const RESTOCK_DAYS = 15;
-// Delay Hong Kong has reported on its shipments, added to the restocking time (US-007).
+// Delay Hong Kong has reported on its shipments, added to the restocking time.
 // Set by hand until the Hong Kong service reports delays per SKU.
-const SUPPLIER_DELAY_DAYS = Math.max(0, Number(process.env.SUPPLIER_DELAY_DAYS) || 0);
+const SUPPLIER_DELAY_DAYS = config.supplierDelayDays;
 
-// US-008: while a busy period runs, its extra working days are added to every estimate.
+// while a busy period runs, its extra working days are added to every estimate.
 // Fixed here until staff can manage busy periods; from/to are MM-DD and may wrap around the new year.
 const BUSY_PERIODS = [
   { label: 'Christmas rush', from: '12-15', to: '12-31', extraWorkingDays: 3 },
@@ -30,7 +31,7 @@ const easterSunday = (year: number) => {
   return new Date(Date.UTC(year, Math.floor(n / 31) - 1, (n % 31) + 1));
 };
 
-// US-040: the Dutch public holidays of a year that can fall on a weekday, as YYYY-MM-DD: the ones the
+// the Dutch public holidays of a year that can fall on a weekday, as YYYY-MM-DD: the ones the
 // Algemene termijnenwet lists (Easter Sunday and Whit Sunday are always Sundays). The same list as the
 // webshop's frontend (code/frontend/webshop/src/lib/delivery.ts).
 const holidaysByYear = new Map<number, Set<string>>();
@@ -89,7 +90,7 @@ export interface DeliveryEstimate {
 
 export class DeliveryService {
   // FR23: delivery time based on stock level, supplier delays and busy periods.
-  // Unknown stock counts as too few, so the webshop never promises a date it can't keep (US-007).
+  // Unknown stock counts as too few, so the webshop never promises a date it can't keep.
   async estimate(sku: string, quantity: number, from = new Date()) {
     const stock = await stockService.getLevel(sku);
     return { stock, ...this.calculate(stock === null || stock.quantity < quantity, from) };

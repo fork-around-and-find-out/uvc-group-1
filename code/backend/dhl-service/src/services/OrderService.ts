@@ -3,14 +3,15 @@ import { HttpError } from '../middleware/errorHandling.js';
 import { PICKED_UP_STATUS_LABEL, withExpectedDelivery } from '../lib/expectedDelivery.js';
 import type { CreateOrderInput, OrderFilterQuery, PaginationQuery } from '../validation/schema.js';
 import type { Status } from '../generated/prisma/client.js';
+import { config } from '../config.js';
 
 // Every order is returned with its full status (orderStatus), not just the status id
 const withStatus = { orderStatus: true } as const;
 
 // The Control Tower keeps the history of every order; DHL sends it each of its status changes
-const CONTROL_TOWER_SERVICE_URL = process.env.CONTROL_TOWER_SERVICE_URL || 'http://localhost:4000';
+const CONTROL_TOWER_SERVICE_URL = config.controlTowerServiceUrl;
 // Where a delivered order is handed over to
-const PRINTZ_SERVICE_URL = process.env.PRINTZ_SERVICE_URL || 'http://localhost:4005';
+const PRINTZ_SERVICE_URL = config.printzServiceUrl;
 const REQUEST_TIMEOUT_MS = 5000;
 
 // The author is the organization's name exactly as the Control Tower seed has it (case-sensitive)
