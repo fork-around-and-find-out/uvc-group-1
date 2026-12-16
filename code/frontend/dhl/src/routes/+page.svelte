@@ -18,6 +18,9 @@
 
 	let { data }: { data: OrdersData } = $props();
 
+	// How often an open page gets the latest orders
+	const REFRESH_MS = 5000;
+
 	let filter = $state('all');
 	let visible = $derived(ordersFor(data.orders, filter));
 
@@ -51,6 +54,15 @@
 	// The order whose status is being saved, and what happened to the last change
 	let savingId: number | null = $state(null);
 	let message: { ok: boolean; text: string } | null = $state(null);
+
+	// Loads the orders again every 5 seconds while the tab is open, so new orders and changes made elsewhere show up by
+	// themselves. Skipped while a status is being saved (that reloads the orders itself) or when the tab is hidden
+	$effect(() => {
+		const timer = setInterval(() => {
+			if (savingId === null && document.visibilityState === 'visible') invalidateAll();
+		}, REFRESH_MS);
+		return () => clearInterval(timer);
+	});
 
 	// Saves the new status straight away, then reloads the orders; delivered orders leave the list
 	async function changeStatus(order: DhlOrder, select: HTMLSelectElement) {
