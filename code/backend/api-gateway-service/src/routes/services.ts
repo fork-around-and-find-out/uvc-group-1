@@ -1,5 +1,6 @@
 import { createProxyMiddleware } from 'http-proxy-middleware';
 import type { ServerResponse } from 'http';
+import { config } from '../config.js';
 
 // Each domain service is reached under its own prefix, because several of them have the same
 // routes (/orders, /statuses, /stock). The gateway strips the prefix before forwarding:
@@ -11,12 +12,12 @@ export interface ServiceRoute {
 }
 
 export const SERVICE_ROUTES: ServiceRoute[] = [
-  { name: 'control-tower-service', prefix: '/control-tower', target: process.env.CONTROL_TOWER_SERVICE_URL || 'http://localhost:4000' },
-  { name: 'hong-kong-service', prefix: '/hong-kong', target: process.env.HONG_KONG_SERVICE_URL || 'http://localhost:4002' },
-  { name: 'warehouse-service', prefix: '/warehouse', target: process.env.WAREHOUSE_SERVICE_URL || 'http://localhost:4003' },
-  { name: 'dhl-service', prefix: '/dhl', target: process.env.DHL_SERVICE_URL || 'http://localhost:4004' },
-  { name: 'printz-service', prefix: '/printz', target: process.env.PRINTZ_SERVICE_URL || 'http://localhost:4005' },
-  { name: 'webshop-service', prefix: '/webshop', target: process.env.WEBSHOP_SERVICE_URL || 'http://localhost:4008' },
+  { name: 'control-tower-service', prefix: '/control-tower', target: config.controlTowerServiceUrl },
+  { name: 'hong-kong-service', prefix: '/hong-kong', target: config.hongKongServiceUrl },
+  { name: 'warehouse-service', prefix: '/warehouse', target: config.warehouseServiceUrl },
+  { name: 'dhl-service', prefix: '/dhl', target: config.dhlServiceUrl },
+  { name: 'printz-service', prefix: '/printz', target: config.printzServiceUrl },
+  { name: 'webshop-service', prefix: '/webshop', target: config.webshopServiceUrl },
 ];
 
 // '/dhl' and '/dhl/orders' belong to the DHL service, '/dhlx' does not

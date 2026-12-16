@@ -1,6 +1,5 @@
 import express from 'express';
 import cors from 'cors';
-import dotenv from 'dotenv';
 import { ordersRouter } from './routes/orders.js';
 import { statusChangesRouter } from './routes/statusChanges.js';
 import { organizationsRouter } from './routes/organizations.js';
@@ -11,11 +10,7 @@ import { purchaseOrdersRouter } from './routes/purchaseOrders.js';
 import { stockRouter } from './routes/stock.js';
 import { errorHandler } from './middleware/errorHandling.js';
 import { requestLogger } from './middleware/requestLogger.js';
-
-dotenv.config();
-
-const PORT = process.env.PORT || 4000;
-const NODE_ENV = process.env.NODE_ENV || 'development';
+import { config } from './config.js';
 
 const app = express();
 
@@ -24,7 +19,7 @@ app.use(cors());
 app.use(requestLogger);
 
 app.get('/health', (_req, res) => {
-  res.json({ status: 'ok', service: 'control-tower-service', environment: NODE_ENV });
+  res.json({ status: 'ok', service: 'control-tower-service', environment: config.nodeEnv });
 });
 
 app.use('/orders', ordersRouter);
@@ -38,7 +33,7 @@ app.use('/stock', stockRouter);
 
 app.use(errorHandler);
 
-app.listen(PORT, () => {
-  console.log(`Server running at http://localhost:${PORT}`);
-  console.log(`Environment: ${NODE_ENV}`);
+app.listen(config.port, () => {
+  console.log(`Server running at http://localhost:${config.port}`);
+  console.log(`Environment: ${config.nodeEnv}`);
 });

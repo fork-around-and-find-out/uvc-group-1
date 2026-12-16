@@ -1,8 +1,9 @@
 import { HttpError } from '../middleware/errorHandling.js';
 import type { StockThresholdInput } from '../validation/schemas.js';
+import { config } from '../config.js';
 
 // The warehouse keeps the stock of every product, with its re-order threshold
-const WAREHOUSE_SERVICE_URL = process.env.WAREHOUSE_SERVICE_URL || 'http://localhost:4003';
+const WAREHOUSE_SERVICE_URL = config.warehouseServiceUrl;
 const TIMEOUT_MS = 2000;
 
 export interface StockItem {

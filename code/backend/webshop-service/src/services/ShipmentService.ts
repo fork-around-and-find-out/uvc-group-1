@@ -3,8 +3,9 @@
 import type { OrderStatus } from '../generated/prisma/client.js';
 import { prisma } from '../lib/prisma.js';
 import { ORDER_STATUS, type OrderStatusLabel, hasLabel, orderStatusService } from './OrderStatusService.js';
+import { config } from '../config.js';
 
-const DHL_SERVICE_URL = process.env.DHL_SERVICE_URL || 'http://localhost:4004';
+const DHL_SERVICE_URL = config.dhlServiceUrl;
 const TIMEOUT_MS = 2000;
 
 // DHL's last leg. Its other routes ("Hong Kong - warehouse", "warehouse - PRINTZ") bring products to the warehouse

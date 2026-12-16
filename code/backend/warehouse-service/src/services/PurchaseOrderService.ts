@@ -2,9 +2,10 @@ import { prisma } from '../lib/prisma.js';
 import { HttpError } from '../middleware/errorHandling.js';
 import { orderService } from './OrderService.js';
 import { stockService } from './StockService.js';
+import { config } from '../config.js';
 
 // The Control Tower keeps the purchase orders the warehouse asked for (POST /purchase-orders)
-const CONTROL_TOWER_SERVICE_URL = process.env.CONTROL_TOWER_SERVICE_URL || 'http://localhost:4000';
+const CONTROL_TOWER_SERVICE_URL = config.controlTowerServiceUrl;
 const WAREHOUSE_ORGANIZATION = 'Warehouse';
 // The status a purchase order gets once the warehouse has it
 const RECEIVED_STATUS = 'Received';

@@ -1,5 +1,7 @@
+import { config } from '../config.js';
+
 // The Warehouse service owns stock levels (FR24); the webshop only reads them
-const WAREHOUSE_SERVICE_URL = process.env.WAREHOUSE_SERVICE_URL || 'http://localhost:4003';
+const WAREHOUSE_SERVICE_URL = config.warehouseServiceUrl;
 // A slow warehouse shouldn't hold up the webshop
 const TIMEOUT_MS = 2000;
 

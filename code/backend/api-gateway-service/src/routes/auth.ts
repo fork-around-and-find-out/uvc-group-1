@@ -1,7 +1,8 @@
 import { createProxyMiddleware } from 'http-proxy-middleware';
 import type { ServerResponse } from 'http';
+import { config } from '../config.js';
 
-const target = process.env.AUTH_SERVICE_URL || 'http://localhost:4001';
+const target = config.authServiceUrl;
 
 export const AUTH_PATHS = ['/auth'];
 

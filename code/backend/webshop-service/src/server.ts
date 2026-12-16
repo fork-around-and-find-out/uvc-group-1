@@ -1,5 +1,3 @@
-// Load .env before the route modules are evaluated: the services read their settings at import time
-import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
 import { errorHandler, notFoundHandler } from './middleware/errorHandling.js';
@@ -14,9 +12,7 @@ import { orderStatusesRouter } from './routes/orderStatuses.js';
 import { productsRouter } from './routes/products.js';
 import { reportsRouter } from './routes/reports.js';
 import { orderSyncService } from './services/OrderSyncService.js';
-
-const PORT = process.env.PORT || 4008;
-const NODE_ENV = process.env.NODE_ENV || 'development';
+import { config } from './config.js';
 
 const app = express();
 
@@ -24,7 +20,7 @@ app.use(express.json());
 app.use(cors());
 
 app.get('/health', (_req, res) => {
-  res.json({ status: 'ok', service: 'webshop-service', environment: NODE_ENV });
+  res.json({ status: 'ok', service: 'webshop-service', environment: config.nodeEnv });
 });
 
 app.use('/customers', customersRouter);
@@ -45,8 +41,8 @@ app.use('/reports', reportsRouter);
 app.use(notFoundHandler);
 app.use(errorHandler);
 
-app.listen(PORT, () => {
-  console.log(`Webshop service running at http://localhost:${PORT}`);
-  console.log(`Environment: ${NODE_ENV}`);
+app.listen(config.port, () => {
+  console.log(`Webshop service running at http://localhost:${config.port}`);
+  console.log(`Environment: ${config.nodeEnv}`);
   orderSyncService.start();
 });
