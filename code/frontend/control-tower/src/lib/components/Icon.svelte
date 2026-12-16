@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	// Small line icons for the sidebar, the stat cards and the shipment tracker.
+	// Small line icons for the sidebar, the stat cards, the shipment tracker and the supply chain overview.
 	// They are decoration only: the text next to them always says the same thing.
 	const paths = {
 		dashboard: '<rect x="3" y="3" width="7" height="9" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/><rect x="3" y="16" width="7" height="5" rx="2"/>',
@@ -14,7 +14,12 @@
 		alert: '<path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4M12 17h.01"/>',
 		truck: '<path d="M3 16h13V6H3zM16 10h4l1 3v3h-5"/><circle cx="7" cy="18" r="2"/><circle cx="18" cy="18" r="2"/>',
 		tower: '<path d="M12 2v20M5 9l7-7 7 7M4 22h16"/>',
-		printer: '<path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/>'
+		printer: '<path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/>',
+		// For the supply chain overview on the Dashboard
+		home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/>',
+		cart: '<circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2 2h2l2.7 12.4a2 2 0 0 0 2 1.6h9.8a2 2 0 0 0 1.9-1.6L22 7H5.1"/>',
+		warehouse: '<path d="M3 21V8l9-5 9 5v13"/><path d="M7 21v-9h10v9"/><path d="M7 15h10M7 18h10"/>',
+		packageCheck: '<path d="M21 12V7l-9-4-9 4v10l9 4 1-.4"/><path d="M3 7l9 4 9-4M12 11v10"/><path d="m16 19 2 2 4-4"/>'
 	};
 
 	export type IconName = keyof typeof paths;
