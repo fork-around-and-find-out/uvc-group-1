@@ -1,0 +1,19 @@
+{
+	"name": "gifts-4-u-system-tests",
+	"private": true,
+	"type": "module",
+	"description": "System tests: the whole deployed GIFTS-4-U application, used through its portals like its users do",
+	"scripts": {
+		"deploy": "docker compose -f ../backend/docker-compose.yml -f docker-compose.system-test.yml up --build --detach --wait",
+		"undeploy": "docker compose -f ../backend/docker-compose.yml -f docker-compose.system-test.yml down --volumes",
+		"logs": "docker compose -f ../backend/docker-compose.yml -f docker-compose.system-test.yml logs",
+		"test": "playwright test",
+		"report": "playwright show-report",
+		"type-check": "tsc --noEmit"
+	},
+	"devDependencies": {
+		"@playwright/test": "1.64.1",
+		"@types/node": "^24.0.0",
+		"typescript": "^6.0.3"
+	}
+}

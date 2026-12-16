@@ -1,0 +1,6 @@
+# What frontend.Dockerfile leaves out of each frontend folder: the image installs and builds everything itself
+node_modules
+build
+.svelte-kit
+.env
+.env.*

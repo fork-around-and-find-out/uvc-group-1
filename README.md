@@ -44,3 +44,4 @@ See [products/products.md](products/products.md) for the list of analysis/design
 
 - [code/backend/](code/backend/) — the microservice backend: one service per organisation (control tower, webshop, warehouse, Hong Kong, PRINTZ, DHL), an auth service, and an API gateway that is the single entry point for every client. See [code/backend/README.md](code/backend/README.md) for how to run it.
 - [code/frontend/](code/frontend/) — one Svelte frontend per organisation. `npm run dev` there starts the backends and every frontend at once. See [code/frontend/README.md](code/frontend/README.md).
+- [code/system-tests/](code/system-tests/) — the system tests: the whole application deployed in Docker and used through its portals in a browser, like its users do. See [code/system-tests/README.md](code/system-tests/README.md).
