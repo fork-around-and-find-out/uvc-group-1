@@ -70,7 +70,7 @@ jobs:
         run: node analyse.mjs ${{ matrix.service }}
       - name: Keep the report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: static-analysis-${{ matrix.service }}
           path: |
@@ -84,7 +84,7 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: static-analysis-*
           path: reports
