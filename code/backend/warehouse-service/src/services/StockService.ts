@@ -72,6 +72,23 @@ export class StockService {
       .reduce((sum, purchaseOrder) => sum + purchaseOrder.quantity, 0);
   }
 
+  // Asks the Control Tower for a task when a stock change took a product from above its re-order threshold to at or
+  // below it. Only the change that crosses the threshold does, the others remain untouched
+  async reportThresholdCrossed(sku: string, quantityBefore: number) {
+    const { quantity, threshold } = await this.getBySku(sku);
+    if (quantityBefore <= threshold || quantity > threshold) return;
+
+    const response = await fetch(`${CONTROL_TOWER_SERVICE_URL}/stock-tasks`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sku, quantity, threshold }),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+    if (!response.ok) {
+      throw new Error(`POST ${CONTROL_TOWER_SERVICE_URL}/stock-tasks failed (${response.status})`);
+    }
+  }
+
   private async reorder(sku: string, quantity: number) {
     const response = await fetch(`${CONTROL_TOWER_SERVICE_URL}/purchase-orders`, {
       method: 'POST',
