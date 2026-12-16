@@ -26,8 +26,8 @@
 
 <Card
 	title="Open tasks (B2B first)"
-	meta="{tasks.length} open · {lateCount} for late orders"
-	footer="Showing {visible.length} open tasks · Business orders are listed first, then late orders"
+	meta="{tasks.length} open · {lateCount} for projected late orders"
+	footer="Showing {visible.length} open tasks · Business orders are listed first, then projected late orders"
 >
 	<table>
 		<thead>
@@ -55,7 +55,7 @@
 					<td>
 						#{task.orderId}
 						{#if task.orderLate}
-							<span class="sub"><Pill text="Late" /></span>
+							<span class="sub"><Pill text="Projected late" /></span>
 						{/if}
 					</td>
 					<td>

@@ -29,7 +29,7 @@
 	let lateCount = $derived(orders.filter((order) => order.daysLate > 0).length);
 	let deliveredCount = $derived(orders.length - openOrders.length);
 
-	// One bar per status, the biggest first, and the late orders last
+	// One bar per status, the biggest first, and the projected late orders last
 	const tones = ['primary', 'primary-light', 'primary-lighter'];
 	let ordersByStatus = $derived.by(() => {
 		const counts = new Map<string, number>();
@@ -37,13 +37,13 @@
 		const rows = [...counts]
 			.sort((a, b) => b[1] - a[1])
 			.map(([label, count], i) => ({ label, count, tone: tones[Math.min(i, tones.length - 1)] }));
-		return [...rows, { label: 'Late', count: lateCount, tone: 'danger' }];
+		return [...rows, { label: 'Projected late', count: lateCount, tone: 'warning' }];
 	});
 	let biggest = $derived(Math.max(1, ...ordersByStatus.map((row) => row.count)));
 
 	let selected = $state<string | null>(null);
 	let selectedOrders = $derived(
-		selected === 'Late'
+		selected === 'Projected late'
 			? openOrders.filter((order) => order.daysLate > 0)
 			: openOrders.filter((order) => order.status === selected)
 	);
@@ -85,7 +85,7 @@
 	// The delay alert first (US-026), then the stock
 	let alerts = $derived([...delayAlerts(controlTower.delays, orders), ...stockAlerts]);
 
-	// Tasks of late orders and of business customers come first in the list, so they are the urgent ones
+	// Tasks of projected late orders and of business customers come first in the list, so they are the urgent ones
 	const urgency = (task: TaskView) => (task.orderLate || task.customer?.type === 'B2B' ? 'High' : 'Medium');
 	let attention = $derived(tasks.slice(0, 4));
 	// Only the first urgent task gets the filled button, so there is one clear next step
@@ -97,7 +97,7 @@
 
 <div class="grid-4">
 	<StatCard label="Open orders" value={openOrders.length} hint="Across all partners" icon="orders" />
-	<StatCard label="Late" value={lateCount} hint="Orders need attention" tone="danger" icon="clock" />
+	<StatCard label="Projected late" value={lateCount} hint="Past the 5-day deadline" tone="warning" icon="clock" />
 	<StatCard label="Delivered" value={deliveredCount} hint="Completed orders" tone="ok" icon="checkCircle" />
 	<StatCard label="Open tasks" value={tasks.length} hint="B2B prioritised" icon="tasks" />
 </div>
