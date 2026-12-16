@@ -71,7 +71,7 @@ exception of a purchase order. For every delay of an order the Control Tower
 - moves the order's expected delivery that many days later;
 - saves the delay with who reported it and why (`GET /delays`). The webshop reads these to tell the customer why the
   order is late;
-- adds a `CONTACT` task, e.g. "DHL reported a delay of 1 day (road accident). Now expected on 21 December 2026".
+- adds a `CONTACT` task with the type of delay, who reported it, the order and why, e.g. "Shipping delay at DHL on order #2 (road accident): 1 day later, now expected on 21 December 2026".
 
 Resolving the task only removes the task, not the delay. The tasks that are still there go once the customer has the
 order (`withCustomer`): DHL sends that when it delivers to the customer, and the webshop when the customer confirms it.

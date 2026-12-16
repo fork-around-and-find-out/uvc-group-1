@@ -12,6 +12,15 @@ interface NewDelay {
   reason: string | null;
 }
 
+// What kind of delay it is, from the organization that reported it
+const DELAY_TYPES: Record<string, string> = {
+  DHL: 'Shipping delay',
+  PRINTZ: 'Production delay',
+  'Hong Kong': 'Supplier delay',
+  Warehouse: 'Warehouse delay',
+  Webshop: 'Webshop delay',
+};
+
 const totalDays = (reports: { delayDays: number }[]) => reports.reduce((sum, { delayDays }) => sum + delayDays, 0);
 
 // Every delay of an order is saved here, whoever reports it. A delay moves the order's expected delivery and gives
@@ -65,13 +74,16 @@ export class DelayService {
     await tx.order.update({ where: { id: order.id }, data: { estimatedDeliveryTime } });
     await tx.delay.create({ data: { orderId: order.id, purchaseOrderId, author, days, reason } });
 
-    // e.g. "DHL reported a delay of 1 day on PO-7 (stuck in customs). Now expected on 21 December 2026"
-    const onPurchaseOrder = purchaseOrderId === undefined ? '' : ` on PO-${purchaseOrderId}`;
-    const why = reason === null ? '' : ` (${reason})`;
+    // e.g. "Shipping delay at DHL on order #2 (PO-7, stuck in customs): 1 day later, now expected on 21 December 2026"
+    const type = DELAY_TYPES[author] ?? 'Delay';
+    // "Warehouse delay", not "Warehouse delay at Warehouse"
+    const at = type.startsWith(author) ? '' : ` at ${author}`;
+    const details = [purchaseOrderId === undefined ? null : `PO-${purchaseOrderId}`, reason].filter((detail) => detail !== null);
+    const why = details.length === 0 ? '' : ` (${details.join(', ')})`;
     await tx.task.create({
       data: {
         orderId: order.id,
-        description: `${author} reported a delay of ${days} ${days === 1 ? 'day' : 'days'}${onPurchaseOrder}${why}. Now expected on ${formatDay(estimatedDeliveryTime)}`,
+        description: `${type}${at} on order #${order.id}${why}: ${days} ${days === 1 ? 'day' : 'days'} later, now expected on ${formatDay(estimatedDeliveryTime)}`,
         action: CONTACT_ACTION,
       },
     });

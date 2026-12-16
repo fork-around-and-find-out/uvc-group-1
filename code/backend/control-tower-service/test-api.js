@@ -207,12 +207,12 @@ async function main() {
   check('Delay moves the delivery time', await expectedDelivery() === '2027-01-16T10:30:00.000Z', await expectedDelivery());
   const [delayTask] = await contactTasks();
   check('Delay creates a task, with the reason and the new date',
-    delayTask?.description === 'DHL reported a delay of 1 day (road accident). Now expected on 16 January 2027', delayTask);
+    delayTask?.description === `Shipping delay at DHL on order #${testOrderId} (road accident): 1 day later, now expected on 16 January 2027`, delayTask);
 
   await report({ author: 'Warehouse', newStatus: 'Delayed', delayDays: 2 });
   check('A second delay is added to the first', await expectedDelivery() === '2027-01-18T10:30:00.000Z', await expectedDelivery());
   check("'Delayed' is not shown as a reason",
-    (await contactTasks())[1]?.description === 'Warehouse reported a delay of 2 days. Now expected on 18 January 2027', await contactTasks());
+    (await contactTasks())[1]?.description === `Warehouse delay on order #${testOrderId}: 2 days later, now expected on 18 January 2027`, await contactTasks());
 
   const resolved = await del(`/tasks/${delayTask.id}`);
   check('Resolve the first task', resolved.status === 200 && (await contactTasks()).length === 1, resolved);
@@ -352,7 +352,7 @@ async function main() {
   // The order waits for this stock, so it is later too
   check('The order that waits for it is later too', await expectedDelivery() === '2027-01-20T10:30:00.000Z', await expectedDelivery());
   check('Its task names the purchase order', (await contactTasks()).at(-1).description
-    === `DHL reported a delay of 2 days on PO-${forOrder.body.data.id} (stuck in customs). Now expected on 20 January 2027`, await contactTasks());
+        === `Shipping delay at DHL on order #${testOrderId} (PO-${forOrder.body.data.id}, stuck in customs): 2 days later, now expected on 20 January 2027`, await contactTasks());
 
   // The order waits for a second product too. It leaves when the slowest one is in, so only what is longer than the
   // 2 days it already waits counts
