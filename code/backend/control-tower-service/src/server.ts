@@ -9,6 +9,7 @@ import { delaysRouter } from './routes/delays.js';
 import { staffRouter } from './routes/staff.js';
 import { purchaseOrdersRouter } from './routes/purchaseOrders.js';
 import { stockRouter } from './routes/stock.js';
+import { stockTasksRouter } from './routes/stockTasks.js';
 import { errorHandler } from './middleware/errorHandling.js';
 import { requestLogger } from './middleware/requestLogger.js';
 
@@ -35,6 +36,7 @@ app.use('/delays', delaysRouter);
 app.use('/staff', staffRouter);
 app.use('/purchase-orders', purchaseOrdersRouter);
 app.use('/stock', stockRouter);
+app.use('/stock-tasks', stockTasksRouter);
 
 app.use(errorHandler);
 
