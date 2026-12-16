@@ -12,8 +12,9 @@ const BCRYPT_ROUNDS = 12;
 
 const hashPassword = (password: string) => bcrypt.hash(password, BCRYPT_ROUNDS);
 
-// Checked when the email is unknown, so a failed login takes as long whether or not the account exists
-const dummyHash = hashPassword('no account has this password');
+// Checked when the email is unknown, so a failed login takes as long whether or not the account exists.
+// Made on the first login, not when the file loads
+let dummyHash: Promise<string> | undefined;
 
 export class CustomerService {
   async getAll({ limit, offset }: PaginationQuery) {
@@ -52,7 +53,7 @@ export class CustomerService {
 
   async login({ email, password }: LoginInput) {
     const customer = await prisma.customer.findUnique({ where: { email } });
-    const valid = await bcrypt.compare(password, customer?.passwordHash ?? await dummyHash);
+    const valid = await bcrypt.compare(password, customer?.passwordHash ?? await (dummyHash ??= hashPassword('no account has this password')));
     if (!customer || !valid) throw new HttpError(401, 'Invalid email or password');
     return this.getById(customer.id);
   }
