@@ -1,0 +1,115 @@
+name: Static code analysis
+
+# Analyses every backend service on every push and pull request, one job per service:
+# - test coverage: the service's tests run under c8, which measures which lines of src/ they execute
+# - code metrics and code smells: code/backend/static-analysis/analyse.mjs (ESLint with the SonarJS rules and
+#   the cyclomatic complexity rule)
+# The results are on the run's summary page and in the "static-analysis-*" artifacts.
+# A job fails when the service crosses the quality gate in analyse.mjs.
+# See the wiki page "Static code analysis".
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: static-analysis-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyse:
+    name: Analyse ${{ matrix.service }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # The same services as in backend-set-up.yaml
+        service:
+          - auth-service
+          - control-tower-service
+          - api-gateway-service
+          - dhl-service
+          - warehouse-service
+          - webshop-service
+          - hong-kong-service
+          - printz-service
+    defaults:
+      run:
+        working-directory: code/backend/${{ matrix.service }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            code/backend/${{ matrix.service }}/package-lock.json
+            code/backend/static-analysis/package-lock.json
+      - name: Install the analysis tools
+        working-directory: code/backend/static-analysis
+        run: npm ci
+      - name: Install the service
+        env:
+          # Only for prisma generate, which runs on install; the tests bring their own database
+          DATABASE_URL: file:./tmp/db.sqlite
+        run: npm ci
+      # Failing tests are reported by the Tests workflow; here they only lower the coverage
+      - name: Measure test coverage
+        run: |
+          if jq -e '.scripts.test' package.json > /dev/null; then
+            ../static-analysis/node_modules/.bin/c8 --all --src src --include 'src/**/*.ts' --exclude 'src/generated/**' \
+              --reporter=json-summary --reporter=text-summary npm test \
+              || echo "::warning title=Tests failed::Some tests of ${{ matrix.service }} failed, so its coverage is lower than it should be. See the Tests workflow."
+          else
+            echo "::notice title=No tests::${{ matrix.service }} has no tests, so it has no coverage."
+          fi
+      - name: Analyse the code
+        working-directory: code/backend/static-analysis
+        run: node analyse.mjs ${{ matrix.service }}
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: static-analysis-${{ matrix.service }}
+          path: |
+            code/backend/static-analysis/reports/${{ matrix.service }}.json
+            code/backend/${{ matrix.service }}/coverage/coverage-summary.json
+          if-no-files-found: ignore
+
+  overview:
+    name: Overview
+    needs: analyse
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: static-analysis-*
+          path: reports
+      # One table with every service, so the numbers can be compared between runs and sprints
+      - name: Write the overview
+        run: |
+          node - <<'EOF' >> "$GITHUB_STEP_SUMMARY"
+          const fs = require('fs');
+          const path = require('path');
+          const files = [];
+          const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).forEach((e) => {
+            const p = path.join(dir, e.name);
+            if (e.isDirectory()) walk(p);
+            else if (p.endsWith('-service.json')) files.push(p);
+          });
+          walk('reports');
+          const rows = files.map((f) => JSON.parse(fs.readFileSync(f, 'utf8'))).sort((a, b) => a.service.localeCompare(b.service));
+          const cov = (m) => (m.coverage ? `${m.coverage.lines}%` : 'no tests');
+          console.log('### Static code analysis: all services\n');
+          console.log('| Service | Lines of code | Functions | Avg. complexity | Max. complexity | Complexity > 10 | Code smells | Line coverage |');
+          console.log('|---|---|---|---|---|---|---|---|');
+          for (const m of rows) {
+            console.log(`| ${m.service} | ${m.linesOfCode} | ${m.functions} | ${m.complexity.average} | ${m.complexity.max} | ${m.complexity.over10} | ${m.codeSmells} | ${cov(m)} |`);
+          }
+          const loc = rows.reduce((a, m) => a + m.linesOfCode, 0);
+          const smells = rows.reduce((a, m) => a + m.codeSmells, 0);
+          console.log(`| **Total** | **${loc}** | | | | | **${smells}** | |`);
+          EOF
