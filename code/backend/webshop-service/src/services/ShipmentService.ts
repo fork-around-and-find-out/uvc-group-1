@@ -34,7 +34,7 @@ const FOLLOWED = [ORDER_STATUS.processed, ORDER_STATUS.inTransit];
 
 // What DHL's shipment to the customer means for the order: 'delivered' once DHL delivered it, 'in transit' once DHL
 // left with it, also while one of its delays holds it up. Before that nothing changes: PRINTZ books DHL as soon as the
-// order is ready, and DHL starts every booking at 'picked up', while the parcel is still at PRINTZ. DHL sets the pickup
+// order is ready, and DHL starts every booking at 'pickup planned', while the parcel is still at PRINTZ. DHL sets the pickup
 // date when it leaves. A cancelled shipment moves nothing either.
 export function statusFromShipment(shipment: Shipment): OrderStatusLabel | null {
   const label = shipment.orderStatus.label.trim().toLowerCase();
