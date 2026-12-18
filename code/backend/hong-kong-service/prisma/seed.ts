@@ -48,24 +48,32 @@ async function main() {
     });
   }
 
-  // Expected arrival = today + 14 days + 1 day turnaround, in CET (the sample orders have no delay)
-  const arrival = new Date();
-  arrival.setUTCDate(arrival.getUTCDate() + 15);
-  const dutchTime = arrival.toLocaleString('sv-SE', { timeZone: 'Europe/Amsterdam', timeZoneName: 'longOffset' });
-  const expectedArrival = dutchTime.replace(' ', 'T').replace(' GMT', '');
+  // Expected arrival = the date the purchase order was requested + 14 days + 1 day turnaround, in CET, as Hong Kong
+  // calculates it (the sample orders have no delay)
+  const hoursAgo = (hours: number) => new Date(Date.now() - hours * 60 * 60 * 1000);
+  const expectedArrival = (requestedDate: Date) => {
+    const arrival = new Date(requestedDate);
+    arrival.setUTCDate(arrival.getUTCDate() + 15);
+    const dutchTime = arrival.toLocaleString('sv-SE', { timeZone: 'Europe/Amsterdam', timeZoneName: 'longOffset' });
+    return dutchTime.replace(' ', 'T').replace(' GMT', '');
+  };
 
   // Orders from before a restart go: the Control Tower starts again without them
   await prisma.orderException.deleteMany();
   await prisma.order.deleteMany();
 
-  // The purchase orders of the Control Tower seed; DHL's seed has the shipment of 100003
+  // The purchase orders of the Control Tower seed, requested at the same time, at the same status; DHL's seed has the
+  // shipment of 100003. 100005 has the cushions customer order 3 waits for.
+  // Order 1 must stay one Hong Kong can still change (npm run test:api changes it)
+  const purchaseOrders = [
+    { id: 1, gfuOrderId: 100001, sku: '02-L-W-01', quantity: 8216, statusId: 1, requestedDate: hoursAgo(20) },
+    { id: 2, gfuOrderId: 100002, sku: '06-M-W-00', quantity: 7140, statusId: 2, requestedDate: hoursAgo(40) },
+    { id: 3, gfuOrderId: 100003, sku: '03-M-B-01', quantity: 3278, statusId: 3, requestedDate: hoursAgo(50) },
+    { id: 4, gfuOrderId: 100004, sku: '01-S-P-01', quantity: 8273, statusId: 1, requestedDate: hoursAgo(12) },
+    { id: 5, gfuOrderId: 100005, sku: '06-M-W-00', quantity: 5, statusId: 1, requestedDate: hoursAgo(26) },
+  ];
   await prisma.order.createMany({
-    data: [
-      { id: 1, gfuOrderId: 100001, sku: '02-L-W-01', quantity: 8216, statusId: 1, expectedArrival: expectedArrival },
-      { id: 2, gfuOrderId: 100002, sku: '06-M-W-00', quantity: 7140, statusId: 2, expectedArrival: expectedArrival },
-      { id: 3, gfuOrderId: 100003, sku: '03-M-B-01', quantity: 3340, statusId: 3, expectedArrival: expectedArrival },
-      { id: 4, gfuOrderId: 100004, sku: '01-S-P-01', quantity: 8273, statusId: 1, expectedArrival: expectedArrival },
-    ],
+    data: purchaseOrders.map((order) => ({ ...order, expectedArrival: expectedArrival(order.requestedDate) })),
   });
 
   console.log('Hong Kong service database seeded successfully.');

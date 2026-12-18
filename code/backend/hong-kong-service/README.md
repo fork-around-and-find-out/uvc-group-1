@@ -52,4 +52,6 @@ Every time an order is created or its status changes, Hong Kong sends the status
 
 Every status update to the Control Tower has `author: "Hong Kong"` (its name in the Control Tower seed) and the `delayDays` reported with that status change (0 when there is none). When an order moves to `Ready for pickup`, the last status, and only then, Hong Kong creates a normal DHL order (route `Hong Kong - warehouse`, `DHL_SERVICE_URL`, default `http://localhost:4004`) so DHL can pick it up. It weighs 250 g per product, on a standard pallet. Hong Kong books it after the status was sent, so DHL's own status comes last in the Control Tower, and not again when DHL already has a shipment for the order.
 
-The seed replaces all orders with the four purchase orders of the Control Tower seed, with ids `1`–`4`.
+The seed replaces all orders with the five purchase orders of the Control Tower seed (`100001`–`100005`), with ids
+`1`–`5`, the same products, quantities, requested dates and statuses: `100003` is `Ready for pickup` (DHL's seed has its
+shipment), `100002` is `Preparing`, the others are `Confirmed`. `100005` has the cushions the webshop's order 3 waits for.

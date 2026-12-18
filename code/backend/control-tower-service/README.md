@@ -87,6 +87,20 @@ is already taken, a purchase order was already sent, or a status doesn't fit a p
 
 ## Sample data
 
-The seed replaces everything, purchase orders included. It has four purchase orders (`100001`–`100004`) that refill the
-products below their re-order threshold in the warehouse seed. Hong Kong's seed has the same ones, and DHL's seed has the
-shipment of `100003`.
+The seed replaces everything, purchase orders included. Every order and purchase order in it is in the other services'
+seeds too, at the same stage, so each one can be taken through the rest of the flow in the portals:
+
+- **113 orders**, the webshop seed's, with the same ids, customers and expected deliveries. Each one has the status
+  changes the services would have sent it so far (the webshop's `placed` and `processed` first), and its status and
+  owner are those of its last one:
+  - `1`: DHL `picked up` (booked to take the mugs from the warehouse to PRINTZ)
+  - `2`: DHL `in transit` (on its way from PRINTZ to the customer)
+  - `3`: Warehouse `Received`: it waits for purchase order `100005`, and has a `RESTOCK` task for it
+  - `4`–`113`: DHL `delivered`, all 13 status changes of the flow, with the same hours as in the other seeds
+- **5 purchase orders**: `100001`–`100004` refill the products below their re-order threshold in the warehouse seed, up
+  to the threshold; `100005` has the 5 cushions order `3` waits for. Hong Kong's seed has the same ones (`100003` is
+  ready, and DHL's seed has its shipment); the warehouse seed has the stock they refill. Hong Kong expects each one 15
+  days after it was requested.
+
+The expected deliveries count from the hand-over to the warehouse: 94 hours when nothing is delayed (DHL to PRINTZ in a
+day, PRINTZ prints it, DHL to the customer in 2 days); order `3` has 15 more days for Hong Kong.

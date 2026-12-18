@@ -236,7 +236,12 @@ export function showData(
 				daysLate: delivered || overdueMs <= 0 ? 0 : Math.ceil(overdueMs / DAY_MS)
 			};
 		})
-		.sort((a, b) => a.estimatedDelivery.localeCompare(b.estimatedDelivery));
+		// The open orders first, the one expected soonest on top; then the delivered ones, the most recent on top
+		.sort(
+			(a, b) =>
+				Number(a.delivered) - Number(b.delivered) ||
+				(a.delivered ? b.estimatedDelivery.localeCompare(a.estimatedDelivery) : a.estimatedDelivery.localeCompare(b.estimatedDelivery))
+		);
 	const orderById = new Map(orders.map((order) => [order.id, order]));
 
 	const tasks: TaskView[] = data.tasks

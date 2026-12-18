@@ -305,11 +305,25 @@ describe('Control Tower pages', () => {
 		showData({ ...backendData, orders }, webshopData, dhlShipments, printzOrders, warehouseStock, NOW);
 
 		expect(controlTower.orders.map(({ id, delivered, daysLate }) => [id, delivered, daysLate])).toEqual([
-			[11, true, 0],
 			[12, false, 1],
-			[13, false, 1]
+			[13, false, 1],
+			[11, true, 0]
 		]);
 		expect(renderAt('/', Dashboard)).toContain('2 open orders');
+	});
+
+	it('lists the open orders first, the one expected soonest on top, then the delivered ones, the most recent on top', () => {
+		const order = (id: number, status: string, estimatedDeliveryTime: string) =>
+			({ id, customer: 2, currentOwner: 4, status, estimatedDeliveryTime });
+		const orders = [
+			order(31, 'delivered', '2026-12-01T12:00:00.000Z'),
+			order(32, 'in transit', '2026-12-12T12:00:00.000Z'),
+			order(33, 'delivered', '2026-12-05T12:00:00.000Z'),
+			order(34, 'picked up', '2026-12-10T12:00:00.000Z')
+		];
+		showData({ ...backendData, orders }, webshopData, dhlShipments, printzOrders, warehouseStock, NOW);
+
+		expect(controlTower.orders.map((order) => order.id)).toEqual([34, 32, 33, 31]);
 	});
 
 	it('counts an order the customer returns or reported an issue with as delivered, not as late (#247)', () => {
