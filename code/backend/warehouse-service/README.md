@@ -43,8 +43,11 @@ every new order, after every reception and when a threshold is set. It counts th
 their way, except what waiting orders will take of them, so nothing is reordered twice. Such a reorder has no
 `orderId`: no customer waits for it.
 
-The seed replaces all orders and resets the stock, so no order from before it still waits for stock. Four products are
-below their threshold; the Control Tower and Hong Kong seeds have a purchase order for each of them.
+The seed replaces all orders and resets the stock. It has the webshop seed's 113 orders: `1` and `2` are `Ready for
+pickup` (DHL has them), `3` is `Received` and waits for 5 white cushions (purchase order `100005`, from the Control
+Tower and Hong Kong seeds), and the older orders `4`–`113` are `Ready for pickup` too: DHL delivered them long ago. Four
+products are below their threshold; the Control Tower and Hong Kong seeds have a purchase order on its way for each of
+them, up to the threshold, so nothing is reordered twice.
 
 Run `npm run build` for a production build. With the service running, `npm run test:api`
 checks its health and not-found responses.

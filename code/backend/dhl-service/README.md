@@ -320,10 +320,15 @@ In Docker, `SEED_DATABASE=true` additionally seeds the database on start (see [D
 The seed script creates:
 
 - **7 statuses**: `picked up`, `processing`, `in transit`, `staff shortage` (2 days delay), `road accident` (1 day), `stuck in customs` (1 day), `delivered`, with fixed ids 1–7
-- **3 orders**, all of them in the Control Tower seed too, so every status change shows up in the Control Tower:
-  - `1`: `warehouse - PRINTZ`, `picked up` (the Control Tower has it at the warehouse)
-  - `2`: `PRINTZ - customer`, `in transit`, picked up a day ago (the Control Tower has it with DHL)
-  - `100003`: `Hong Kong - warehouse`, `picked up` (a purchase order: 3340 shirts that refill the warehouse's stock)
+- **224 orders**, all of them in the Control Tower seed too, so every status change shows up in the Control Tower. The
+  weights, sizes, fragile flags (only the mugs, `02-*`) and delivery addresses are the ones the warehouse, PRINTZ and the
+  webshop send when they book DHL:
+  - `1`: `warehouse - PRINTZ`, `picked up`, 20000 fragile mugs (set it to `in transit` and `delivered` to hand it to PRINTZ)
+  - `2`: `warehouse - PRINTZ`, `delivered`, and `PRINTZ - customer`, `in transit`, picked up a day ago
+  - `100003`: `Hong Kong - warehouse`, `picked up` (a purchase order: 3278 shirts that refill the warehouse's stock)
+  - `4`–`113`: the webshop seed's older orders, two `delivered` shipments each (`warehouse - PRINTZ` and `PRINTZ - customer`)
+
+  Order `3` has no shipment yet: it waits at the warehouse for its cushions from Hong Kong.
 
 ---
 

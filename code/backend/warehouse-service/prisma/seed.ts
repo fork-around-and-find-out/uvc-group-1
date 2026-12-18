@@ -33,19 +33,37 @@ async function main() {
   // Processing (2) and Shipped (3) are not part of the chain anymore
   await prisma.orderStatus.deleteMany({ where: { id: { in: [2, 3] } } });
 
-  // The webshop's three seeded orders (an order has the same GFU id in every service), each with its order part.
-  // Order 1 is a business order in the webshop, so it takes arriving stock before B2C orders (US-014)
+  // Every order of the webshop seed (an order has the same GFU id in every service), each with its order part, at the
+  // same stage as in the other services' seeds (the Control Tower's has every status change):
+  // - Order 1 is ready for pickup: DHL is booked to take it to PRINTZ. It is a business order in the webshop, so it
+  //   would take arriving stock before B2C orders (US-014).
+  // - Order 2 left the warehouse long ago: DHL is bringing it from PRINTZ to the customer.
+  // - Order 3 waits for its 5 white cushions: there were none left, so they are ordered from Hong Kong (purchase
+  //   order 100005 in the Control Tower). Once cushions are received, it takes them and starts at Picking.
+  // - Orders 4-113 are the webshop's delivered history orders, made with the same formula (keep it the same there).
+  const RECEIVED = 1;
+  const READY_FOR_PICKUP = 6;
+  const HISTORY_SKUS = ['02-L-W-01', '03-M-B-01', '01-S-P-01', '02-L-W-01', '03-M-B-01', '02-L-W-01'];
+  const historyOrders = Array.from({ length: 110 }, (_, i) => ({
+    id: 4 + i,
+    // Only customer 1 of the webshop is a business
+    customerType: i % 5 === 0 ? 'B2B' : 'B2C',
+    statusId: READY_FOR_PICKUP,
+    parts: [{ id: 4 + i, sku: HISTORY_SKUS[i % HISTORY_SKUS.length], quantity: 1 + ((i * 7) % 5) }],
+  }));
   const orders = [
-    { id: 1, customerType: 'B2B', statusId: 6, parts: [{ id: 1, sku: '02-L-W-00', quantity: 20000 }] },
-    { id: 2, customerType: 'B2C', statusId: 5, parts: [{ id: 2, sku: '03-M-B-00', quantity: 1 }] },
-    { id: 3, customerType: 'B2C', statusId: 4, parts: [{ id: 3, sku: '01-S-P-00', quantity: 5 }] },
+    { id: 1, customerType: 'B2B', statusId: READY_FOR_PICKUP, parts: [{ id: 1, sku: '02-L-W-00', quantity: 20000 }] },
+    { id: 2, customerType: 'B2C', statusId: READY_FOR_PICKUP, parts: [{ id: 2, sku: '03-M-B-00', quantity: 1 }] },
+    { id: 3, customerType: 'B2C', statusId: RECEIVED, parts: [{ id: 3, sku: '06-M-W-00', quantity: 5, inStock: false }] },
+    ...historyOrders,
   ];
   for (const { parts, ...order } of orders) {
     await prisma.order.create({ data: { ...order, parts: { create: parts } } });
   }
 
   // Every product the webshop sells. Four are below their reorder threshold: two are low on stock, two are out of stock.
-  // The Control Tower and Hong Kong seeds have a purchase order on its way for each of the four.
+  // The Control Tower and Hong Kong seeds have a purchase order on its way for each of the four, up to the threshold
+  // (for the white cushions, next to the one order 3 waits for).
   // The ceramic mugs (02) are fragile; the teddy bears, shirts and cushions are not.
   const stockItems = [
     { sku: '01-S-P-00', quantity: 25000, threshold: 10000 },

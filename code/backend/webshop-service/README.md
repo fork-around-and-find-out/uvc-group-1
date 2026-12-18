@@ -726,8 +726,8 @@ This service uses native ESM (`"type": "module"` + `moduleResolution: NodeNext`)
 - 12 products: 9 customizable blanks (teddy bear, mugs, shirts and cushions in several sizes and colors) and 3 pre-made designs
 - 8 order statuses, in flow order: `placed` (id 7), `payment delayed` (8, delay 2 days), `processed` (3), `in transit` (2), `delivered` (1), `received` (4), `issue reported` (5) and `return requested` (6). The ids are those from before `placed` and `payment delayed` were added, so data that refers to them keeps its meaning
 - 5 customers: 1 B2B and 4 B2C
-- 3 orders, one for each payment method, each with one order part that has a text and an image. They are at the same stage as in the other services' seeds: order 1 `processed` (DHL is taking it to PRINTZ), order 2 `in transit` (DHL's last leg to the customer) and order 3 `processed` (waiting for Hong Kong). Their expected deliveries are the Control Tower seed's: in 2, 1 and 10 days
-- 110 older, `delivered` orders (ids 4–113) of the 3 pre-made products, about two a week over the last 12 months, so the sales trends show numbers for every period. Their dates are counted back from the moment you seed. The other services don't have them
+- 3 orders, one for each payment method, each with one order part that has a text and an image, and a delivery address. They are at the same stage as in the other services' seeds: order 1 `processed` (DHL is taking it to PRINTZ), order 2 `in transit` (DHL's last leg to the customer) and order 3 `processed` (it waits at the warehouse for cushions from Hong Kong). Their expected deliveries are the Control Tower seed's: in about 4 days, 1 day and 18 days
+- 110 older, `delivered` orders (ids 4–113) of the 3 pre-made products, about two a week over the last 12 months (the newest 4 days ago), so the sales trends show numbers for every period. Their dates are counted back from the moment you seed. The Control Tower, the warehouse, DHL and PRINTZ have them too, so they can be confirmed, reported and returned like any delivered order
 - 4 order defects: `Damaged` (id 1), `Not Received` (2), `Incorrect Quantity` (3) and `Return` (4); no order reports
 
 The seed sets the ids itself (starting at 1), so the sample data can be referred to by id in tests.
@@ -736,11 +736,11 @@ The seeded customers all share one password, `dolphin67` (the seed stores only i
 
 | Customer | Email | Type | Seeded order |
 | --- | --- | --- | --- |
-| Lukas (1) | `studentlukas@hz.nl` | B2B | 1, `processed` |
-| Tyrone (2) | `studenttyrone@hz.nl` | B2C | none |
-| Andrei (3) | `studentandrei@hz.nl` | B2C | 2, `in transit` |
-| Darina (4) | `studentdarina@hz.nl` | B2C | 3, `processed` |
-| Ula (5) | `studentula@hz.nl` | B2C | none |
+| Lukas (1) | `studentlukas@hz.nl` | B2B | 1, `processed`; delivered: 4, 9, 14, … |
+| Tyrone (2) | `studenttyrone@hz.nl` | B2C | delivered: 5, 10, 15, … |
+| Andrei (3) | `studentandrei@hz.nl` | B2C | 2, `in transit`; delivered: 6, 11, 16, … |
+| Darina (4) | `studentdarina@hz.nl` | B2C | 3, `processed`; delivered: 7, 12, 17, … |
+| Ula (5) | `studentula@hz.nl` | B2C | delivered: 8, 13, 18, … |
 
 Upgrading a database from before the status delays: the `add_status_delay` migration gives every status a delay of 0 and adds `placed` and `payment delayed` (with the next free ids). Run `npm run prisma:seed` afterwards to get the fixed ids above.
 

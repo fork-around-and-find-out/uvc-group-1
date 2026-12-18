@@ -7,8 +7,22 @@ const adapter = new PrismaBetterSqlite3({
 });
 const prisma = new PrismaClient({ adapter });
 
-// A date N hours from now, like the Control Tower's seed
+// A date N hours from now, like the other services' seeds
 const hoursFromNow = (hours: number) => new Date(Date.now() + hours * 60 * 60 * 1000);
+
+// Every service's seed has the same orders, at the same stage of the flow; the Control Tower's seed has each of their
+// status changes. When nothing is delayed, an order reaches the customer this many hours after the webshop handed it
+// to the warehouse ('processed'). The other seeds count with the same hours.
+const DELIVERED_AFTER_HOURS = 94;
+
+// Where each customer has their orders delivered. PRINTZ asks the webshop for it when it books DHL to the customer.
+const DELIVERY_ADDRESSES: Record<number, string> = {
+  1: 'Lukas, Stationsstraat 12, 4331 JA Middelburg, Netherlands',
+  2: 'Tyrone, Molenweg 8, 4381 AB Vlissingen, Netherlands',
+  3: 'Andrei, Kerkstraat 21, 4461 HD Goes, Netherlands',
+  4: 'Darina, Havenplein 3, 4301 AC Zierikzee, Netherlands',
+  5: 'Ula, Dorpsstraat 45, 4325 BC Renesse, Netherlands',
+};
 
 async function main() {
   console.log('Starting database seed...');
@@ -73,14 +87,18 @@ async function main() {
     ],
   });
 
-  // The same three orders the other services' seeds have, at the same stage: order 1 went to the warehouse and DHL is
-  // taking it to PRINTZ, order 2 is on DHL's last leg to the customer, order 3 waits for Hong Kong. All three are
-  // still on their way, so none is delivered yet. Their expected deliveries are the Control Tower seed's.
+  // The same three orders the other services' seeds have, at the same stage. All three are still on their way, so none
+  // is delivered yet. Their expected deliveries are the Control Tower seed's: DELIVERED_AFTER_HOURS after the hand-over.
+  // - Order 1 was paid by bank transfer: the staff saw the payment 8 hours ago, the warehouse has packed it and DHL is
+  //   booked to take it to PRINTZ.
+  // - Order 2 was paid by card 70 hours ago; PRINTZ printed it and DHL left with it to the customer a day ago.
+  // - Order 3 was paid with Wero 26 hours ago. The warehouse had no white cushions left, so it waits for the ones
+  //   Hong Kong makes (15 days), and goes on from there.
   await prisma.order.createMany({
     data: [
-      { id: 1, customerId: 1, customerType: "B2B", paymentMethod: "bank-transfer", priceCents: 20000000, statusId: 3, estimatedDelivery: hoursFromNow(48) },
-      { id: 2, customerId: 3, customerType: "B2C", paymentMethod: "credit-card", priceCents: 2000, statusId: 2, estimatedDelivery: hoursFromNow(24) },
-      { id: 3, customerId: 4, customerType: "B2C", paymentMethod: "wero", priceCents: 5000, statusId: 3, estimatedDelivery: hoursFromNow(240) }
+      { id: 1, customerId: 1, customerType: "B2B", paymentMethod: "bank-transfer", priceCents: 36000000, statusId: 3, createdAt: hoursFromNow(-30), estimatedDelivery: hoursFromNow(-8 + DELIVERED_AFTER_HOURS), deliveryAddress: DELIVERY_ADDRESSES[1] },
+      { id: 2, customerId: 3, customerType: "B2C", paymentMethod: "credit-card", priceCents: 2200, statusId: 2, createdAt: hoursFromNow(-70), estimatedDelivery: hoursFromNow(-70 + DELIVERED_AFTER_HOURS), deliveryAddress: DELIVERY_ADDRESSES[3] },
+      { id: 3, customerId: 4, customerType: "B2C", paymentMethod: "wero", priceCents: 12500, statusId: 3, createdAt: hoursFromNow(-26), estimatedDelivery: hoursFromNow(-26 + 15 * 24 + DELIVERED_AFTER_HOURS), deliveryAddress: DELIVERY_ADDRESSES[4] }
     ]
   });
 
@@ -88,12 +106,15 @@ async function main() {
     data: [
       { id: 1, orderId: 1, sku: '02-L-W-00', quantity: 20000 },
       { id: 2, orderId: 2, sku: '03-M-B-00', quantity: 1 },
-      { id: 3, orderId: 3, sku: '01-S-P-00', quantity: 5 }
+      { id: 3, orderId: 3, sku: '06-M-W-00', quantity: 5 }
     ]
   });
 
   // US-031 (#164): pre-made products sold over the last 12 months, about two orders a week,
-  // so the sales trends in the Control Tower show numbers for every period
+  // so the sales trends in the Control Tower show numbers for every period.
+  // They went through the whole flow and are delivered: the Control Tower, the warehouse, DHL and PRINTZ have them too,
+  // made with the same formula (keep it the same in their seeds). The newest was ordered 4 days ago, so DHL had the
+  // time to deliver it (DELIVERED_AFTER_HOURS).
   const HISTORY_SKUS = ['02-L-W-01', '03-M-B-01', '01-S-P-01', '02-L-W-01', '03-M-B-01', '02-L-W-01'];
   const PRICES: Record<string, number> = { '01-S-P-01': 1700, '02-L-W-01': 1600, '03-M-B-01': 2000 };
   const DAY_MS = 24 * 60 * 60 * 1000;
@@ -101,7 +122,7 @@ async function main() {
   const history = Array.from({ length: HISTORY_ORDERS }, (_, i) => {
     const sku = HISTORY_SKUS[i % HISTORY_SKUS.length];
     const quantity = 1 + ((i * 7) % 5);
-    const daysAgo = i * 3 + 1;
+    const daysAgo = i * 3 + 4;
     return { id: 4 + i, sku, quantity, daysAgo, customerId: 1 + (i % 5), priceCents: PRICES[sku] * quantity };
   });
   await prisma.order.createMany({
@@ -110,11 +131,14 @@ async function main() {
       customerId,
       // As the customers above: only customer 1 is a business
       customerType: customerId === 1 ? 'B2B' : 'B2C',
+      // Paid straight away, so the webshop handed it to the warehouse when it was placed
       paymentMethod: 'credit-card',
       priceCents,
-      // All delivered: DHL has no shipments for them, and 'in transit' is read from DHL
+      // Delivered: DHL's shipment to the customer is delivered, and the webshop reads that from DHL
       statusId: 1,
       createdAt: new Date(Date.now() - daysAgo * DAY_MS),
+      estimatedDelivery: new Date(Date.now() - daysAgo * DAY_MS + DELIVERED_AFTER_HOURS * 60 * 60 * 1000),
+      deliveryAddress: DELIVERY_ADDRESSES[customerId],
     })),
   });
   await prisma.orderPart.createMany({
@@ -125,7 +149,7 @@ async function main() {
     data: [
       { id: 1, orderPartId: 1, color: "white", size: "L", text: "Best Boss" },
       { id: 2, orderPartId: 2, color: "black", size: "M", text: "Give Me Chocolate" },
-      { id: 3, orderPartId: 3, color: "pink", size: "S", text: "Best Friends Forever" }
+      { id: 3, orderPartId: 3, color: "pink", size: "M", text: "Best Friends Forever" }
     ]
   });
 

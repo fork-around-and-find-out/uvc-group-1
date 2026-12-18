@@ -57,7 +57,7 @@
 
 <Card
 	title={search ? `Results for “${search}”` : 'All orders'}
-	meta="Sorted by expected delivery"
+	meta="Open orders first, by expected delivery"
 	footer="Showing {visible.length} of {orders.length} orders · All delivery dates shown in CET"
 >
 	<table>

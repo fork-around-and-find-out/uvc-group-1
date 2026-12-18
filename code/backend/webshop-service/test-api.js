@@ -111,9 +111,9 @@ const newFakes = () => ({
   warehouse: [],
   // PRINTZ's production orders: { id, gfuOrderId, sku, status }, starting with the ones PRINTZ's seed has for orders 1-3
   printz: [
-    { id: 1, gfuOrderId: 1, sku: '02-L-W-00', status: { label: 'Delayed' } },
+    { id: 1, gfuOrderId: 1, sku: '02-L-W-00', status: { label: 'Received' } },
     { id: 2, gfuOrderId: 2, sku: '03-M-B-00', status: { label: 'Ready for Pickup' } },
-    { id: 3, gfuOrderId: 3, sku: '01-S-P-00', status: { label: 'Delayed' } },
+    { id: 3, gfuOrderId: 3, sku: '06-M-W-00', status: { label: 'Received' } },
   ],
   // DHL's shipments, set by the tests: { id, gfuOrderId, route, orderStatus: { label }, pickupDate }
   dhl: [],
