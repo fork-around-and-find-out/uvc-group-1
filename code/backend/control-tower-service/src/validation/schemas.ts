@@ -155,6 +155,13 @@ export const stockThresholdInputSchema = z.object({
     .min(0, 'Threshold cannot be negative'),
 });
 
+// Body of POST /stock-tasks: the warehouse reports a product whose stock went to or below its threshold
+export const createStockTaskInputSchema = z.object({
+  sku: z.string().trim().min(1, "SKU is mandatory"),
+  quantity: z.number().int().min(0, "Quantity cannot be negative"),
+  threshold: z.number().int().min(0, "Threshold cannot be negative"),
+});
+
 // export
 export type CreateControlTowerStaffInput = z.infer<typeof createControlTowerStaffInputSchema>;
 export type UpdateControlTowerStaffInput = z.infer<typeof updateControlTowerStaffInputSchema>;
@@ -171,3 +178,4 @@ export type CreatePurchaseOrderInput = z.infer<typeof createPurchaseOrderInputSc
 export type PurchaseOrderStatusInput = z.infer<typeof purchaseOrderStatusInputSchema>;
 export type PurchaseOrderExceptionInput = z.infer<typeof purchaseOrderExceptionInputSchema>;
 export type StockThresholdInput = z.infer<typeof stockThresholdInputSchema>;
+export type CreateStockTaskInput = z.infer<typeof createStockTaskInputSchema>;

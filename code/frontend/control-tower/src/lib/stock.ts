@@ -1,4 +1,4 @@
-import type { ApiStockItem } from './api.ts';
+import type { ApiStockItem, ApiStockTask } from './api.ts';
 
 // The status of a product's stock against its re-order threshold. With the default threshold of 0
 // a product is only flagged once it has run out.
@@ -23,3 +23,8 @@ export function parseThreshold(value: number | string | null | undefined): numbe
 	const threshold = typeof value === 'number' ? value : /^\s*\d+\s*$/.test(value) ? Number(value) : NaN;
 	return Number.isSafeInteger(threshold) && threshold >= 0 ? threshold : null;
 }
+
+// The text of a stock task: the new quantity, the threshold and the purchase order that refills it
+export const stockTaskText = ({ quantity, threshold, purchaseOrderId }: ApiStockTask) =>
+	`Stock went to ${quantity}, at or below its re-order threshold of ${threshold}. ` +
+	(purchaseOrderId === null ? 'No purchase order refills it yet.' : `PO-${purchaseOrderId} refills it.`);
