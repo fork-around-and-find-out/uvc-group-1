@@ -26,7 +26,8 @@ const order = (id: number, ownerName: string, status: string, type: 'B2B' | 'B2C
 	status,
 	estimatedDelivery: '2026-12-22T12:00:00.000Z',
 	delivered,
-	daysLate: 0
+	daysLate: 0,
+	overdue: false
 });
 
 const delay = (id: number, orderId: number, author: string, days: number, reason: string | null, purchaseOrderId: number | null = null): ApiDelay => ({

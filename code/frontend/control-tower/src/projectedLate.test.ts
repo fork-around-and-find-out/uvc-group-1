@@ -1,7 +1,8 @@
 // #268: an order is projected late when it will arrive after its deadline, 5 days after it was placed
 import { describe, expect, it } from 'vitest';
 
-import { DELIVERY_DAYS, projectedDaysLate } from '#lib/controlTower.svelte.ts';
+import { DELIVERY_DAYS, projectedDaysLate, taskUrgency } from '#lib/controlTower.svelte.ts';
+import type { Customer } from '#lib/sampleData.ts';
 
 // Placed on 1 December at noon, so its deadline is 6 December at noon
 const ORDERED = '2026-12-01T12:00:00.000Z';
@@ -38,5 +39,22 @@ describe('projected late (#268)', () => {
 	it('without the order date, is late once the expected delivery has passed', () => {
 		expect(projectedDaysLate('2026-12-07T12:00:00.000Z', undefined, AFTER_DEADLINE)).toBe(2);
 		expect(projectedDaysLate('2026-12-10T12:00:00.000Z', undefined, AFTER_DEADLINE)).toBe(0);
+	});
+});
+
+describe('task urgency (#268)', () => {
+	const consumer: Customer = { name: 'Customer', type: 'B2C', email: 'customer@example.com', phone: '+31600000000' };
+	const business: Customer = { ...consumer, type: 'B2B' };
+
+	it('is Medium for a projected late order that is not overdue yet', () => {
+		expect(taskUrgency({ orderOverdue: false, customer: consumer })).toBe('Medium');
+	});
+
+	it('is High for an overdue order', () => {
+		expect(taskUrgency({ orderOverdue: true, customer: consumer })).toBe('High');
+	});
+
+	it('is High for a business customer', () => {
+		expect(taskUrgency({ orderOverdue: false, customer: business })).toBe('High');
 	});
 });

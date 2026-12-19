@@ -45,6 +45,8 @@ export interface OrderView {
 	// Projected late (#268): whole days the order will arrive after its deadline, 5 days after it was placed;
 	// 0 when it will be on time or is delivered
 	daysLate: number;
+	// Overdue: its estimated delivery time has passed and the customer doesn't have it yet
+	overdue: boolean;
 }
 
 export interface TaskView {
@@ -59,7 +61,10 @@ export interface TaskView {
 	partner: PartnerId | undefined;
 	// The status of the task's order right now
 	status: string;
+	// The order is projected late (#268)
 	orderLate: boolean;
+	// The order is overdue: past its estimated delivery time and not delivered
+	orderOverdue: boolean;
 }
 
 export interface UpdateView {
@@ -146,6 +151,13 @@ export function projectedDaysLate(estimatedDelivery: string, orderedAt: string |
 	const deadline = orderedAt ? new Date(orderedAt).getTime() + DELIVERY_DAYS * DAY_MS : new Date(estimatedDelivery).getTime();
 	const lateMs = arrival - deadline;
 	return lateMs <= 0 ? 0 : Math.ceil(lateMs / DAY_MS);
+}
+
+// How urgent a task is: High for business customers and for orders that are really overdue.
+// Projected late orders are Medium: they may still be on time for the customer, and many orders
+// waiting on stock would otherwise all be High (#268)
+export function taskUrgency(task: Pick<TaskView, 'orderOverdue' | 'customer'>): 'High' | 'Medium' {
+	return task.orderOverdue || task.customer?.type === 'B2B' ? 'High' : 'Medium';
 }
 
 // All times are shown in CET, wherever the browser is
@@ -247,7 +259,8 @@ export function showData(
 				status: formatStatus(order.status),
 				estimatedDelivery: order.estimatedDeliveryTime,
 				delivered,
-				daysLate: delivered ? 0 : projectedDaysLate(order.estimatedDeliveryTime, webshopOrder?.createdAt, now)
+				daysLate: delivered ? 0 : projectedDaysLate(order.estimatedDeliveryTime, webshopOrder?.createdAt, now),
+				overdue: !delivered && new Date(order.estimatedDeliveryTime).getTime() < now.getTime()
 			};
 		})
 		.sort((a, b) => a.estimatedDelivery.localeCompare(b.estimatedDelivery));
@@ -265,12 +278,14 @@ export function showData(
 				ownerName: order?.ownerName ?? 'Unknown',
 				partner: order?.partner,
 				status: order?.status ?? 'Unknown',
-				orderLate: (order?.daysLate ?? 0) > 0
+				orderLate: (order?.daysLate ?? 0) > 0,
+				orderOverdue: order?.overdue ?? false
 			};
 		})
 		.sort(
 			(a, b) =>
 				Number(b.customer?.type === 'B2B') - Number(a.customer?.type === 'B2B') ||
+				Number(b.orderOverdue) - Number(a.orderOverdue) ||
 				Number(b.orderLate) - Number(a.orderLate) ||
 				a.orderId - b.orderId ||
 				a.id - b.id

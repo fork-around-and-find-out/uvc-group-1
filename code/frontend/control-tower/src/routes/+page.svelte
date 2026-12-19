@@ -10,7 +10,7 @@
 	import ShipmentTracker from '#lib/components/ShipmentTracker.svelte';
 	import StatCard from '#lib/components/StatCard.svelte';
 	import type { ApiStockItem } from '#lib/api.ts';
-	import { controlTower, formatDay, formatDayAndTime, type TaskView } from '#lib/controlTower.svelte.ts';
+	import { controlTower, formatDay, formatDayAndTime, taskUrgency } from '#lib/controlTower.svelte.ts';
 	import { delayAlerts } from '#lib/delays.ts';
 	import { latePurchaseOrders, poNumber, RECEIVED, statusOf } from '#lib/purchaseOrders.ts';
 	import { lowStock, stockLevelStatus, stockShare } from '#lib/stock.ts';
@@ -84,8 +84,8 @@
 	// The delay alert first (US-026), then the stock
 	let alerts = $derived([...delayAlerts(controlTower.delays, orders), ...stockAlerts]);
 
-	// Tasks of projected late orders and of business customers come first in the list, so they are the urgent ones
-	const urgency = (task: TaskView) => (task.orderLate || task.customer?.type === 'B2B' ? 'High' : 'Medium');
+	// Tasks of business customers and of late orders come first in the list
+	const urgency = taskUrgency;
 	let attention = $derived(tasks.slice(0, 4));
 	// Only the first urgent task gets the filled button, so there is one clear next step
 	let firstUrgent = $derived(attention.find((task) => urgency(task) === 'High')?.id);
