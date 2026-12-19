@@ -4,6 +4,7 @@ import { parcelFor } from '../lib/parcel.js';
 import { HttpError } from '../middleware/errorHandling.js';
 import type { PrintzStatus } from '../generated/prisma/client.js';
 import type { CreateOrderInput, OrderFilterQuery, PaginationQuery, UpdateOrderInput } from '../validation/schemas.js';
+import { config } from '../config.js';
 
 // Every order is returned with its full status, not just the statusId
 const withStatus = { status: true } as const;
@@ -14,11 +15,11 @@ const withCustomerOrderLink = <T extends { gfuOrderId: number }>(order: T) => ({
 });
 
 // The Control Tower keeps the history of every GIFTS-4-U order; PRINTZ sends it each of its status changes
-const CONTROL_TOWER_SERVICE_URL = process.env.CONTROL_TOWER_SERVICE_URL || 'http://localhost:4000';
+const CONTROL_TOWER_SERVICE_URL = config.controlTowerServiceUrl;
 // DHL brings a finished order from PRINTZ to the customer
-const DHL_SERVICE_URL = process.env.DHL_SERVICE_URL || 'http://localhost:4004';
+const DHL_SERVICE_URL = config.dhlServiceUrl;
 // The webshop has the customer's delivery address and the number of products, which DHL needs
-const WEBSHOP_SERVICE_URL = process.env.WEBSHOP_SERVICE_URL || 'http://localhost:4008';
+const WEBSHOP_SERVICE_URL = config.webshopServiceUrl;
 const REQUEST_TIMEOUT_MS = 5000;
 
 // The author is PRINTZ's name exactly as the Control Tower seed has it (case-sensitive)
@@ -32,7 +33,7 @@ export const DHL_ROUTE = 'PRINTZ - customer';
 export class OrderService {
   // --- Orders ---
 
-  // US-014: PRINTZ's queue. Within the same status, B2B orders come before B2C orders ('B2B' sorts before 'B2C'),
+  // PRINTZ's queue. Within the same status, B2B orders come before B2C orders ('B2B' sorts before 'B2C'),
   // then the one the customer ordered first
   async getAllOrders({ limit, offset }: PaginationQuery = { offset: 0 }, { gfuOrderId }: OrderFilterQuery = {}) {
     const orders = await prisma.printzOrder.findMany({

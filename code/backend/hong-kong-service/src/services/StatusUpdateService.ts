@@ -1,8 +1,9 @@
 import { cetTimestamp } from '../lib/dates.js';
+import { config } from '../config.js';
 
-const CONTROL_TOWER_SERVICE_URL = process.env.CONTROL_TOWER_SERVICE_URL || 'http://localhost:4000';
+const CONTROL_TOWER_SERVICE_URL = config.controlTowerServiceUrl;
 // Only used on Ready for pickup, to hand the order to DHL as a normal DHL order
-const DHL_SERVICE_URL = process.env.DHL_SERVICE_URL || 'http://localhost:4004';
+const DHL_SERVICE_URL = config.dhlServiceUrl;
 const TIMEOUT_MS = 2000;
 // Hong Kong's name in the Control Tower seed, spelled exactly the same
 const HONG_KONG_ORGANIZATION = 'Hong Kong';

@@ -1,9 +1,10 @@
 import { prisma } from '../lib/prisma.js';
 import { HttpError } from '../middleware/errorHandling.js';
 import { PaginationQuery, StockThresholdInput } from '../validation/schemas.js';
+import { config } from '../config.js';
 
 // The Control Tower starts the Reorder stock flow and sends the purchase order to Hong Kong
-const CONTROL_TOWER_SERVICE_URL = process.env.CONTROL_TOWER_SERVICE_URL || 'http://localhost:4000';
+const CONTROL_TOWER_SERVICE_URL = config.controlTowerServiceUrl;
 const REQUEST_TIMEOUT_MS = 5000;
 // The status a purchase order gets once the warehouse has it
 const RECEIVED_STATUS = 'Received';

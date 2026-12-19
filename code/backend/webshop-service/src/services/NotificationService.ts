@@ -1,7 +1,8 @@
 import { formatDate } from './DeliveryService.js';
+import { config } from '../config.js';
 
 // GIFTS-4-U's own inbox for alerts about B2B orders (NFR1)
-const STAFF_EMAIL = process.env.STAFF_EMAIL || 'hello@gifts-4-u.com';
+const STAFF_EMAIL = config.staffEmail;
 
 export interface Email {
   to: string;
@@ -41,7 +42,7 @@ export class NotificationService {
   }
 
   // A delay on a B2B order is priority: GIFTS-4-U's staff get an email too, with what the Control Tower's alert
-  // shows (US-026, NFR1)
+  // shows (NFR1)
   async sendPriorityDelay(
     order: { id: number; status: string; customer: { username: string } },
     reason: string,

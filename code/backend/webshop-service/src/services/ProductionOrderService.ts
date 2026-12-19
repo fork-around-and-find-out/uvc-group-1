@@ -1,5 +1,7 @@
+import { config } from '../config.js';
+
 // PRINTZ prints the products of an order. The webshop creates the order there and reads it back to show its status.
-const PRINTZ_SERVICE_URL = process.env.PRINTZ_SERVICE_URL || 'http://localhost:4005';
+const PRINTZ_SERVICE_URL = config.printzServiceUrl;
 const TIMEOUT_MS = 2000;
 
 export interface ProductionOrder {
@@ -40,7 +42,7 @@ export class ProductionOrderService {
   // - Every order gets one, ready-made products too: the warehouse ships every order to PRINTZ.
   // - PRINTZ takes one SKU: the first personalised product's, or the first product's when nothing is personalised.
   // - It is skipped when PRINTZ already has an order for it, so it is never created twice.
-  // - US-014: it gets the customer type and the order date, so PRINTZ produces B2B orders first, then the oldest.
+  // - it gets the customer type and the order date, so PRINTZ produces B2B orders first, then the oldest.
   // The order is already saved in the webshop, so a PRINTZ that can't be reached or refuses it is logged, not thrown.
   async send(gfuOrderId: number, parts: ProductionOrderPart[], customerType: string, orderedAt: Date) {
     try {

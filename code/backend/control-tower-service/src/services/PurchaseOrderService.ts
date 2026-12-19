@@ -4,8 +4,9 @@ import { HttpError } from '../middleware/errorHandling.js';
 import { DelayService } from './DelayService.js';
 import { RESTOCK_ACTION, TaskService } from './TaskService.js';
 import type { CreatePurchaseOrderInput, PaginationQuery, PurchaseOrderExceptionInput, PurchaseOrderStatusInput } from '../validation/schemas.js';
+import { config } from '../config.js';
 
-const HONG_KONG_SERVICE_URL = process.env.HONG_KONG_SERVICE_URL || 'http://localhost:4002';
+const HONG_KONG_SERVICE_URL = config.hongKongServiceUrl;
 const TIMEOUT_MS = 2000;
 // Hong Kong's name in the seed. Only Hong Kong reports exceptions, so those come without an author
 const HONG_KONG_ORGANIZATION = 'Hong Kong';
@@ -20,7 +21,7 @@ const taskService = new TaskService();
 const delayService = new DelayService();
 
 export class PurchaseOrderService {
-  // Every purchase order with the exceptions Hong Kong reported on it, oldest first (US-020)
+  // Every purchase order with the exceptions Hong Kong reported on it, oldest first
   async getAll({ limit, offset }: PaginationQuery = { offset: 0 }) {
     return prisma.purchaseOrder.findMany({
       include: { exceptions: { orderBy: { id: 'asc' } } },
@@ -131,7 +132,7 @@ export class PurchaseOrderService {
     }
   }
 
-  // Not enough stock for an order: staff get a task with the SKU, how many are short and the order (US-026).
+  // Not enough stock for an order: staff get a task with the SKU, how many are short and the order.
   // Nothing when the purchase order only refills the stock, or is for an order the Control Tower doesn't have
   private async addRestockTask(purchaseOrder: { id: number; sku: string; quantity: number; orderId: number | null }, shortfall: number) {
     const { id, sku, quantity, orderId } = purchaseOrder;

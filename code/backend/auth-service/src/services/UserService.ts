@@ -3,8 +3,9 @@ import jwt from 'jsonwebtoken';
 import { prisma } from '../lib/prisma.js';
 import { HttpError } from '../middleware/errorHandling.js';
 import type { JwtPayload, Role } from '../types/index.js';
+import { config } from '../config.js';
 
-const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '7d';
+const JWT_EXPIRES_IN = config.jwtExpiresIn;
 
 export class UserService {
   async register(email: string, password: string) {
@@ -35,6 +36,6 @@ export class UserService {
 
   private signToken(user: { id: number; email: string; role: string }) {
     const payload: JwtPayload = { sub: user.id, email: user.email, role: user.role as Role };
-    return jwt.sign(payload, process.env.JWT_SECRET!, { expiresIn: JWT_EXPIRES_IN } as jwt.SignOptions);
+    return jwt.sign(payload, config.jwtSecret, { expiresIn: JWT_EXPIRES_IN } as jwt.SignOptions);
   }
 }
