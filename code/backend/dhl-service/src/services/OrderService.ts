@@ -52,7 +52,7 @@ export class OrderService {
     return withExpectedDelivery(order);
   }
 
-  // New orders start at the initial status: the one with the lowest id ('picked up' in the seed)
+  // New orders start at the initial status: the one with the lowest id ('pickup planned' in the seed, #269)
   async createOrder(input: CreateOrderInput) {
     const initialStatus = await prisma.status.findFirst({ orderBy: { id: 'asc' } });
     if (!initialStatus) throw new HttpError(409, 'No statuses exist yet, so the order cannot be created');

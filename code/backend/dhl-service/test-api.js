@@ -101,9 +101,9 @@ const tests = [
   { name: 'Unknown order returns 404', expect: 404, fn: () => request('GET', '/orders/99999') },
   { name: 'Invalid order id returns 400', expect: 400, fn: () => request('GET', '/orders/abc') },
   {
-    name: 'Create order starts at the initial status', expect: 201,
+    name: 'Create order starts at pickup planned (#269)', expect: 201,
     fn: () => request('POST', '/orders', { body: newOrder }),
-    check: (res) => res.data?.data?.gfuOrderId === 42 && res.data.data.statusId === 1 && res.data.data.orderStatus?.id === 1
+    check: (res) => res.data?.data?.gfuOrderId === 42 && res.data.data.statusId === 1 && res.data.data.orderStatus?.label === 'pickup planned'
       && res.data.data.fragile === false,
   },
   {

@@ -64,7 +64,7 @@ describe('The shipment on the Dashboard', () => {
 	it('has a step for every status of Hong Kong, DHL and the warehouse', () => {
 		const steps = (...statuses: (string | null)[]) => statuses.map((status) => stepOf(po(status)));
 		expect(steps(null, 'Confirmed', 'Preparing')).toEqual([0, 0, 0]);
-		expect(steps('Ready for pickup')).toEqual([1]);
+		expect(steps('Ready for pickup', 'Pickup planned')).toEqual([1, 1]);
 		expect(steps('Picked up', 'Processing', 'In transit', 'Staff shortage', 'Road accident', 'Stuck in customs')).toEqual([2, 2, 2, 2, 2, 2]);
 		expect(steps('Delivered')).toEqual([3]);
 	});

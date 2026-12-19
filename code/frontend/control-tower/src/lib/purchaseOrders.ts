@@ -115,6 +115,8 @@ const STEP_OF_STATUS: Record<string, number> = {
 	Confirmed: 0,
 	Preparing: 0,
 	'Ready for pickup': 1,
+	// DHL is booked but hasn't collected it yet (#269)
+	'Pickup planned': 1,
 	// It is there, and the warehouse still has to confirm it
 	Delivered: 3
 };
