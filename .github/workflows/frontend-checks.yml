@@ -1,0 +1,51 @@
+name: Frontend checks
+
+# Checks every frontend (portal) on every push and pull request, one job per frontend:
+# - Type check: `npm run check`, svelte-check on the Svelte and TypeScript code
+# - Unit tests: `npm test`, the Vitest tests in the frontend's src/ folder
+# - Build: `npm run build`, the static site that is served in production
+# The backend has the same checks in backend-set-up.yaml and tests.yml.
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: frontend-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend-checks:
+    name: Check ${{ matrix.frontend }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # Every folder in code/frontend/ with a package.json of its own
+        frontend:
+          - control-tower
+          - dhl
+          - hong-kong
+          - printz
+          - warehouse
+          - webshop
+    defaults:
+      run:
+        working-directory: code/frontend/${{ matrix.frontend }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: code/frontend/${{ matrix.frontend }}/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Type check
+        run: npm run check
+      - name: Unit tests
+        run: npm test
+      - name: Build
+        run: npm run build
