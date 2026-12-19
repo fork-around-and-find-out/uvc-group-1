@@ -1,7 +1,7 @@
 import { prisma } from '../lib/prisma.js';
 import { calculateExpectedArrival, cetTimestamp } from '../lib/dates.js';
 import { HttpError } from '../middleware/errorHandling.js';
-import { CreateOrderInput, OrderExceptionInput, OrderFilterQuery, PaginationQuery } from '../validation/schemas.js';
+import type { CreateOrderInput, OrderExceptionInput, OrderFilterQuery, PaginationQuery } from '../validation/schemas.js';
 import { statusUpdateService } from './StatusUpdateService.js';
 
 // The last status of a Hong Kong order; only then does DHL get the order
@@ -22,7 +22,7 @@ export class OrderService {
   // Get one order with its status
   async getById(id: number) {
     const order = await prisma.order.findUnique({
-      where: { id: id },
+      where: { id },
       include: { status: true },
     });
 
@@ -55,7 +55,7 @@ export class OrderService {
 
     const requestedDate = new Date(input.requestedDate);
     const order = await prisma.order.create({
-      data: { ...input, requestedDate: requestedDate, expectedArrival: calculateExpectedArrival(requestedDate, 0) },
+      data: { ...input, requestedDate, expectedArrival: calculateExpectedArrival(requestedDate, 0) },
       include: { status: true },
     });
     // Not awaited, so Hong Kong answers straight away and the status is sent in the background
@@ -72,9 +72,9 @@ export class OrderService {
     const totalDelay = existingOrder.delayDays + delayDays;
 
     const order = await prisma.order.update({
-      where: { id: id },
+      where: { id },
       data: {
-        statusId: statusId,
+        statusId,
         delayDays: totalDelay,
         expectedArrival: calculateExpectedArrival(existingOrder.requestedDate, totalDelay),
       },
@@ -103,8 +103,8 @@ export class OrderService {
 
     const delayDays = existingOrder.delayDays + input.delayDays;
     const order = await prisma.order.update({
-      where: { id: id },
-      data: { delayDays: delayDays, expectedArrival: calculateExpectedArrival(existingOrder.requestedDate, delayDays) },
+      where: { id },
+      data: { delayDays, expectedArrival: calculateExpectedArrival(existingOrder.requestedDate, delayDays) },
     });
     // Not awaited, so Hong Kong answers straight away and the exception is sent in the background
     statusUpdateService.reportException(order.gfuOrderId, exception, order.expectedArrival);

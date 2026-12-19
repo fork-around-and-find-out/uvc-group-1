@@ -1,6 +1,6 @@
 import { prisma } from '../lib/prisma.js';
 import { HttpError } from '../middleware/errorHandling.js';
-import { PaginationQuery } from '../validation/schemas.js';
+import type { PaginationQuery } from '../validation/schemas.js';
 
 export class StockService {
   // Get all stock items
@@ -15,7 +15,7 @@ export class StockService {
   // Get one stock item by its SKU
   async getBySku(sku: string) {
     const item = await prisma.stock.findUnique({
-      where: { sku: sku },
+      where: { sku },
     });
 
     if (!item) {

@@ -64,7 +64,7 @@ export class PurchaseOrderService {
       sku: purchaseOrder.sku,
       quantity: purchaseOrder.quantity,
       stock: await stockService.getBySku(purchaseOrder.sku),
-      startedOrders: startedOrders,
+      startedOrders,
     };
   }
 

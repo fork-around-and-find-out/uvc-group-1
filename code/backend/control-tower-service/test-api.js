@@ -40,9 +40,9 @@ const del = (path) => request('DELETE', path);
 // Stops the test with an error if the check is false
 function check(name, passed, response) {
   if (!passed) {
-    throw new Error(name + ' failed: ' + JSON.stringify(response));
+    throw new Error(`${name  } failed: ${  JSON.stringify(response)}`);
   }
-  console.log('ok - ' + name);
+  console.log(`ok - ${  name}`);
 }
 
 async function main() {
@@ -146,7 +146,7 @@ async function main() {
   const taskForUnknownOrder = await post('/tasks', { orderId: 999999, description: 'Test', action: 'TEST' });
   check('Task for unknown order returns 404', taskForUnknownOrder.status === 404, taskForUnknownOrder);
 
-  const invalidTask = await post('/tasks', { orderId: orderId, description: '', action: 'TEST' });
+  const invalidTask = await post('/tasks', { orderId, description: '', action: 'TEST' });
   check('Empty task description returns 400', invalidTask.status === 400, invalidTask);
 
   // Only deletes a task that doesn't exist, so the seeded tasks stay
@@ -168,25 +168,25 @@ async function main() {
   const updatedStatusChange = await patch(`/status-changes/${statusChangeId}`, { newStatus: statusChange.body.data.newStatus });
   check('Update status change', updatedStatusChange.status === 200, updatedStatusChange);
 
-  const unknownAuthor = await post('/status-changes', { orderId: orderId, author: 'No Such Organization', lastStatus: 'CREATED', newStatus: 'PICKING' });
+  const unknownAuthor = await post('/status-changes', { orderId, author: 'No Such Organization', lastStatus: 'CREATED', newStatus: 'PICKING' });
   check('Status change by unknown author returns 404', unknownAuthor.status === 404, unknownAuthor);
 
-  const missingAuthor = await post('/status-changes', { orderId: orderId, lastStatus: 'CREATED', newStatus: 'PICKING' });
+  const missingAuthor = await post('/status-changes', { orderId, lastStatus: 'CREATED', newStatus: 'PICKING' });
   check('Status change without author returns 400', missingAuthor.status === 400, missingAuthor);
 
-  const blankAuthor = await post('/status-changes', { orderId: orderId, author: '   ', lastStatus: 'CREATED', newStatus: 'PICKING' });
+  const blankAuthor = await post('/status-changes', { orderId, author: '   ', lastStatus: 'CREATED', newStatus: 'PICKING' });
   check('Status change with blank author returns 400', blankAuthor.status === 400, blankAuthor);
 
-  const numericAuthor = await post('/status-changes', { orderId: orderId, author: orgId, lastStatus: 'CREATED', newStatus: 'PICKING' });
+  const numericAuthor = await post('/status-changes', { orderId, author: orgId, lastStatus: 'CREATED', newStatus: 'PICKING' });
   check('Status change with an id as author returns 400', numericAuthor.status === 400, numericAuthor);
 
-  const invalidStatusChange = await post('/status-changes', { orderId: orderId, author: orgName, lastStatus: 'CREATED', newStatus: '' });
+  const invalidStatusChange = await post('/status-changes', { orderId, author: orgName, lastStatus: 'CREATED', newStatus: '' });
   check('Empty new status returns 400', invalidStatusChange.status === 400, invalidStatusChange);
 
-  const negativeDelay = await post('/status-changes', { orderId: orderId, author: orgName, lastStatus: 'CREATED', newStatus: 'PICKING', delayDays: -1 });
+  const negativeDelay = await post('/status-changes', { orderId, author: orgName, lastStatus: 'CREATED', newStatus: 'PICKING', delayDays: -1 });
   check('Negative delay returns 400', negativeDelay.status === 400, negativeDelay);
 
-  const tooLongDelay = await post('/status-changes', { orderId: orderId, author: orgName, lastStatus: 'CREATED', newStatus: 'PICKING', delayDays: 366 });
+  const tooLongDelay = await post('/status-changes', { orderId, author: orgName, lastStatus: 'CREATED', newStatus: 'PICKING', delayDays: 366 });
   check('Delay of more than a year returns 400', tooLongDelay.status === 400, tooLongDelay);
 
   // --- Delays ---
