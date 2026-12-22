@@ -54,7 +54,9 @@
 					</td>
 					<td>
 						#{task.orderId}
-						{#if task.orderLate}
+						{#if task.orderOverdue}
+							<span class="sub"><Pill text="Late" /></span>
+						{:else if task.orderLate}
 							<span class="sub"><Pill text="Projected late" /></span>
 						{/if}
 					</td>
