@@ -84,6 +84,9 @@ export class OrderService {
       include: { status: true, parts: true },
     });
 
+    // The stock before this order, to see which products it takes to or below their re-order threshold
+    const stockBefore = await prisma.stock.findMany({ where: { sku: { in: input.parts.map((part) => part.sku) } } });
+
     // Take each part out of stock only if the stock covers it; checking and subtracting
     // in one update stops two orders at the same time from both taking the same stock
     // A part the stock doesn't cover is reordered in full and waits for the purchase order, which gets this order's id.
@@ -130,6 +133,16 @@ export class OrderService {
       }
     } catch {
       throw new HttpError(502, `Order ${order.id} was saved, but its stock could not be reordered through the Control Tower`);
+    }
+
+    // Then a task for every product the order took to or below its re-order threshold, after the reorders so it
+    // can name the purchase order. The order is saved, so a Control Tower that cannot be reached is only logged
+    for (const { sku, quantity } of stockBefore) {
+      try {
+        await stockService.reportThresholdCrossed(sku, quantity);
+      } catch (error) {
+        console.error(`Order ${order.id} took ${sku} to its re-order threshold, but the Control Tower got no task for it:`, error);
+      }
     }
 
     return this.getById(order.id);

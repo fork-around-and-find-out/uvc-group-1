@@ -116,7 +116,7 @@ describe('The inbound deliveries', () => {
 
 	it('are counted on the Stock page, with the next arrival', () => {
 		const stock = (rows: PurchaseOrder[]) =>
-			render(Stock, { props: { data: { stock: [], titles: {}, purchaseOrders: rows, loadFailed: false } } }).body;
+			render(Stock, { props: { data: { stock: [], titles: {}, purchaseOrders: rows, stockTasks: [], loadFailed: false } } }).body;
 		expect(stock([po('In transit'), po('Received', { id: 100006 })])).toContain('Next arrival: 20 Jan 2099');
 		expect(stock([])).toContain('View deliveries');
 	});
