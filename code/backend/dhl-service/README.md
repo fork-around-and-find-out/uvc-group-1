@@ -185,7 +185,7 @@ Every new order and status change is also sent to the Control Tower (`POST /stat
 
 ### Validation rules
 
-The request bodies are defined in `src/validation/schema.ts`:
+The request bodies are defined in `src/validation/schemas.ts`:
 
 | Schema | Fields |
 | --- | --- |
@@ -250,7 +250,7 @@ export { orderService } from './OrderService.js';
 import { Router } from 'express';
 import { orderService } from '../services/index.js';
 import { asyncHandler } from '../middleware/errorHandling.js';
-import { paginationQuerySchema } from '../validation/schema.js';
+import { paginationQuerySchema } from '../validation/schemas.js';
 import { sendData } from '../lib/apiResponse.js';
 
 export const ordersRouter = Router();

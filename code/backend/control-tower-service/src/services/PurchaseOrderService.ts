@@ -155,7 +155,7 @@ export class PurchaseOrderService {
           sku: purchaseOrder.sku,
           quantity: purchaseOrder.quantity,
           requestedDate: purchaseOrder.requestedDate.toISOString(),
-          statusId: statusId,
+          statusId,
         }),
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });

@@ -8,7 +8,7 @@ import {
   orderFilterQuerySchema,
   createOrderInputSchema,
   changeOrderStatusInputSchema,
-} from '../validation/schema.js';
+} from '../validation/schemas.js';
 
 export const ordersRouter = Router();
 const orderService = new OrderService();

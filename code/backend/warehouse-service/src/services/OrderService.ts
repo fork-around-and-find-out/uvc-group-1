@@ -1,7 +1,7 @@
 import { prisma } from '../lib/prisma.js';
 import { parcelFor } from '../lib/parcel.js';
 import { HttpError } from '../middleware/errorHandling.js';
-import { CreateOrderInput, PaginationQuery } from '../validation/schemas.js';
+import type { CreateOrderInput, PaginationQuery } from '../validation/schemas.js';
 import { stockService } from './StockService.js';
 
 const DHL_SERVICE_URL = process.env.DHL_SERVICE_URL || 'http://localhost:3000/dhl';
@@ -37,7 +37,7 @@ export class OrderService {
   // Get one order with its status and parts
   async getById(id: number) {
     const order = await prisma.order.findUnique({
-      where: { id: id },
+      where: { id },
       include: { status: true, parts: true },
     });
 
@@ -154,7 +154,7 @@ export class OrderService {
   // Returns the ids of those orders
   async continueWaitingOrders(sku: string) {
     const waitingParts = await prisma.orderPart.findMany({
-      where: { sku: sku, inStock: false },
+      where: { sku, inStock: false },
       orderBy: [{ order: { customerType: 'asc' } }, { orderId: 'asc' }, { id: 'asc' }],
     });
 
@@ -190,7 +190,7 @@ export class OrderService {
     const fragileProducts = await prisma.stock.count({ where: { sku: { in: parts.map((part) => part.sku) }, fragile: true } });
     const products = parts.reduce((sum, part) => sum + part.quantity, 0);
     await this.postJson(`${DHL_SERVICE_URL}/orders`, {
-      gfuOrderId: gfuOrderId,
+      gfuOrderId,
       route: DHL_ROUTE,
       ...parcelFor(products),
       fragile: fragileProducts > 0,
@@ -241,8 +241,8 @@ export class OrderService {
     }
 
     const updated = await prisma.order.update({
-      where: { id: id },
-      data: { statusId: statusId },
+      where: { id },
+      data: { statusId },
       include: { status: true, parts: true },
     });
 
@@ -263,7 +263,7 @@ export class OrderService {
   // Throws a 500 error if the status is missing; the seed always creates it
   async getStatusByLabel(label: string) {
     const status = await prisma.orderStatus.findUnique({
-      where: { label: label },
+      where: { label },
     });
 
     if (!status) {

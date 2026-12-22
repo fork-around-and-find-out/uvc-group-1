@@ -32,9 +32,9 @@ export class StatusUpdateService {
     // Going back a status and choosing the last one again doesn't book a second shipment
     if (await this.isBooked(gfuOrderId)) return;
     await this.post(`${DHL_SERVICE_URL}/orders`, {
-      gfuOrderId: gfuOrderId,
+      gfuOrderId,
       route: DHL_ROUTE,
-      fragile: fragile,
+      fragile,
       weightGrams: quantity * GRAMS_PER_PRODUCT,
       heightMillimeters: 1000,
       widthMillimeters: 800,
@@ -65,7 +65,7 @@ export class StatusUpdateService {
       description: exception.description,
       delayDays: exception.delayDays,
       reportedAt: exception.reportedAt,
-      expectedArrival: expectedArrival,
+      expectedArrival,
     };
     await this.post(`${CONTROL_TOWER_SERVICE_URL}/purchase-orders/${gfuOrderId}/exceptions`, body);
   }

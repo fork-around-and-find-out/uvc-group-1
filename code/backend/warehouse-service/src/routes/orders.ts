@@ -10,7 +10,7 @@ export const ordersRouter = Router();
 ordersRouter.get('/', asyncHandler(async (req, res) => {
   const pagination = paginationQuerySchema.parse(req.query);
   const orders = await orderService.getAll(pagination);
-  sendData(req, res, orders, { pagination: pagination });
+  sendData(req, res, orders, { pagination });
 }));
 
 // GET /orders/:id

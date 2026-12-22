@@ -1,6 +1,6 @@
 import { prisma } from '../lib/prisma.js';
 import { HttpError } from '../middleware/errorHandling.js';
-import { PaginationQuery, StockThresholdInput } from '../validation/schemas.js';
+import type { PaginationQuery, StockThresholdInput } from '../validation/schemas.js';
 
 // The Control Tower starts the Reorder stock flow and sends the purchase order to Hong Kong
 const CONTROL_TOWER_SERVICE_URL = process.env.CONTROL_TOWER_SERVICE_URL || 'http://localhost:4000';
@@ -21,7 +21,7 @@ export class StockService {
   // Get one stock item by its SKU
   async getBySku(sku: string) {
     const item = await prisma.stock.findUnique({
-      where: { sku: sku },
+      where: { sku },
     });
 
     if (!item) {

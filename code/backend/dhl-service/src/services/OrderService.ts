@@ -1,7 +1,7 @@
 import { prisma } from '../lib/prisma.js';
 import { HttpError } from '../middleware/errorHandling.js';
 import { PICKED_UP_STATUS_LABEL, withExpectedDelivery } from '../lib/expectedDelivery.js';
-import type { CreateOrderInput, OrderFilterQuery, PaginationQuery } from '../validation/schema.js';
+import type { CreateOrderInput, OrderFilterQuery, PaginationQuery } from '../validation/schemas.js';
 import type { Status } from '../generated/prisma/client.js';
 
 // Every order is returned with its full status (orderStatus), not just the status id
