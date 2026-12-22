@@ -216,7 +216,7 @@ describe('Control Tower pages', () => {
 		const html = renderAt('/orders', Orders);
 		expect(html).toContain('Current owner');
 		expect(html).toContain('In transit');
-		expect(html).toContain('+2 days late');
+		expect(html).toContain('Projected 2 days late');
 		// Delivered orders are never late, even past their delivery time
 		expect(html.match(/days? late/g)).toHaveLength(1);
 		// Owners with an organisation page link to it
@@ -232,6 +232,25 @@ describe('Control Tower pages', () => {
 		]);
 		const html = renderAt('/tasks', Tasks);
 		expect(html.indexOf('B2B')).toBeLessThan(html.indexOf('B2C'));
+	});
+
+	it('shows the red "Late" pill for an overdue order and "Projected late" for one that is not overdue yet (#268)', () => {
+		const late = '<span class="pill danger">Late</span>';
+		const projected = '<span class="pill warning">Projected late</span>';
+		const task = controlTower.tasks.find((t) => t.orderId === 2)!;
+
+		// Order 2 is past its expected delivery and not delivered; DHL has it
+		expect(task.orderOverdue).toBe(true);
+		for (const html of [renderAt('/tasks', Tasks), renderAt('/organisations/dhl', Dhl)]) {
+			expect(html).toContain(late);
+			expect(html).not.toContain(projected);
+		}
+
+		task.orderOverdue = false;
+		for (const html of [renderAt('/tasks', Tasks), renderAt('/organisations/dhl', Dhl)]) {
+			expect(html).toContain(projected);
+			expect(html).not.toContain(late);
+		}
 	});
 
 	it("shows the status of each task's order", () => {

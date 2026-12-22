@@ -17,8 +17,10 @@
 			<div class="problem">
 				<div class="problem-head">
 					<span>{task.action}</span>
-					{#if task.orderLate}
+					{#if task.orderOverdue}
 						<Pill text="Late" />
+					{:else if task.orderLate}
+						<Pill text="Projected late" />
 					{/if}
 				</div>
 				<span class="sub">Order #{task.orderId}{task.customer ? ` · ${task.customer.name}` : ''}</span>

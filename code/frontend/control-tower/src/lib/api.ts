@@ -79,6 +79,8 @@ export interface WebshopCustomer {
 export interface WebshopOrder {
 	id: number;
 	customerId: number;
+	// When the customer placed the order
+	createdAt?: string;
 	orderParts: { sku: string; quantity: number; product: { title: string } }[];
 }
 

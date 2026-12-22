@@ -41,7 +41,8 @@ describe('The supply chain overview', () => {
 		status: delivered ? 'Delivered' : 'Picking',
 		estimatedDelivery: '2099-01-20T12:00:00.000Z',
 		delivered,
-		daysLate: 0
+		daysLate: 0,
+		overdue: false
 	});
 	const shipment = (id: number, route: string, status: string): ShipmentView => ({
 		id,
