@@ -40,6 +40,8 @@ const dhlOrders = () => calls.filter((c) => c.url === `${DHL_SERVICE_URL}/orders
 const purchaseOrders = () => calls.filter((c) => c.method === 'POST' && c.url === `${CONTROL_TOWER_SERVICE_URL}/purchase-orders`);
 // The status changes sent to the Control Tower
 const statusChanges = () => calls.filter((c) => c.url === `${CONTROL_TOWER_SERVICE_URL}/status-changes`);
+// The products reported to the Control Tower for a stock task
+const stockTasks = () => calls.filter((c) => c.method === 'POST' && c.url === `${CONTROL_TOWER_SERVICE_URL}/stock-tasks`);
 
 // An order with one part; the part gets the order's id, like the seeded orders
 const singlePart = (id: number, sku: string, quantity: number) => ({ id, parts: [{ id, sku, quantity }] });
@@ -614,5 +616,52 @@ describe('confirming the reception of a purchase order', () => {
 
     await expect(purchaseOrderService.confirmReception(300001)).rejects.toMatchObject({ status: 502 });
     expect(await stockOf('NO-THRESHOLD')).toBe(12);
+  });
+});
+
+describe('a stock task when an order takes a product to or below its re-order threshold', () => {
+  it('is asked for when the stock goes from above the threshold to exactly the threshold', async () => {
+    // 25 in stock, threshold 10: 15 ordered leaves exactly 10
+    await orderService.create(singlePart(300001, 'WITH-THRESHOLD', 15));
+
+    expect(stockTasks().map(({ body }) => body)).toEqual([{ sku: 'WITH-THRESHOLD', quantity: 10, threshold: 10 }]);
+  });
+
+  it('is asked for after the reorder, so the task can name the purchase order', async () => {
+    // 25 in stock, 20 ordered: 5 left, below the threshold of 10, so 5 are reordered first
+    await orderService.create(singlePart(300002, 'WITH-THRESHOLD', 20));
+
+    expect(stockTasks().map(({ body }) => body)).toEqual([{ sku: 'WITH-THRESHOLD', quantity: 5, threshold: 10 }]);
+    expect(calls.indexOf(purchaseOrders()[0])).toBeLessThan(calls.indexOf(stockTasks()[0]));
+  });
+
+  it('is not asked for while the stock stays above the threshold', async () => {
+    await orderService.create(singlePart(300003, 'WITH-THRESHOLD', 14));
+
+    expect(stockTasks()).toHaveLength(0);
+  });
+
+  it('is not asked for again for a change below the threshold', async () => {
+    await orderService.create(singlePart(300004, 'WITH-THRESHOLD', 16));
+    mockServices();
+
+    // 9 left, 1 more ordered: still below, it didn't cross the threshold this time
+    await orderService.create(singlePart(300005, 'WITH-THRESHOLD', 1));
+    expect(stockTasks()).toHaveLength(0);
+  });
+
+  it('is not asked for when the stock does not cover the order, as nothing is taken', async () => {
+    await orderService.create(singlePart(300006, 'WITH-THRESHOLD', 26));
+
+    expect(stockTasks()).toHaveLength(0);
+  });
+
+  it('keeps the order when the Control Tower refuses the task', async () => {
+    mockServices((url) => (url === `${CONTROL_TOWER_SERVICE_URL}/stock-tasks` ? json(500, {}) : json(201, { data: { id: 1 } })));
+
+    const order = await orderService.create(singlePart(300007, 'WITH-THRESHOLD', 15));
+
+    expect(order.status.label).toBe('Received');
+    expect(stockTasks()).toHaveLength(1);
   });
 });

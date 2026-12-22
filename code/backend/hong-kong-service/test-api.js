@@ -4,7 +4,7 @@ const baseUrl = `http://localhost:${process.env.PORT || 4002}`;
 async function get(path) {
   const response = await fetch(baseUrl + path);
   const body = await response.json();
-  return { status: response.status, body: body };
+  return { status: response.status, body };
 }
 
 // Sends a POST request with a JSON body and returns the status code and JSON body
@@ -15,15 +15,15 @@ async function post(path, data) {
     body: JSON.stringify(data),
   });
   const body = await response.json();
-  return { status: response.status, body: body };
+  return { status: response.status, body };
 }
 
 // Stops the test with an error if the check is false
 function check(name, passed, response) {
   if (!passed) {
-    throw new Error(name + ' failed: ' + JSON.stringify(response));
+    throw new Error(`${name  } failed: ${  JSON.stringify(response)}`);
   }
-  console.log('ok - ' + name);
+  console.log(`ok - ${  name}`);
 }
 
 async function main() {
@@ -37,7 +37,7 @@ async function main() {
   check('List orders', orders.status === 200 && Array.isArray(orders.body.data), orders);
 
   const gfuOrderId = orders.body.data[0].gfuOrderId;
-  const filtered = await get('/orders?gfuOrderId=' + gfuOrderId);
+  const filtered = await get(`/orders?gfuOrderId=${  gfuOrderId}`);
   check('Filter on a GFU order', filtered.status === 200 && filtered.body.data.length === 1 && filtered.body.data[0].gfuOrderId === gfuOrderId, filtered);
 
   const badFilter = await get('/orders?gfuOrderId=abc');

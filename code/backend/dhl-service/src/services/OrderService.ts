@@ -1,7 +1,7 @@
 import { prisma } from '../lib/prisma.js';
 import { HttpError } from '../middleware/errorHandling.js';
 import { PICKED_UP_STATUS_LABEL, withExpectedDelivery } from '../lib/expectedDelivery.js';
-import type { CreateOrderInput, OrderFilterQuery, PaginationQuery } from '../validation/schema.js';
+import type { CreateOrderInput, OrderFilterQuery, PaginationQuery } from '../validation/schemas.js';
 import type { Status } from '../generated/prisma/client.js';
 
 // Every order is returned with its full status (orderStatus), not just the status id
@@ -52,7 +52,7 @@ export class OrderService {
     return withExpectedDelivery(order);
   }
 
-  // New orders start at the initial status: the one with the lowest id ('picked up' in the seed)
+  // New orders start at the initial status: the one with the lowest id ('pickup planned' in the seed, #269)
   async createOrder(input: CreateOrderInput) {
     const initialStatus = await prisma.status.findFirst({ orderBy: { id: 'asc' } });
     if (!initialStatus) throw new HttpError(409, 'No statuses exist yet, so the order cannot be created');

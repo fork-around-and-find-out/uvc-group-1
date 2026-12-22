@@ -10,7 +10,8 @@
  *
  * The checks leave the seeded data unchanged: PATCH requests send back the values a
  * record already has, and POST requests only send invalid bodies, which are rejected.
- * The exceptions are one new order, with its status changes, delays and return, and new purchase orders for it.
+ * The exceptions are one new order, with its status changes, delays and return, and new purchase orders for it,
+ * and a purchase order for a test product, whose stock task is resolved again.
  */
 
 import 'dotenv/config';
@@ -40,9 +41,9 @@ const del = (path) => request('DELETE', path);
 // Stops the test with an error if the check is false
 function check(name, passed, response) {
   if (!passed) {
-    throw new Error(name + ' failed: ' + JSON.stringify(response));
+    throw new Error(`${name  } failed: ${  JSON.stringify(response)}`);
   }
-  console.log('ok - ' + name);
+  console.log(`ok - ${  name}`);
 }
 
 async function main() {
@@ -146,7 +147,7 @@ async function main() {
   const taskForUnknownOrder = await post('/tasks', { orderId: 999999, description: 'Test', action: 'TEST' });
   check('Task for unknown order returns 404', taskForUnknownOrder.status === 404, taskForUnknownOrder);
 
-  const invalidTask = await post('/tasks', { orderId: orderId, description: '', action: 'TEST' });
+  const invalidTask = await post('/tasks', { orderId, description: '', action: 'TEST' });
   check('Empty task description returns 400', invalidTask.status === 400, invalidTask);
 
   // Only deletes a task that doesn't exist, so the seeded tasks stay
@@ -168,25 +169,25 @@ async function main() {
   const updatedStatusChange = await patch(`/status-changes/${statusChangeId}`, { newStatus: statusChange.body.data.newStatus });
   check('Update status change', updatedStatusChange.status === 200, updatedStatusChange);
 
-  const unknownAuthor = await post('/status-changes', { orderId: orderId, author: 'No Such Organization', lastStatus: 'CREATED', newStatus: 'PICKING' });
+  const unknownAuthor = await post('/status-changes', { orderId, author: 'No Such Organization', lastStatus: 'CREATED', newStatus: 'PICKING' });
   check('Status change by unknown author returns 404', unknownAuthor.status === 404, unknownAuthor);
 
-  const missingAuthor = await post('/status-changes', { orderId: orderId, lastStatus: 'CREATED', newStatus: 'PICKING' });
+  const missingAuthor = await post('/status-changes', { orderId, lastStatus: 'CREATED', newStatus: 'PICKING' });
   check('Status change without author returns 400', missingAuthor.status === 400, missingAuthor);
 
-  const blankAuthor = await post('/status-changes', { orderId: orderId, author: '   ', lastStatus: 'CREATED', newStatus: 'PICKING' });
+  const blankAuthor = await post('/status-changes', { orderId, author: '   ', lastStatus: 'CREATED', newStatus: 'PICKING' });
   check('Status change with blank author returns 400', blankAuthor.status === 400, blankAuthor);
 
-  const numericAuthor = await post('/status-changes', { orderId: orderId, author: orgId, lastStatus: 'CREATED', newStatus: 'PICKING' });
+  const numericAuthor = await post('/status-changes', { orderId, author: orgId, lastStatus: 'CREATED', newStatus: 'PICKING' });
   check('Status change with an id as author returns 400', numericAuthor.status === 400, numericAuthor);
 
-  const invalidStatusChange = await post('/status-changes', { orderId: orderId, author: orgName, lastStatus: 'CREATED', newStatus: '' });
+  const invalidStatusChange = await post('/status-changes', { orderId, author: orgName, lastStatus: 'CREATED', newStatus: '' });
   check('Empty new status returns 400', invalidStatusChange.status === 400, invalidStatusChange);
 
-  const negativeDelay = await post('/status-changes', { orderId: orderId, author: orgName, lastStatus: 'CREATED', newStatus: 'PICKING', delayDays: -1 });
+  const negativeDelay = await post('/status-changes', { orderId, author: orgName, lastStatus: 'CREATED', newStatus: 'PICKING', delayDays: -1 });
   check('Negative delay returns 400', negativeDelay.status === 400, negativeDelay);
 
-  const tooLongDelay = await post('/status-changes', { orderId: orderId, author: orgName, lastStatus: 'CREATED', newStatus: 'PICKING', delayDays: 366 });
+  const tooLongDelay = await post('/status-changes', { orderId, author: orgName, lastStatus: 'CREATED', newStatus: 'PICKING', delayDays: 366 });
   check('Delay of more than a year returns 400', tooLongDelay.status === 400, tooLongDelay);
 
   // --- Delays ---
@@ -207,12 +208,12 @@ async function main() {
   check('Delay moves the delivery time', await expectedDelivery() === '2027-01-16T10:30:00.000Z', await expectedDelivery());
   const [delayTask] = await contactTasks();
   check('Delay creates a task, with the reason and the new date',
-    delayTask?.description === 'DHL reported a delay of 1 day (road accident). Now expected on 16 January 2027', delayTask);
+    delayTask?.description === `Shipping delay at DHL on order #${testOrderId} (road accident): 1 day later, now expected on 16 January 2027`, delayTask);
 
   await report({ author: 'Warehouse', newStatus: 'Delayed', delayDays: 2 });
   check('A second delay is added to the first', await expectedDelivery() === '2027-01-18T10:30:00.000Z', await expectedDelivery());
   check("'Delayed' is not shown as a reason",
-    (await contactTasks())[1]?.description === 'Warehouse reported a delay of 2 days. Now expected on 18 January 2027', await contactTasks());
+    (await contactTasks())[1]?.description === `Warehouse delay on order #${testOrderId}: 2 days later, now expected on 18 January 2027`, await contactTasks());
 
   const resolved = await del(`/tasks/${delayTask.id}`);
   check('Resolve the first task', resolved.status === 200 && (await contactTasks()).length === 1, resolved);
@@ -352,7 +353,7 @@ async function main() {
   // The order waits for this stock, so it is later too
   check('The order that waits for it is later too', await expectedDelivery() === '2027-01-20T10:30:00.000Z', await expectedDelivery());
   check('Its task names the purchase order', (await contactTasks()).at(-1).description
-    === `DHL reported a delay of 2 days on PO-${forOrder.body.data.id} (stuck in customs). Now expected on 20 January 2027`, await contactTasks());
+        === `Shipping delay at DHL on order #${testOrderId} (PO-${forOrder.body.data.id}, stuck in customs): 2 days later, now expected on 20 January 2027`, await contactTasks());
 
   // The order waits for a second product too. It leaves when the slowest one is in, so only what is longer than the
   // 2 days it already waits counts
@@ -405,6 +406,29 @@ async function main() {
   await report({ author: 'Webshop', lastStatus: 'received', newStatus: 'return requested', note: returnNote });
   check('Sending it again makes no second task', (await returnTasks()).length === 1, await returnTasks());
   await del(`/tasks/${returnTask.id}`);
+
+  // --- Stock tasks ---
+  // The warehouse reports a product whose stock went to or below its threshold. A test product, so the seeded
+  // products keep their own tasks; the purchase order made for it is the one its task names
+  const stockTaskSku = `TEST-${Date.now()}`;
+  const stockTasks = async () => (await get('/stock-tasks')).body.data.filter((item) => item.sku === stockTaskSku);
+  const invalidStockTask = await post('/stock-tasks', { sku: stockTaskSku, quantity: -1, threshold: 10 });
+  check('A stock task with a negative quantity returns 400', invalidStockTask.status === 400, invalidStockTask);
+
+  const refill = await post('/purchase-orders', { sku: stockTaskSku, quantity: 10 });
+  const stockTask = await post('/stock-tasks', { sku: stockTaskSku, quantity: 3, threshold: 10 });
+  check('A product that went to or below its threshold gets a task',
+    stockTask.status === 201 && stockTask.body.data.quantity === 3 && stockTask.body.data.threshold === 10, stockTask);
+  check('The task names the purchase order that refills it', stockTask.body.data.purchaseOrderId === refill.body.data.id, stockTask);
+
+  const sameProduct = await post('/stock-tasks', { sku: stockTaskSku, quantity: 2, threshold: 10 });
+  check('A product has one open stock task at a time',
+    sameProduct.status === 200 && sameProduct.body.data.id === stockTask.body.data.id && (await stockTasks()).length === 1, sameProduct);
+
+  const resolvedStockTask = await del(`/stock-tasks/${stockTask.body.data.id}`);
+  check('Resolve the stock task', resolvedStockTask.status === 200 && (await stockTasks()).length === 0, resolvedStockTask);
+  const resolvedAgain = await del(`/stock-tasks/${stockTask.body.data.id}`);
+  check('An unknown stock task returns 404', resolvedAgain.status === 404, resolvedAgain);
 
   console.log('Control tower service API checks passed.');
 }

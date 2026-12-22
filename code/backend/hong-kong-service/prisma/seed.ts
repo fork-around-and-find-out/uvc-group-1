@@ -61,10 +61,10 @@ async function main() {
   // The purchase orders of the Control Tower seed; DHL's seed has the shipment of 100003
   await prisma.order.createMany({
     data: [
-      { id: 1, gfuOrderId: 100001, sku: '02-L-W-01', quantity: 8216, statusId: 1, expectedArrival: expectedArrival },
-      { id: 2, gfuOrderId: 100002, sku: '06-M-W-00', quantity: 7140, statusId: 2, expectedArrival: expectedArrival },
-      { id: 3, gfuOrderId: 100003, sku: '03-M-B-01', quantity: 3340, statusId: 3, expectedArrival: expectedArrival },
-      { id: 4, gfuOrderId: 100004, sku: '01-S-P-01', quantity: 8273, statusId: 1, expectedArrival: expectedArrival },
+      { id: 1, gfuOrderId: 100001, sku: '02-L-W-01', quantity: 8216, statusId: 1, expectedArrival },
+      { id: 2, gfuOrderId: 100002, sku: '06-M-W-00', quantity: 7140, statusId: 2, expectedArrival },
+      { id: 3, gfuOrderId: 100003, sku: '03-M-B-01', quantity: 3340, statusId: 3, expectedArrival },
+      { id: 4, gfuOrderId: 100004, sku: '01-S-P-01', quantity: 8273, statusId: 1, expectedArrival },
     ],
   });
 

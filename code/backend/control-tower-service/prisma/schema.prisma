@@ -40,6 +40,19 @@ model Task {
   @@map("tasks")
 }
 
+// A task for staff when a product's stock goes to or below its re-order threshold, one per product
+model StockTask {
+  id              Int      @id @default(autoincrement())
+  sku             String   @unique
+  // The stock after the change, and the threshold it went to or below
+  quantity        Int
+  threshold       Int
+  // The purchase order that refills the stock; null when there isn't one yet
+  purchaseOrderId Int?     @map("purchase_order_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+  @@map("stock_tasks")
+}
+
 // A delay of an order, reported by a service. It stays when staff resolve its task, so the webshop can keep telling
 // the customer why the order is late
 model Delay {

@@ -4,6 +4,7 @@
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Pill from '#lib/components/Pill.svelte';
 	import StatCard from '#lib/components/StatCard.svelte';
+	import StockTasks from '#lib/components/StockTasks.svelte';
 	import { setStockThreshold, type ApiStockItem } from '#lib/api.ts';
 	import { formatDay } from '#lib/controlTower.svelte.ts';
 	import { onTheWay } from '#lib/purchaseOrders.ts';
@@ -72,6 +73,10 @@
 			icon="truck"
 		/>
 	</a>
+</div>
+
+<div class="section">
+	<StockTasks tasks={data.stockTasks} titles={data.titles} />
 </div>
 
 <FilterChips

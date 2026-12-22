@@ -215,3 +215,27 @@ export async function deleteTask(id: number, fetchFn: typeof fetch = fetch): Pro
 	if (response.status === 404) return;
 	await readData(response);
 }
+
+// A product whose stock went to or below its re-order threshold, as the control-tower-service saved it
+export interface ApiStockTask {
+	id: number;
+	sku: string;
+	// The stock right after the change, and the threshold it went to or below
+	quantity: number;
+	threshold: number;
+	// The purchase order that refills it; null when there is none yet
+	purchaseOrderId: number | null;
+	createdAt: string;
+}
+
+// The open stock tasks: GET /control-tower/stock-tasks
+export async function getStockTasks(fetchFn: typeof fetch = fetch): Promise<ApiStockTask[]> {
+	return readData(await fetchFn(`${CONTROL_TOWER_URL}/stock-tasks`));
+}
+
+// Resolving a stock task deletes it, like a task. A 404 means it is already gone, which is fine too
+export async function deleteStockTask(id: number, fetchFn: typeof fetch = fetch): Promise<void> {
+	const response = await fetchFn(`${CONTROL_TOWER_URL}/stock-tasks/${id}`, { method: 'DELETE' });
+	if (response.status === 404) return;
+	await readData(response);
+}

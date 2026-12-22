@@ -6,7 +6,7 @@
 | End date   | 29-11-2026                                                                                                                                                        |
 | Sprint #   | 1                                                                                                                                                                 |
 | Group      | Group 1 (GitHub: fork-around-and-find-out)                                                                                                                        |
-| Students   | Lukas (LukasBooCode)<br>Dari (DariMasu)<br>Ula (gedvula)<br>Andries (Andrei-Cristiann)<br>Tyrone (Tyrone123457890)                                                |
+| Students   | Lukas (LukasBooCode)<br>Dari (DariMasu)<br>Ula (gedvula)<br>Andrei (Andrei-Cristiann)<br>Tyrone (Tyrone123457890)                                                |
 | Topic      | GIFTS-4-U supply chain Control Tower: one platform connecting the webshop, warehouse, Hong Kong Novelty Goods (supplier), PRINTZ (production) and DHL (transport) |
 
 ## Related System requirements (sprint backlog)
@@ -30,8 +30,8 @@ Sprint 1 was the analysis and design sprint. The requirements list (55 FRs, 16 N
 |---|---|---|---|---|
 | #3 Requirements list | Dari, Ula, Lukas, Tyrone | 8 | Not logged | Done (PR #11) |
 | #10 Prepare requirements list for review | Dari | 2 | Not logged | Done |
-| #4 Persona sheet (Gifts-4-U owner) | Andries | 3 | Not logged | Done (PR #6) |
-| #7 Journey map (CEO) | Andries | 4 | Not logged | Done (PR #14) |
+| #4 Persona sheet (Gifts-4-U owner) | Andrei | 3 | Not logged | Done (PR #6) |
+| #7 Journey map (CEO) | Andrei | 4 | Not logged | Done (PR #14) |
 | #9 Use case diagram | Lukas | 3 | Not logged | Done (PR #12) |
 | #8 DFD level 0 | Tyrone | 3 | Not logged | Done (PR #41) |
 | #16 Use case specifications (3) | Lukas | 6 | Not logged | Done (PRs #26, #27, #28) |
@@ -40,9 +40,9 @@ Sprint 1 was the analysis and design sprint. The requirements list (55 FRs, 16 N
 | #24 Component diagram | Dari | 3 | Not logged | Done (PR #56) |
 | #22 API message designs (LDOs) | Dari | 5 | Not logged | Done (PRs #35–#38, #40, #64) |
 | #19 UXD testing plan | Ula, Tyrone | 3 | Not logged | Done (PR #50, updated in PR #90) |
-| #18 Wireframes | Andries | 4 | Not logged | Done (PR #67) |
-| #20 Wireflows | Ula, Andries | 4 | Not logged | Done (PR #88, merged into `dev`) |
-| #21 High-fidelity prototype | Ula, Andries | 8 | Not logged | In review (PR #89, approved, not merged) |
+| #18 Wireframes | Andrei | 4 | Not logged | Done (PR #67) |
+| #20 Wireflows | Ula, Andrei | 4 | Not logged | Done (PR #88, merged into `dev`) |
+| #21 High-fidelity prototype | Ula, Andrei | 8 | Not logged | In review (PR #89, approved, not merged) |
 | #23 API specifications (Swagger) | Unassigned | 6 | Not logged | To do (no milestone) |
 | #54 User story backlog | Lukas | 4 | Not logged | Done (PR #63, 143 user stories) |
 | #77 Add user stories to backlog | Dari | Not set | Not logged | Done (issues #78–#86) |
@@ -62,7 +62,7 @@ Sprint 1 was the analysis and design sprint. The requirements list (55 FRs, 16 N
 | #62 Review pull requests | Lukas | 1 | Not logged | Done |
 | #65 Update and correction (use case diagram) | Lukas | 1.5 | Not logged | Done (PR #73) |
 | #66 Update and correction UML component diagram | Dari | 0.25 | 0.25 | Done (PR #56) |
-| #74 Prepare for retro 1 | Lukas, Dari, Ula, Andries, Tyrone | Not set | Not logged | Done |
+| #74 Prepare for retro 1 | Lukas, Dari, Ula, Andrei, Tyrone | Not set | Not logged | Done |
 | #75 Compile retro prep | Lukas | Not set | Not logged | Done (wiki page "Retrospective Summaries") |
 | #87 Create release v1.0 for demo 1 | Ula | 0.25 | Not logged | In progress (release v1.0 published 26-11, issue still open) |
 
@@ -211,10 +211,10 @@ Every student should code. This table relates each pull request to its GitHub is
 
 | Nr | Issue | Task | Responsible | Reviewed |
 |---|---|---|---|---|
-| #6 | #4 | Persona sheet | Andries | Dari (comments), Ula (approved) |
+| #6 | #4 | Persona sheet | Andrei | Dari (comments), Ula (approved) |
 | #11 | #3 | Requirements document | Dari | No review on the PR |
 | #12 | #9 | Use case diagram | Lukas | Dari (changes requested, then commented) |
-| #14 | #7 | Journey map | Andries | Ula (comments), Lukas (approved) |
+| #14 | #7 | Journey map | Andrei | Ula (comments), Lukas (approved) |
 | #25 | #45 | Issue template: time fields | Lukas | No review |
 | #26 | #16 | UCS Order custom product | Lukas | Dari (approved) |
 | #27 | #16 | UCS Re-order stock | Lukas | Dari (approved) |
@@ -234,11 +234,11 @@ Every student should code. This table relates each pull request to its GitHub is
 | #57, #58, #70 | #55 | Sprint report 1 (earlier versions) | Tyrone | Lukas (changes requested on #58); closed without merging, replaced by #71 |
 | #71 | #55 | Sprint report 1 | Tyrone | Lukas (approved) |
 | #63 | #54 | User stories | Lukas | Dari (approved) |
-| #67 | #18 | Wireframes | Andries | Ula (comments), Dari (comments, then approved) |
+| #67 | #18 | Wireframes | Andrei | Ula (comments), Dari (comments, then approved) |
 | #68 | #61 | Requirements priority rating | Dari | Ula (comments), Lukas (approved) |
 | #69 | #47 | Backend set-up workflow (install, lint, build) | Dari | Lukas (approved) |
 | #72 | #51 | Two unit tests and test workflow | Lukas | Dari (approved) |
 | #73 | #65 | Use case diagram update after feedback | Lukas | Dari (approved) |
-| #88 | #20 | Wireflows (situations 1–6), into `dev` | Andries, Ula | Lukas, Dari, Tyrone (approved) |
-| #89 | #21 | High-fidelity prototype, into `dev` | Ula, Andries | Dari (changes requested, then approved), Tyrone (approved); open, not merged |
+| #88 | #20 | Wireflows (situations 1–6), into `dev` | Andrei, Ula | Lukas, Dari, Tyrone (approved) |
+| #89 | #21 | High-fidelity prototype, into `dev` | Ula, Andrei | Dari (changes requested, then approved), Tyrone (approved); open, not merged |
 | #90 | #19 | UXD testing plan update | Ula | Dari (approved) |

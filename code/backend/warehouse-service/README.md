@@ -43,6 +43,10 @@ every new order, after every reception and when a threshold is set. It counts th
 their way, except what waiting orders will take of them, so nothing is reordered twice. Such a reorder has no
 `orderId`: no customer waits for it.
 
+When a new order takes a product from above its re-order threshold to at or below it, the warehouse asks the Control
+Tower for a stock task (`POST /stock-tasks`), after the reorder so the task can name the purchase order. Only the order
+that crosses the threshold does, not every order below it. If that fails the order stays and it is only logged.
+
 The seed replaces all orders and resets the stock, so no order from before it still waits for stock. Four products are
 below their threshold; the Control Tower and Hong Kong seeds have a purchase order for each of them.
 

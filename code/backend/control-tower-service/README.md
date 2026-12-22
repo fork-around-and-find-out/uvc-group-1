@@ -62,6 +62,9 @@ the fields that are sent.
 | GET | `/purchase-orders/:id` | One purchase order with its `expectedArrival`, its status history in `statusChanges` and the `exceptions` Hong Kong reported, oldest first. The list, `GET /purchase-orders`, has the `exceptions` too |
 | POST | `/purchase-orders/:id/status` | Hong Kong, DHL or the warehouse reports a status change: `{ "author": "Hong Kong", "status": "Preparing", "delayDays": 0, "changedAt": "2026-12-10T13:20:00+01:00", "expectedArrival": "2026-12-25T13:00:00+01:00" }`. The status must be one of Hong Kong's (`Confirmed`, `Preparing`, `Ready for pickup`), DHL's (`Picked up`, `Processing`, `In transit`, `Staff shortage`, `Road accident`, `Stuck in customs`, `Delivered`) or `Received`, which the warehouse sends. `changedAt` is saved in CET. DHL leaves `expectedArrival` out: then `delayDays` is added to the one the purchase order has. `409` for one of Hong Kong's statuses once DHL has it, and for any status once it is `Received`; the author must be an organization name exactly as in the seed (`404` otherwise) |
 | POST | `/purchase-orders/:id/exceptions` | Hong Kong reports an exception: `{ "type": "Incident", "description": "Fire in the factory", "delayDays": 5, "reportedAt": "2026-12-10T13:20:00+01:00", "expectedArrival": "2026-12-30T13:00:00+01:00" }`. The type must be `Out of stock`, `Unable to fulfil` or `Incident`; the purchase order keeps the new expected arrival. `409` once DHL has it |
+| GET | `/stock-tasks` | The open stock tasks: `{ "id": 1, "sku": "02-L-W-01", "quantity": 3, "threshold": 8216, "purchaseOrderId": 12, "createdAt": "..." }` |
+| POST | `/stock-tasks` | The warehouse reports a product whose stock went from above its re-order threshold to at or below it: `{ "sku": "02-L-W-01", "quantity": 3, "threshold": 8216 }`. The task names the newest purchase order of the product that isn't `Received` yet (`purchaseOrderId`, null if there is none). One open task per product: while it has one, `200` with that task instead of `201` with a new one |
+| DELETE | `/stock-tasks/:id` | Delete a stock task (the Resolve button on the Stock page); sends back the deleted task |
 
 ### Delays
 
@@ -71,7 +74,7 @@ exception of a purchase order. For every delay of an order the Control Tower
 - moves the order's expected delivery that many days later;
 - saves the delay with who reported it and why (`GET /delays`). The webshop reads these to tell the customer why the
   order is late;
-- adds a `CONTACT` task, e.g. "DHL reported a delay of 1 day (road accident). Now expected on 21 December 2026".
+- adds a `CONTACT` task with the type of delay, who reported it, the order and why, e.g. "Shipping delay at DHL on order #2 (road accident): 1 day later, now expected on 21 December 2026".
 
 Resolving the task only removes the task, not the delay. The tasks that are still there go once the customer has the
 order (`withCustomer`): DHL sends that when it delivers to the customer, and the webshop when the customer confirms it.

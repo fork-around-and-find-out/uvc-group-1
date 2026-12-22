@@ -108,11 +108,11 @@ export const createPurchaseOrderInputSchema = z.object({
   shortfall: z.number().int().min(1, "Shortfall must be at least 1").optional(),
 });
 
-// The first three come from Hong Kong, the next seven from DHL, which brings the purchase order to the warehouse,
+// The first three come from Hong Kong, the next eight from DHL, which brings the purchase order to the warehouse,
 // and Received from the warehouse once it has it
 const PURCHASE_ORDER_STATUSES = [
   'Confirmed', 'Preparing', 'Ready for pickup',
-  'Picked up', 'Processing', 'In transit', 'Staff shortage', 'Road accident', 'Stuck in customs', 'Delivered',
+  'Pickup planned', 'Picked up', 'Processing', 'In transit', 'Staff shortage', 'Road accident', 'Stuck in customs', 'Delivered',
   'Received',
 ];
 
@@ -155,6 +155,13 @@ export const stockThresholdInputSchema = z.object({
     .min(0, 'Threshold cannot be negative'),
 });
 
+// Body of POST /stock-tasks: the warehouse reports a product whose stock went to or below its threshold
+export const createStockTaskInputSchema = z.object({
+  sku: z.string().trim().min(1, "SKU is mandatory"),
+  quantity: z.number().int().min(0, "Quantity cannot be negative"),
+  threshold: z.number().int().min(0, "Threshold cannot be negative"),
+});
+
 // export
 export type CreateControlTowerStaffInput = z.infer<typeof createControlTowerStaffInputSchema>;
 export type UpdateControlTowerStaffInput = z.infer<typeof updateControlTowerStaffInputSchema>;
@@ -171,3 +178,4 @@ export type CreatePurchaseOrderInput = z.infer<typeof createPurchaseOrderInputSc
 export type PurchaseOrderStatusInput = z.infer<typeof purchaseOrderStatusInputSchema>;
 export type PurchaseOrderExceptionInput = z.infer<typeof purchaseOrderExceptionInputSchema>;
 export type StockThresholdInput = z.infer<typeof stockThresholdInputSchema>;
+export type CreateStockTaskInput = z.infer<typeof createStockTaskInputSchema>;

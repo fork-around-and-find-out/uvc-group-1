@@ -1,4 +1,4 @@
-import { Request, Response, NextFunction, RequestHandler } from 'express';
+import type { Request, Response, NextFunction, RequestHandler } from 'express';
 import { ZodError } from 'zod';
 import { sendError } from '../lib/apiResponse.js';
 

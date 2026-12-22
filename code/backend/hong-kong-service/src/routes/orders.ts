@@ -11,7 +11,7 @@ ordersRouter.get('/', asyncHandler(async (req, res) => {
   const pagination = paginationQuerySchema.parse(req.query);
   const filter = orderFilterQuerySchema.parse(req.query);
   const orders = await orderService.getAll(pagination, filter);
-  sendData(req, res, orders, { pagination: pagination });
+  sendData(req, res, orders, { pagination });
 }));
 
 // GET /orders/:id

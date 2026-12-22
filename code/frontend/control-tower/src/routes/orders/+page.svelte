@@ -7,7 +7,8 @@
 	import Pill from '#lib/components/Pill.svelte';
 	import { controlTower, formatDay, type OrderView } from '#lib/controlTower.svelte.ts';
 
-	let filter = $state('all');
+	// The supply chain overview on the Dashboard opens this page on a status, as /orders?status=Delivered
+	let filter = $state(page.url.searchParams.get('status') ?? 'all');
 
 	// The search box in the header opens this page as /orders?q=...
 	let search = $derived(page.url.searchParams.get('q') ?? '');

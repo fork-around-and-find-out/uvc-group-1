@@ -10,7 +10,7 @@ export const stockRouter = Router();
 stockRouter.get('/', asyncHandler(async (req, res) => {
   const pagination = paginationQuerySchema.parse(req.query);
   const stock = await stockService.getAll(pagination);
-  sendData(req, res, stock, { pagination: pagination });
+  sendData(req, res, stock, { pagination });
 }));
 
 // GET /stock/:sku

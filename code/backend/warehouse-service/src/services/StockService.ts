@@ -1,6 +1,6 @@
 import { prisma } from '../lib/prisma.js';
 import { HttpError } from '../middleware/errorHandling.js';
-import { PaginationQuery, StockThresholdInput } from '../validation/schemas.js';
+import type { PaginationQuery, StockThresholdInput } from '../validation/schemas.js';
 
 // The Control Tower starts the Reorder stock flow and sends the purchase order to Hong Kong
 const CONTROL_TOWER_SERVICE_URL = process.env.CONTROL_TOWER_SERVICE_URL || 'http://localhost:4000';
@@ -21,7 +21,7 @@ export class StockService {
   // Get one stock item by its SKU
   async getBySku(sku: string) {
     const item = await prisma.stock.findUnique({
-      where: { sku: sku },
+      where: { sku },
     });
 
     if (!item) {
@@ -70,6 +70,23 @@ export class StockService {
     return data
       .filter((purchaseOrder) => purchaseOrder.sku === sku && purchaseOrder.status !== RECEIVED_STATUS)
       .reduce((sum, purchaseOrder) => sum + purchaseOrder.quantity, 0);
+  }
+
+  // Asks the Control Tower for a task when a stock change took a product from above its re-order threshold to at or
+  // below it. Only the change that crosses the threshold does, the others remain untouched
+  async reportThresholdCrossed(sku: string, quantityBefore: number) {
+    const { quantity, threshold } = await this.getBySku(sku);
+    if (quantityBefore <= threshold || quantity > threshold) return;
+
+    const response = await fetch(`${CONTROL_TOWER_SERVICE_URL}/stock-tasks`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sku, quantity, threshold }),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+    if (!response.ok) {
+      throw new Error(`POST ${CONTROL_TOWER_SERVICE_URL}/stock-tasks failed (${response.status})`);
+    }
   }
 
   private async reorder(sku: string, quantity: number) {

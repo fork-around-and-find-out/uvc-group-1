@@ -35,6 +35,7 @@
 		Received: 'ok',
 		'Not sent': 'warning',
 		// DHL's, for purchase orders and shipments ('Processing', 'In transit' and 'Delivered' are above)
+		'Pickup planned': 'info',
 		'Picked up': 'info',
 		'Staff shortage': 'warning',
 		'Road accident': 'warning',

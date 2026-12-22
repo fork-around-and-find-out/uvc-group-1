@@ -23,7 +23,7 @@ Every service follows the same setup, and is self-contained so it can be taken o
 - Services with a database generate their Prisma client into `src/generated/prisma` on `npm install` and keep their SQLite file in `data/`
 - Tests in a `tests/` folder, run with `npm test` (auth-service and api-gateway-service have none yet)
 
-Besides the service folders, this folder only holds this README, the `docker-compose.yml` that runs the services together, and `docker-compose.test.yml`, which also publishes every service on its own port for the API tests (see [Tests](#tests)).
+Besides the service folders, this folder only holds this README, the `docker-compose.yml` that runs the services together, `docker-compose.test.yml`, which also publishes every service on its own port for the API tests (see [Tests](#tests)), and the code style files `.editorconfig` and `.prettierrc.json` (see [Code style](#code-style)).
 
 ## How requests reach a service
 
@@ -110,6 +110,17 @@ Any other email has to be registered first with `POST /auth/register`, which alw
 ### Checking the stack
 
 Check everything end to end with `npm run test:api` in `api-gateway-service`: it calls every service's health check through its prefix, forwards a query string and a request body, and runs the auth flow. Each service also has its own `npm run test:api`, which calls that service on its own port, so run those with the service started locally (`npm run dev`).
+
+## Code style
+
+Every service is written in the same style, so code looks the same whichever service you open (#261).
+
+- **ESLint.** Every service has the same `eslint.config.js`. Besides the recommended JavaScript and TypeScript rules, it asks for `===` instead of `==` (`eqeqeq`), `const` for anything that isn't reassigned, no `var`, shorthand properties (`{ pagination }`, not `{ pagination: pagination }`), template strings instead of `+` on strings, and `import type` for imports that are only types. Run it with `npm run lint`; `npx eslint . --fix` fixes most of it. When you change the rules, copy the file to every service.
+- **Formatting.** `.prettierrc.json` in this folder is the shared format: 2 spaces, single quotes, semicolons, trailing commas, at most 120 characters a line. Editors with the Prettier extension pick it up for every service, and `.editorconfig` sets the indentation and line endings for other editors. Format a file you change with `npx prettier --write <file>`.
+- **Same layout.** Code goes in the same folders in every service: `routes/` (Express routers, one file per resource), `services/` (the logic, one class per resource, exported as an instance from `services/index.ts`), `validation/schemas.ts` (the Zod schemas), `middleware/` (such as `errorHandling.ts`), `lib/` (helpers such as `prisma.ts` and `apiResponse.ts`) and `types/`.
+- **Naming.** Files with a class are `PascalCase` (`OrderService.ts`), other files `camelCase` (`purchaseOrders.ts`). Routes are plural and kebab-case (`/purchase-orders`). Unused parameters start with `_` (`_req`).
+
+The **Set Up (Build and Lint) Backend Service Checks** workflow runs `npm run lint` for every service, so a pull request that breaks these rules fails.
 
 ## Tests
 

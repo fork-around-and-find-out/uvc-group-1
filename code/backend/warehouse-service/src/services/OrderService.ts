@@ -1,7 +1,7 @@
 import { prisma } from '../lib/prisma.js';
 import { parcelFor } from '../lib/parcel.js';
 import { HttpError } from '../middleware/errorHandling.js';
-import { CreateOrderInput, PaginationQuery } from '../validation/schemas.js';
+import type { CreateOrderInput, PaginationQuery } from '../validation/schemas.js';
 import { stockService } from './StockService.js';
 
 const DHL_SERVICE_URL = process.env.DHL_SERVICE_URL || 'http://localhost:3000/dhl';
@@ -37,7 +37,7 @@ export class OrderService {
   // Get one order with its status and parts
   async getById(id: number) {
     const order = await prisma.order.findUnique({
-      where: { id: id },
+      where: { id },
       include: { status: true, parts: true },
     });
 
@@ -83,6 +83,9 @@ export class OrderService {
       data: { id: input.id, customerType: input.customerType, statusId: receivedStatus.id, parts: { create: input.parts } },
       include: { status: true, parts: true },
     });
+
+    // The stock before this order, to see which products it takes to or below their re-order threshold
+    const stockBefore = await prisma.stock.findMany({ where: { sku: { in: input.parts.map((part) => part.sku) } } });
 
     // Take each part out of stock only if the stock covers it; checking and subtracting
     // in one update stops two orders at the same time from both taking the same stock
@@ -132,6 +135,16 @@ export class OrderService {
       throw new HttpError(502, `Order ${order.id} was saved, but its stock could not be reordered through the Control Tower`);
     }
 
+    // Then a task for every product the order took to or below its re-order threshold, after the reorders so it
+    // can name the purchase order. The order is saved, so a Control Tower that cannot be reached is only logged
+    for (const { sku, quantity } of stockBefore) {
+      try {
+        await stockService.reportThresholdCrossed(sku, quantity);
+      } catch (error) {
+        console.error(`Order ${order.id} took ${sku} to its re-order threshold, but the Control Tower got no task for it:`, error);
+      }
+    }
+
     return this.getById(order.id);
   }
 
@@ -141,7 +154,7 @@ export class OrderService {
   // Returns the ids of those orders
   async continueWaitingOrders(sku: string) {
     const waitingParts = await prisma.orderPart.findMany({
-      where: { sku: sku, inStock: false },
+      where: { sku, inStock: false },
       orderBy: [{ order: { customerType: 'asc' } }, { orderId: 'asc' }, { id: 'asc' }],
     });
 
@@ -177,7 +190,7 @@ export class OrderService {
     const fragileProducts = await prisma.stock.count({ where: { sku: { in: parts.map((part) => part.sku) }, fragile: true } });
     const products = parts.reduce((sum, part) => sum + part.quantity, 0);
     await this.postJson(`${DHL_SERVICE_URL}/orders`, {
-      gfuOrderId: gfuOrderId,
+      gfuOrderId,
       route: DHL_ROUTE,
       ...parcelFor(products),
       fragile: fragileProducts > 0,
@@ -228,8 +241,8 @@ export class OrderService {
     }
 
     const updated = await prisma.order.update({
-      where: { id: id },
-      data: { statusId: statusId },
+      where: { id },
+      data: { statusId },
       include: { status: true, parts: true },
     });
 
@@ -250,7 +263,7 @@ export class OrderService {
   // Throws a 500 error if the status is missing; the seed always creates it
   async getStatusByLabel(label: string) {
     const status = await prisma.orderStatus.findUnique({
-      where: { label: label },
+      where: { label },
     });
 
     if (!status) {
