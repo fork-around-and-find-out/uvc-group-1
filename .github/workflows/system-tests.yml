@@ -1,0 +1,51 @@
+name: System tests
+
+# Deploys the whole application, the backend and the six portals, in Docker, and uses it through the portals in a
+# browser, like its users do (code/system-tests). One job, as the tests share one deployment.
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: system-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  system-tests:
+    name: System tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: code/system-tests
+    steps:
+      - uses: actions/checkout@v7
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: code/system-tests/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Install the browser
+        run: npx playwright install --with-deps chromium
+      - name: Deploy the application
+        run: npm run deploy
+      - name: Run the system tests
+        run: npm test
+      # The HTML report, with a trace of every failed test: download it from the run's summary page and open it with
+      # `npx playwright show-report <folder>`
+      - name: Upload the report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: system-test-report
+          path: |
+            code/system-tests/playwright-report/
+            code/system-tests/test-results/
+          retention-days: 7
+      - name: Show the application's logs
+        if: failure()
+        run: npm run logs

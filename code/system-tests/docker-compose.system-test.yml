@@ -1,0 +1,84 @@
+# The whole GIFTS-4-U application, deployed for the system tests: the backend of code/backend/docker-compose.yml, plus
+# the six portals built for production and served as static files (frontend.Dockerfile). Only used on top of that file:
+#
+#   docker compose -f ../backend/docker-compose.yml -f docker-compose.system-test.yml up --build --detach --wait
+#
+# `npm run deploy` in this folder runs exactly that. It runs next to the stack of `npm run dev`, never instead of it:
+# - its own project name, so its own containers and its own databases (volumes);
+# - its own ports: the gateway on 3100 instead of 3000, and the portals on 5273–5278 instead of 5173–5178.
+#
+# Compose resolves the paths in every file from the folder of the first one, so the paths below start in code/backend.
+
+name: gifts-4-u-system-test
+
+x-frontend-build: &frontend-build
+  # Relative to the build context, the frontend's folder
+  dockerfile: ../../system-tests/frontend.Dockerfile
+  args:
+    # Where the browser reaches the gateway; baked into each portal's build
+    VITE_API_URL: http://localhost:3100
+
+x-frontend: &frontend
+  # The nginx image has no Node, but it has wget
+  healthcheck:
+    test: ["CMD", "wget", "--quiet", "--spider", "http://127.0.0.1/"]
+    interval: 30s
+    timeout: 5s
+    retries: 3
+    start_period: 30s
+    start_interval: 1s
+  restart: on-failure
+
+services:
+  # !override replaces the gateway's port instead of adding one, so 3000 stays free for the stack of `npm run dev`
+  api-gateway-service:
+    ports: !override
+      - "3100:3000"
+
+  control-tower-frontend:
+    <<: *frontend
+    build:
+      <<: *frontend-build
+      context: ../frontend/control-tower
+    ports:
+      - "5273:80"
+
+  webshop-frontend:
+    <<: *frontend
+    build:
+      <<: *frontend-build
+      context: ../frontend/webshop
+    ports:
+      - "5274:80"
+
+  warehouse-frontend:
+    <<: *frontend
+    build:
+      <<: *frontend-build
+      context: ../frontend/warehouse
+    ports:
+      - "5275:80"
+
+  dhl-frontend:
+    <<: *frontend
+    build:
+      <<: *frontend-build
+      context: ../frontend/dhl
+    ports:
+      - "5276:80"
+
+  printz-frontend:
+    <<: *frontend
+    build:
+      <<: *frontend-build
+      context: ../frontend/printz
+    ports:
+      - "5277:80"
+
+  hong-kong-frontend:
+    <<: *frontend
+    build:
+      <<: *frontend-build
+      context: ../frontend/hong-kong
+    ports:
+      - "5278:80"

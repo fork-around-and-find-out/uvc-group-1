@@ -135,3 +135,5 @@ The **Tests** workflow ([`.github/workflows/tests.yml`](../../.github/workflows/
 - **API tests** (e.g. "API tests dhl-service") starts the whole backend, freshly seeded, with `docker compose -f docker-compose.yml -f docker-compose.test.yml up --build -d --wait`, and runs the service's `npm run test:api` (the webshop-service's needs no backend, see above). Its output, a line per check, is added to the run's summary page, and when the job fails, the backend's logs are printed after it.
 
 Put a new service's tests in its `tests/` folder and add it to both matrices in the workflow, like in `backend-set-up.yaml`.
+
+Beyond a single service, the system tests in [../system-tests](../system-tests/README.md) deploy the whole application, these services and the six portals, and use it through the portals in a browser. The **System tests** workflow runs them on every push and pull request.
