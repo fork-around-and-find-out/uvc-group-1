@@ -289,6 +289,9 @@ npm run type-check       # TypeScript check without building
 npm run test:api         # Smoke-test the API against a running server
 ```
 
+`npm test` needs no running server: the unit tests in `tests/` use their own database, `data/test.sqlite`, which is
+emptied and migrated before every run, and they fake the Control Tower and PRINTZ by mocking `fetch`.
+
 ---
 
 ## Environment Variables
