@@ -24,6 +24,10 @@ database logic in `src/services/`, and both are registered in `src/server.ts`.
 Run `npm run build` for a production build. With the service running and the database
 seeded, `npm run test:api` checks every route.
 
+`npm test` runs the unit tests in `tests/` with Jest. They need no running server: they use their own
+database, `data/test.sqlite`, which is emptied and migrated before every run, and they fake Hong Kong
+and the warehouse by mocking `fetch`.
+
 ## API
 
 Every response has a `meta` block (`originalRequestURI`, `apiVersionNo`, `messageID`,
