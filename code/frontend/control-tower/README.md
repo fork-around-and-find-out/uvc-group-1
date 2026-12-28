@@ -46,9 +46,9 @@ The frontend calls the gateway at `http://localhost:3000`. To use another addres
 
 | URL | Page |
 | --- | --- |
-| `/` | Dashboard: open, late and delivered orders, the late purchase orders to Hong Kong, the sales trends (the top 5 products with the total and average units sold in the last 4 weeks, 3 months and 12 months and their trend; "Show all" lists every product), the dead stock (products in stock not sold in a period you set, 90 days to start), orders by status (click a status to see its orders and their current owner), open tasks, the stock watch and the latest status changes, with the alert popup for products that run low |
-| `/orders` | All orders with their customer (and email and phone links), SKU, product, current owner, status and expected delivery (and how many days late), with filters (B2B, B2C, needs attention, each status); the search box in the header opens `/orders?q=...` |
-| `/tasks` | Tasks & exceptions, business (B2B) customers first, then late orders,, each with a Resolve button |
+| `/` | Dashboard: open, projected late and delivered orders, the late purchase orders to Hong Kong, the sales trends (the top 5 products with the total and average units sold in the last 4 weeks, 3 months and 12 months and their trend; "Show all" lists every product), the dead stock (products in stock not sold in a period you set, 90 days to start), orders by status (click a status to see its orders and their current owner), open tasks, the stock watch and the latest status changes, with the alert popup for products that run low |
+| `/orders` | All orders with their customer (and email and phone links), SKU, product, current owner, status and expected delivery (and how many days late it is projected to be), with filters (B2B, B2C, needs attention, each status); the search box in the header opens `/orders?q=...` |
+| `/tasks` | Tasks & exceptions, business (B2B) customers first, then overdue orders, then projected late orders, each with a Resolve button |
 | `/stock` | Blank product inventory |
 | `/stock/inbound` | The purchase orders the warehouse hasn't received yet, the first to arrive first: number, SKU, quantity, what it is for, latest status and expected arrival, and the dimensions and weight once DHL has it (`GET /dhl/orders`) |
 | `/organisations/hong-kong` | Hong Kong Novelty Goods Inc.: every purchase order with its number, SKU, quantity, latest status, expected arrival and supplier exceptions; late ones and ones with an open exception highlighted, sortable by expected arrival |
@@ -57,7 +57,12 @@ The frontend calls the gateway at `http://localhost:3000`. To use another addres
 
 Each organisation page shows that organisation's name and colours in the sidebar, so it is always clear whose page you are on. Its Problems box lists the tasks of the orders that organisation has right now.
 
-An order is delivered once DHL delivered it or the customer confirmed that it arrived (`received` from the Webshop; the warehouse and PRINTZ have a `Received` too, for an order that just came in there). Every other order is open, and late when its estimated delivery time has passed.
+An order is delivered once DHL delivered it or the customer confirmed that it arrived (`received` from the Webshop; the warehouse and PRINTZ have a `Received` too, for an order that just came in there). Every other order is open, and can be:
+
+- **Projected late** (yellow): it will arrive after its deadline, 5 days after it was placed (the webshop's `createdAt`). It arrives at its estimated delivery time, or later when that has passed. Without the order date (the webshop can't be reached) it is projected late once its estimated delivery time has passed.
+- **Overdue** (a red "Late" pill): its estimated delivery time has passed and the customer doesn't have it yet.
+
+On the Dashboard, tasks of overdue orders and of business customers are High; all others, also those of projected late orders, are Medium.
 
 ## Where things are
 
